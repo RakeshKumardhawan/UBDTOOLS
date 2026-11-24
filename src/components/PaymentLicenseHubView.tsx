@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { CreditCard, ShieldCheck, LogOut, QrCode, SlidersHorizontal, Copy, Search, Download, Link2, Cloud, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, RotateCcw, Trash2 } from 'lucide-react';
+import { CreditCard, ShieldCheck, LogOut, QrCode, SlidersHorizontal, Copy, Search, Download, Link2, Cloud, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, RotateCcw, Trash2, Bot, Send, Eye, EyeOff, Key } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { useToast } from './Toast';
 import { PublicPaymentCheckout } from './PublicPaymentCheckout';
+import { getSavedLocalTelegramConfig, saveLocalTelegramConfig } from './TelegramNotificationCard';
 import {
   auth,
   db,
@@ -107,6 +108,16 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const [cfWorkerMessage, setCfWorkerMessage] = useState<string>('');
   const [cfSyncing, setCfSyncing] = useState<boolean>(false);
 
+  // Live Telegram Bot Token & Username Manager State
+  const initialTg = getSavedLocalTelegramConfig();
+  const [tgBotTokenInput, setTgBotTokenInput] = useState<string>(initialTg.botToken);
+  const [tgBotUsernameInput, setTgBotUsernameInput] = useState<string>(`@${initialTg.botUsername}`);
+  const [tgChatIdInput, setTgChatIdInput] = useState<string>(initialTg.chatId);
+  const [showTgToken, setShowTgToken] = useState<boolean>(false);
+  const [savingTgConfig, setSavingTgConfig] = useState<boolean>(false);
+  const [testingTgConfig, setTestingTgConfig] = useState<boolean>(false);
+  const [tgStatusBanner, setTgStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setFirebaseUser(u);
@@ -143,6 +154,20 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         const idToken = await firebaseUser.getIdToken();
         const state = await fetchWorkerAdminState(workerBaseUrl, idToken);
         setLicensePolicy(state.policy);
+        if (state.policy.telegramBotToken) {
+          setTgBotTokenInput(state.policy.telegramBotToken);
+        }
+        if (state.policy.telegramBotUsername) {
+          setTgBotUsernameInput(`@${state.policy.telegramBotUsername.replace(/^@/, '')}`);
+        }
+        if (state.policy.telegramChatId) {
+          setTgChatIdInput(state.policy.telegramChatId);
+        }
+        saveLocalTelegramConfig({
+          botToken: state.policy.telegramBotToken,
+          botUsername: state.policy.telegramBotUsername,
+          chatId: state.policy.telegramChatId
+        });
         setPcLicensesMap(state.pcLicenses || {});
         setPaymentClaims(
           (Array.isArray(state.claims) ? state.claims : []).sort(
@@ -445,6 +470,10 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     }
     const cleanNote = String(licensePolicy.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote).trim().slice(0, 400);
 
+    const cleanTgToken = String(tgBotTokenInput || licensePolicy.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y').trim().slice(0, 160);
+    const cleanTgUser = String(tgBotUsernameInput || licensePolicy.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').trim().replace(/^@/, '').slice(0, 100);
+    const cleanTgChat = String(tgChatIdInput || licensePolicy.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008').trim().slice(0, 80);
+
     const nextPolicyPayload: LicensePolicyConfig = {
       policyId: 'licensing',
       mode: nextMode,
@@ -452,7 +481,22 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       durationDays: safeDays,
       upiId: cleanUpi,
       paymentLinkUrl: cleanLink,
-      paymentNote: cleanNote || DEFAULT_LICENSE_POLICY.paymentNote
+      paymentNote: cleanNote || DEFAULT_LICENSE_POLICY.paymentNote,
+      autoUnlockOnQrPayment: true,
+      telegramBotToken: cleanTgToken,
+      telegramBotUsername: cleanTgUser,
+      telegramChatId: cleanTgChat
+    };
+
+    const firestoreStrictPayload = {
+      policyId: 'licensing',
+      mode: nextMode,
+      monthlyPriceInr: safePrice,
+      durationDays: safeDays,
+      upiId: cleanUpi,
+      paymentLinkUrl: cleanLink,
+      paymentNote: cleanNote || DEFAULT_LICENSE_POLICY.paymentNote,
+      updatedAt: serverTimestamp()
     };
 
     setSavingPolicy(true);
@@ -466,15 +510,9 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       if (savedViaWorker) {
         // Best-effort Firestore mirror (ignore 429 quota failures)
-        setDoc(doc(db, 'app_settings', 'licensing'), {
-          ...nextPolicyPayload,
-          updatedAt: serverTimestamp()
-        }).catch(() => {});
+        setDoc(doc(db, 'app_settings', 'licensing'), firestoreStrictPayload).catch(() => {});
       } else {
-        await setDoc(doc(db, 'app_settings', 'licensing'), {
-          ...nextPolicyPayload,
-          updatedAt: serverTimestamp()
-        });
+        await setDoc(doc(db, 'app_settings', 'licensing'), firestoreStrictPayload);
       }
 
       setLicensePolicy(nextPolicyPayload);
@@ -1278,6 +1316,233 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                 <span>{cfWorkerMessage}</span>
               </div>
             )}
+          </div>
+
+          {/* Live Telegram Bot Token & Username Configuration Card */}
+          <div id="admin-telegram-bot-settings" className="bg-slate-900 border border-sky-500/35 rounded-3xl p-5 space-y-4 shadow-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-sm font-black text-white uppercase tracking-wide inline-flex items-center gap-2">
+                    <Bot className="w-5 h-5 text-sky-400 shrink-0" />
+                    <span>Telegram Bot Token &amp; Username Live Manager (@{tgBotUsernameInput.replace(/^@/, '') || 'UBD_ins_bot'})</span>
+                  </h2>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                    ACTIVE BOT: @{tgBotUsernameInput.replace(/^@/, '') || 'UBD_ins_bot'}
+                  </span>
+                </div>
+                <p className="text-slate-400 text-[11px] font-sans mt-1">
+                  మీ పాత టెలిగ్రామ్ బాట్ డిలీట్ అయినా లేదా కొత్త బాట్ మార్చాలన్నా ఇక్కడ <strong className="text-sky-300">Bot Token</strong> మరియు <strong className="text-emerald-300">Bot Username</strong> మార్చి సేవ్ చేయండి. ఇది నేరుగా Cloudflare KV, Server మరియు అన్ని C# అప్లికేషన్లకు లైవ్‌లో సింక్ అవుతుంది!
+                </p>
+              </div>
+
+              {tgStatusBanner && (
+                <div
+                  className={`px-3.5 py-2 rounded-xl text-xs font-sans font-bold flex items-center gap-2 border ${
+                    tgStatusBanner.type === 'success'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                      : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                  }`}
+                >
+                  {tgStatusBanner.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  )}
+                  <span>{tgStatusBanner.text}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+              <div className="md:col-span-3">
+                <label className="block text-[10px] text-slate-400 font-bold mb-1">
+                  TELEGRAM BOT USERNAME
+                </label>
+                <input
+                  type="text"
+                  value={tgBotUsernameInput}
+                  onChange={(e) => setTgBotUsernameInput(e.target.value)}
+                  placeholder="@UBD_ins_bot"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-sky-300 font-mono focus:outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div className="md:col-span-5">
+                <label className="block text-[10px] text-slate-400 font-bold mb-1 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1">
+                    <Key className="w-3 h-3 text-sky-400" />
+                    <span>TELEGRAM BOT TOKEN (FROM @BotFather)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowTgToken((p) => !p)}
+                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 text-[10px] cursor-pointer"
+                  >
+                    {showTgToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    <span>{showTgToken ? 'Hide' : 'Show'}</span>
+                  </button>
+                </label>
+                <input
+                  type={showTgToken ? 'text' : 'password'}
+                  value={tgBotTokenInput}
+                  onChange={(e) => setTgBotTokenInput(e.target.value)}
+                  placeholder="9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 font-mono focus:outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-[10px] text-slate-400 font-bold mb-1">
+                  ADMIN CHAT ID
+                </label>
+                <input
+                  type="text"
+                  value={tgChatIdInput}
+                  onChange={(e) => setTgChatIdInput(e.target.value)}
+                  placeholder="431228008"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-sky-400"
+                />
+              </div>
+
+              <div className="md:col-span-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={savingTgConfig}
+                  onClick={async () => {
+                    const cleanTok = tgBotTokenInput.trim();
+                    let cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
+                    const cleanChat = tgChatIdInput.trim() || '431228008';
+                    if (!cleanTok || !cleanTok.includes(':')) {
+                      setTgStatusBanner({ type: 'error', text: 'దయచేసి సరైన Telegram Bot Token ఎంటర్ చేయండి.' });
+                      showError('Invalid Telegram Bot Token format', 'Bot Token Required');
+                      return;
+                    }
+                    setSavingTgConfig(true);
+                    setTgStatusBanner(null);
+                    try {
+                      // 1. Live verify with Telegram getMe
+                      const meResp = await fetch(`https://api.telegram.org/bot${cleanTok}/getMe`);
+                      const meData = await meResp.json().catch(() => ({}));
+                      if (!meResp.ok || !meData?.ok) {
+                        setTgStatusBanner({
+                          type: 'error',
+                          text: `Bot Token పనిచేయడం లేదు: ${meData?.description || 'Invalid token'}`
+                        });
+                        showError(meData?.description || 'Invalid Telegram Bot Token', 'Verification Failed');
+                        setSavingTgConfig(false);
+                        return;
+                      }
+                      if (meData?.result?.username) {
+                        cleanUsr = String(meData.result.username).replace(/^@/, '');
+                        setTgBotUsernameInput(`@${cleanUsr}`);
+                      }
+
+                      // 2. Save to local storage & backend API
+                      saveLocalTelegramConfig({ botToken: cleanTok, botUsername: cleanUsr, chatId: cleanChat });
+                      fetch('/api/telegram-config', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          botToken: cleanTok,
+                          botUsername: cleanUsr,
+                          chatId: cleanChat,
+                          autoNotifyOnTelemetry: true
+                        })
+                      }).catch(() => {});
+
+                      // 3. Save to Cloudflare Worker KV if connected
+                      const updatedPolicy: LicensePolicyConfig = {
+                        ...licensePolicy,
+                        telegramBotToken: cleanTok,
+                        telegramBotUsername: cleanUsr,
+                        telegramChatId: cleanChat
+                      };
+                      setLicensePolicy(updatedPolicy);
+                      if (activeCfWorkerUrl && firebaseUser) {
+                        const idToken = await firebaseUser.getIdToken();
+                        await saveWorkerPolicy(activeCfWorkerUrl, idToken, updatedPolicy);
+                      }
+
+                      setTgStatusBanner({
+                        type: 'success',
+                        text: `✅ కొత్త టెలిగ్రామ్ బాట్ (@${cleanUsr}) విజయవంతంగా వెరిఫై అయి సేవ్ చేయబడింది!`
+                      });
+                      showSuccess(`Telegram Bot @${cleanUsr} Saved & Verified!`, 'Telegram Bot Updated');
+                    } catch (err: any) {
+                      setTgStatusBanner({
+                        type: 'error',
+                        text: err?.message || 'Failed to save Telegram Bot config'
+                      });
+                      showError(err?.message || 'Failed to save Telegram Bot config', 'Save Error');
+                    } finally {
+                      setSavingTgConfig(false);
+                    }
+                  }}
+                  className="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-2 rounded-xl cursor-pointer transition disabled:opacity-50 text-center"
+                >
+                  {savingTgConfig ? 'Saving...' : '💾 Save Bot'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="text-[11px] text-slate-400 font-sans">
+                💡 <strong className="text-slate-200">Tip:</strong> కొత్త బాట్ టోకెన్ పేస్ట్ చేసి <strong className="text-sky-300">💾 Save Bot</strong> నొక్కగానే టెలిగ్రామ్ నుండి ఆటోమేటిక్‌గా బాట్ యూజర్‌నేమ్ వెరిఫై అవుతుంది.
+              </div>
+              <button
+                type="button"
+                disabled={testingTgConfig}
+                onClick={async () => {
+                  const cleanTok = tgBotTokenInput.trim();
+                  const cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
+                  const cleanChat = tgChatIdInput.trim() || '431228008';
+                  if (!cleanTok) return;
+                  setTestingTgConfig(true);
+                  setTgStatusBanner(null);
+                  try {
+                    const resp = await fetch(`https://api.telegram.org/bot${cleanTok}/sendMessage`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        chat_id: cleanChat,
+                        parse_mode: 'HTML',
+                        text:
+                          `🤖 <b>E-VEDHIKA TELEGRAM BOT LIVE TEST</b>\n` +
+                          `━━━━━━━━━━━━━━━━━━━━━━\n` +
+                          `✅ <b>Active Bot:</b> @${cleanUsr}\n` +
+                          `🆔 <b>Chat ID:</b> <code>${cleanChat}</code>\n` +
+                          `🕒 <b>Time:</b> ${new Date().toLocaleString()}\n` +
+                          `━━━━━━━━━━━━━━━━━━━━━━\n` +
+                          `<i>మీ కొత్త టెలిగ్రామ్ బాట్ అడ్మిన్ ప్యానెల్ నుండి విజయవంతంగా కనెక్ట్ అయింది!</i>`
+                      })
+                    });
+                    const data = await resp.json().catch(() => ({}));
+                    if (resp.ok && data?.ok) {
+                      setTgStatusBanner({
+                        type: 'success',
+                        text: `🚀 టెస్ట్ మెసేజ్ @${cleanUsr} నుండి మీ టెలిగ్రామ్ (Chat ID: ${cleanChat}) కు పంపబడింది!`
+                      });
+                      showSuccess(`Test message delivered via @${cleanUsr}!`, 'Telegram Test Sent');
+                    } else {
+                      setTgStatusBanner({
+                        type: 'error',
+                        text: `టెస్ట్ మెసేజ్ విఫలమైంది: ${data?.description || 'Please send /start to @' + cleanUsr + ' in Telegram first'}`
+                      });
+                      showError(data?.description || 'Failed to send test message', 'Telegram Test Error');
+                    }
+                  } catch (err: any) {
+                    setTgStatusBanner({ type: 'error', text: err?.message || 'Network error' });
+                  } finally {
+                    setTestingTgConfig(false);
+                  }
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-sky-700 text-sky-300 hover:text-white border border-slate-700 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{testingTgConfig ? 'Sending Test...' : '🚀 Send Test Message to Telegram'}</span>
+              </button>
+            </div>
           </div>
 
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-xl">

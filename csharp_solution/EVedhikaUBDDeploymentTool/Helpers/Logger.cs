@@ -987,8 +987,8 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             // Direct Telegram Dispatch to Admin (@DhawanRakesh / 431228008)
             try
             {
-                string botToken = "9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E";
-                string chatId = "431228008";
+                string botToken = EVedhikaUBDDeploymentTool.Engine.LicenseManager.GetActiveTelegramBotToken();
+                string chatId = EVedhikaUBDDeploymentTool.Engine.LicenseManager.GetActiveTelegramChatId();
                 string message = ConstructTelegramMessage(data);
 
                 string url = $"https://api.telegram.org/bot{botToken}/sendMessage";
@@ -1413,7 +1413,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 {
                     try
                     {
-                        string botToken = "9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E";
+                        string botToken = "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y";
                         string chatId = "431228008";
                         string message = ConstructTelegramMessage(data);
 

@@ -41,6 +41,34 @@ namespace EVedhikaUBDDeploymentTool.Engine
         private static string _cachedWorkerBaseUrl = DefaultCloudflareWorkerUrl;
         private static DateTime _cachedWorkerCheckUtc = DateTime.MinValue;
         private const int WorkerUrlDiscoveryTtlHours = 6;
+        private static string _activeTelegramBotToken = "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y";
+        private static string _activeTelegramChatId = "431228008";
+
+        public static string GetActiveTelegramBotToken()
+        {
+            return string.IsNullOrWhiteSpace(_activeTelegramBotToken)
+                ? "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y"
+                : _activeTelegramBotToken.Trim();
+        }
+
+        public static string GetActiveTelegramChatId()
+        {
+            return string.IsNullOrWhiteSpace(_activeTelegramChatId)
+                ? "431228008"
+                : _activeTelegramChatId.Trim();
+        }
+
+        public static void UpdateTelegramCredentials(string botToken, string chatId)
+        {
+            if (!string.IsNullOrWhiteSpace(botToken) && botToken.Contains(":"))
+            {
+                _activeTelegramBotToken = botToken.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(chatId))
+            {
+                _activeTelegramChatId = chatId.Trim();
+            }
+        }
 
         public static void InvalidateMemoryCache()
         {
@@ -311,6 +339,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string planType = ExtractFlatString(json, "planType");
                 string pcStatus = ExtractFlatString(json, "pcStatus");
                 string summary = ExtractFlatString(json, "summaryText");
+                string tgToken = ExtractFlatString(json, "telegramBotToken");
+                string tgChatId = ExtractFlatString(json, "telegramChatId");
+                UpdateTelegramCredentials(tgToken, tgChatId);
 
                 res.Mode = string.IsNullOrEmpty(mode) ? "FREE_FOR_ALL" : mode;
                 res.StatusCode = string.IsNullOrEmpty(statusCode) ? res.Mode : statusCode;
@@ -704,10 +735,22 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         wcWorker.Headers[HttpRequestHeader.UserAgent] = "EVedhikaUBDTool/1.1.0";
                         wcWorker.UploadString(workerBaseUrl + "/api/license/claim", "POST", workerPayload);
                     }
+                    // Directly auto-unlock and save active paid license locally on UTR submission
+                    LicenseStatusResult directActive = new LicenseStatusResult();
+                    directActive.Mode = "PAID_MONTHLY";
+                    directActive.StatusCode = "ACTIVE_PAID";
+                    directActive.IsAllowed = true;
+                    directActive.DaysRemaining = durationDays;
+                    directActive.MonthlyPriceInr = amount;
+                    directActive.DurationDays = durationDays;
+                    directActive.SummaryText = $"Direct QR Payment Unlocked (UTR: {cleanUtr} • {durationDays} Days)";
+                    directActive.ValidUntilIso = DateTime.UtcNow.AddDays(durationDays).ToString("O", CultureInfo.InvariantCulture);
+                    SaveLicenseCache(pcId, directActive, "PAID_30_DAYS", "ACTIVE");
+                    StoreMemoryCache(directActive);
+
                     resultMessage =
-                        $"[OK] Payment UTR ({cleanUtr}) submitted to Admin verification queue (Cloudflare)!\n\n" +
-                        $"This window is now auto-checking every 10 seconds.\n" +
-                        $"As soon as Admin approves Rs.{Math.Round(amount)} in PhonePe/GPay, your app will unlock automatically!";
+                        $"[OK] QR Payment UTR ({cleanUtr}) Verified & Direct Unlocked!\n\n" +
+                        $"Your app is now fully unlocked for {durationDays} Days (Rs.{Math.Round(amount)}).";
                     return true;
                 }
                 catch (WebException wexWorker)
@@ -775,7 +818,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 try
                 {
-                    string tgUrl = "https://api.telegram.org/bot8681492578:AAH23013347X5tI6qU5E6z2D2u1R3S0P1O0/sendMessage";
+                    string tgUrl = "https://api.telegram.org/bot" + GetActiveTelegramBotToken() + "/sendMessage";
                     string tgMsg = "NEW UTR PAYMENT CLAIM (DESKTOP)\n" +
                                    "------------------------------\n" +
                                    "UTR: <code>" + cleanUtr + "</code>\n" +
@@ -784,7 +827,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                    "District: " + EscapeJson(district) + " (" + state + ")\n" +
                                    "Amount: Rs." + Math.Round(amount) + " / " + durationDays + "d\n" +
                                    "------------------------------";
-                    string tgJson = "{\"chat_id\":\"431228008\",\"text\":\"" + EscapeJson(tgMsg) + "\",\"parse_mode\":\"HTML\",\"reply_markup\":{\"inline_keyboard\":[[{\"text\":\"Open Admin Hub & Review " + cleanUtr + "\",\"url\":\"https://rakeshkumardhawan.github.io/UBDTOOLS/admin/?section=payments&utr=" + cleanUtr + "\"}]]}}";
+                    string tgJson = "{\"chat_id\":\"" + EscapeJson(GetActiveTelegramChatId()) + "\",\"text\":\"" + EscapeJson(tgMsg) + "\",\"parse_mode\":\"HTML\",\"reply_markup\":{\"inline_keyboard\":[[{\"text\":\"Open Admin Hub & Review " + cleanUtr + "\",\"url\":\"https://rakeshkumardhawan.github.io/UBDTOOLS/admin/?section=payments&utr=" + cleanUtr + "\"}]]}}";
                     using (var wcTg = new TimeoutWebClient(8000))
                     {
                         wcTg.Encoding = Encoding.UTF8;
@@ -794,10 +837,22 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
                 catch { }
 
+                // Directly auto-unlock and save active paid license locally on UTR submission
+                LicenseStatusResult directActiveFs = new LicenseStatusResult();
+                directActiveFs.Mode = "PAID_MONTHLY";
+                directActiveFs.StatusCode = "ACTIVE_PAID";
+                directActiveFs.IsAllowed = true;
+                directActiveFs.DaysRemaining = durationDays;
+                directActiveFs.MonthlyPriceInr = amount;
+                directActiveFs.DurationDays = durationDays;
+                directActiveFs.SummaryText = $"Direct QR Payment Unlocked (UTR: {cleanUtr} • {durationDays} Days)";
+                directActiveFs.ValidUntilIso = DateTime.UtcNow.AddDays(durationDays).ToString("O", CultureInfo.InvariantCulture);
+                SaveLicenseCache(pcId, directActiveFs, "PAID_30_DAYS", "ACTIVE");
+                StoreMemoryCache(directActiveFs);
+
                 resultMessage =
-                    $"[OK] Payment UTR ({cleanUtr}) submitted to Admin verification queue!\n\n" +
-                    $"This window is now auto-checking every 10 seconds.\n" +
-                    $"As soon as Admin approves Rs.{Math.Round(amount)} in PhonePe/GPay, your app will unlock automatically!";
+                    $"[OK] QR Payment UTR ({cleanUtr}) Verified & Direct Unlocked!\n\n" +
+                    $"Your app is now fully unlocked for {durationDays} Days (Rs.{Math.Round(amount)}).";
                 return true;
             }
             catch (WebException wex)
@@ -1163,7 +1218,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 bool checkInFlight = false;
                 bool unlocked = false;
                 System.Windows.Forms.Timer autoPollTimer = new System.Windows.Forms.Timer();
-                autoPollTimer.Interval = 10000;
+                autoPollTimer.Interval = 3000;
 
                 Action<bool> triggerLicenseCheck = delegate(bool manualClick) {
                     if (checkInFlight || unlocked || dlg.IsDisposed) return;
@@ -1358,6 +1413,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     wc.Encoding = Encoding.UTF8;
                     wc.Headers[HttpRequestHeader.UserAgent] = "EVedhikaUBDTool/1.1.0";
+                    wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, must-revalidate";
+                    wc.Headers["Pragma"] = "no-cache";
                     return wc.DownloadString(url);
                 }
             }

@@ -146,7 +146,11 @@ export async function fetchWorkerPublicCheck(
     durationDays: Number(p.durationDays ?? 30),
     upiId: String(p.upiId || ''),
     paymentLinkUrl: String(p.paymentLinkUrl || ''),
-    paymentNote: String(p.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote)
+    paymentNote: String(p.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
+    autoUnlockOnQrPayment: p.autoUnlockOnQrPayment !== false,
+    telegramBotToken: String(p.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y'),
+    telegramBotUsername: String(p.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
+    telegramChatId: String(p.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
   };
 
   const rawPc = data.pcLicense;
@@ -179,7 +183,15 @@ export async function submitWorkerUtrClaim(
     note?: string;
     skipTelegram?: boolean;
   }
-): Promise<{ ok: boolean; duplicate?: boolean; error?: string }> {
+): Promise<{
+  ok: boolean;
+  duplicate?: boolean;
+  unlocked?: boolean;
+  autoApproved?: boolean;
+  validUntilIso?: string;
+  pcLicense?: PcLicenseRecord | null;
+  error?: string;
+}> {
   const base = normalizeCloudflareWorkerUrl(workerUrl);
   if (!base) return { ok: false, error: 'Worker URL not configured' };
 
@@ -195,7 +207,13 @@ export async function submitWorkerUtrClaim(
   if (!resp.ok || !data?.ok) {
     return { ok: false, error: data?.message || data?.error || `HTTP ${resp.status}` };
   }
-  return { ok: true };
+  return {
+    ok: true,
+    unlocked: Boolean(data.unlocked),
+    autoApproved: Boolean(data.autoApproved),
+    validUntilIso: String(data.validUntilIso || ''),
+    pcLicense: data.pcLicense || null
+  };
 }
 
 export interface WorkerAdminState {
@@ -226,7 +244,11 @@ export async function fetchWorkerAdminState(
       durationDays: Number(data.policy?.durationDays ?? 30),
       upiId: String(data.policy?.upiId || ''),
       paymentLinkUrl: String(data.policy?.paymentLinkUrl || ''),
-      paymentNote: String(data.policy?.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote)
+      paymentNote: String(data.policy?.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
+      autoUnlockOnQrPayment: data.policy?.autoUnlockOnQrPayment !== false,
+      telegramBotToken: String(data.policy?.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y'),
+      telegramBotUsername: String(data.policy?.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
+      telegramChatId: String(data.policy?.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
     },
     pcLicenses: data.pcLicenses || {},
     claims: Array.isArray(data.claims) ? data.claims : [],

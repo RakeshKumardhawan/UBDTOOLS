@@ -8,6 +8,10 @@ export interface LicensePolicyConfig {
   upiId: string;
   paymentLinkUrl?: string;
   paymentNote: string;
+  autoUnlockOnQrPayment?: boolean;
+  telegramBotToken?: string;
+  telegramBotUsername?: string;
+  telegramChatId?: string;
 }
 
 export interface PcLicenseRecord {
@@ -35,7 +39,11 @@ export const DEFAULT_LICENSE_POLICY: LicensePolicyConfig = {
   upiId: '',
   paymentLinkUrl: '',
   paymentNote:
-    'ప్రస్తుతం అందరికీ 100% ఉచితం (Free Early Access). భవిష్యత్తులో Admin PAID_MONTHLY ఆన్ చేసినప్పుడు నెలకు ₹10 (30 రోజులు) ప్లాన్ వర్తిస్తుంది.'
+    'ప్రస్తుతం అందరికీ 100% ఉచితం (Free Early Access). భవిష్యత్తులో Admin PAID_MONTHLY ఆన్ చేసినప్పుడు నెలకు ₹10 (30 రోజులు) ప్లాన్ వర్తిస్తుంది.',
+  autoUnlockOnQrPayment: true,
+  telegramBotToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
+  telegramBotUsername: 'UBD_ins_bot',
+  telegramChatId: '431228008'
 };
 
 export function computeRenewalExpiryIso(
@@ -60,6 +68,7 @@ export interface PaymentClaimRecord {
   state?: string;
   amountInr: number;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  autoUnlocked?: boolean;
   note?: string;
   createdAtIso?: string;
 }
@@ -173,6 +182,15 @@ export function evaluateLicenseState(
   pcLicense?: PcLicenseRecord | null,
   nowMs: number = Date.now()
 ): LicenseEvaluation {
+  if (pcLicense && pcLicense.status === 'REVOKED') {
+    return {
+      allowed: false,
+      badgeText: `REVOKED (Access blocked by Admin)`,
+      reason: 'License explicitly revoked by Admin',
+      daysRemaining: 0
+    };
+  }
+
   if (isPcPaymentExempt(pcLicense)) {
     return {
       allowed: true,
@@ -188,15 +206,6 @@ export function evaluateLicenseState(
       badgeText: `FREE ACCESS (₹${policy?.monthlyPriceInr ?? 10}/Mo Future Plan)`,
       reason: 'Currently Free for all operators',
       daysRemaining: 999
-    };
-  }
-
-  if (pcLicense && pcLicense.status === 'REVOKED') {
-    return {
-      allowed: false,
-      badgeText: `REVOKED (Access blocked by Admin)`,
-      reason: 'License explicitly revoked by Admin',
-      daysRemaining: 0
     };
   }
 

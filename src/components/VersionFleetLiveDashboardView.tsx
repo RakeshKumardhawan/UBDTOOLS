@@ -199,7 +199,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         setAuditStatus('success');
-        setAuditResultMsg('టెలిగ్రామ్ నివేదిక (@ubd_installation_alerts_bot ➔ @DhawanRakesh) విజయవంతంగా పంపబడింది! లైవ్ మ్యాట్రిక్స్‌లో ఈ PC నమోదు చేయబడింది.');
+        setAuditResultMsg('టెలిగ్రామ్ నివేదిక (@UBD_ins_bot ➔ @DhawanRakesh) విజయవంతంగా పంపబడింది! లైవ్ మ్యాట్రిక్స్‌లో ఈ PC నమోదు చేయబడింది.');
         await fetchLiveFleetData();
       } else {
         throw new Error(data.error || 'Server error');
@@ -649,7 +649,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               <h3 className="text-lg font-bold text-white flex items-center gap-3">
                 <span>Live PC Telemetry Hub</span>
                 <span className="px-3 py-1 rounded-full bg-slate-800 text-slate-300 text-[10px] font-mono font-bold border border-slate-700">
-                  @ubd_installation_alerts_bot
+                  @UBD_ins_bot
                 </span>
               </h3>
             </div>
@@ -1535,7 +1535,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             {/* Footer Buttons */}
             <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-800 flex-wrap">
               <div className="text-[10px] text-slate-400 font-mono">
-                🤖 టార్గెట్ బాట్: <strong>@ubd_installation_alerts_bot</strong>
+                🤖 టార్గెట్ బాట్: <strong>@UBD_ins_bot</strong>
               </div>
 
               <div className="flex items-center gap-2">
@@ -1578,7 +1578,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                   <span>📲 టెలిగ్రామ్ లో వచ్చిన 25 PC రిపోర్ట్‌లను ఇక్కడికి ఇంపోర్ట్ చేయండి</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  మీ టెలిగ్రామ్ (@DhawanRakesh) లో ఉన్న 25 PC రిపోర్ట్ మెసేజ్‌లను సెలెక్ట్ చేసి (Copy) ఇక్కడ పేస్ట్ చేయండి — లేదా టెలిగ్రామ్ బాట్ (<strong>@ubd_installation_alerts_bot</strong>) కు ఆ 25 మెసేజ్‌లను <strong>Forward</strong> చేయండి (6 సెకన్లలో ఆటోమేటిక్‌గా సింక్ అవుతాయి!).
+                  మీ టెలిగ్రామ్ (@DhawanRakesh) లో ఉన్న 25 PC రిపోర్ట్ మెసేజ్‌లను సెలెక్ట్ చేసి (Copy) ఇక్కడ పేస్ట్ చేయండి — లేదా టెలిగ్రామ్ బాట్ (<strong>@UBD_ins_bot</strong>) కు ఆ 25 మెసేజ్‌లను <strong>Forward</strong> చేయండి (6 సెకన్లలో ఆటోమేటిక్‌గా సింక్ అవుతాయి!).
                 </p>
               </div>
               <button

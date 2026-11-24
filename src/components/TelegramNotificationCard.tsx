@@ -1,23 +1,67 @@
 import React, { useState, useEffect } from 'react';
-import { Send, CheckCircle2, AlertTriangle, ShieldCheck, RefreshCw, Key, MessageSquare, Bot, HelpCircle, Copy, Check } from 'lucide-react';
+import { Send, CheckCircle2, AlertTriangle, RefreshCw, Key, MessageSquare, Bot, Copy, Check, Eye, EyeOff } from 'lucide-react';
 
 interface TelegramConfig {
   hasBotToken: boolean;
+  botToken?: string;
   botTokenMasked: string;
+  botUsername: string;
   chatId: string;
   autoNotifyOnTelemetry: boolean;
 }
 
+export const TELEGRAM_LOCAL_STORAGE_KEY = 'evedhika_telegram_bot_config_v1';
+
+export function getSavedLocalTelegramConfig(): { botToken: string; botUsername: string; chatId: string } {
+  const defaults = {
+    botToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
+    botUsername: 'UBD_ins_bot',
+    chatId: '431228008'
+  };
+  try {
+    const raw = window.localStorage.getItem(TELEGRAM_LOCAL_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      botToken: String(parsed.botToken || defaults.botToken).trim(),
+      botUsername: String(parsed.botUsername || defaults.botUsername).trim().replace(/^@/, ''),
+      chatId: String(parsed.chatId || defaults.chatId).trim()
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveLocalTelegramConfig(cfg: { botToken?: string; botUsername?: string; chatId?: string }) {
+  try {
+    const current = getSavedLocalTelegramConfig();
+    const next = {
+      botToken: cfg.botToken ? cfg.botToken.trim() : current.botToken,
+      botUsername: cfg.botUsername ? cfg.botUsername.trim().replace(/^@/, '') : current.botUsername,
+      chatId: cfg.chatId ? cfg.chatId.trim() : current.chatId
+    };
+    window.localStorage.setItem(TELEGRAM_LOCAL_STORAGE_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return getSavedLocalTelegramConfig();
+  }
+}
+
 export function TelegramNotificationCard() {
+  const localInitial = getSavedLocalTelegramConfig();
   const [config, setConfig] = useState<TelegramConfig>({
-    hasBotToken: false,
-    botTokenMasked: '',
-    chatId: '',
+    hasBotToken: true,
+    botToken: localInitial.botToken,
+    botTokenMasked: `${localInitial.botToken.slice(0, 6)}...${localInitial.botToken.slice(-4)}`,
+    botUsername: localInitial.botUsername,
+    chatId: localInitial.chatId,
     autoNotifyOnTelemetry: true
   });
 
-  const [inputBotToken, setInputBotToken] = useState('');
-  const [inputChatId, setInputChatId] = useState('');
+  const [inputBotToken, setInputBotToken] = useState(localInitial.botToken);
+  const [inputBotUsername, setInputBotUsername] = useState(`@${localInitial.botUsername.replace(/^@/, '')}`);
+  const [inputChatId, setInputChatId] = useState(localInitial.chatId);
+  const [showToken, setShowToken] = useState(false);
   const [autoNotify, setAutoNotify] = useState(true);
 
   const [isSaving, setIsSaving] = useState(false);
@@ -33,13 +77,26 @@ export function TelegramNotificationCard() {
       if (resp.ok) {
         const data = await resp.json();
         if (data.success) {
-          setConfig(data);
-          setInputChatId(data.chatId || '');
+          const cleanUser = String(data.botUsername || localInitial.botUsername || 'UBD_ins_bot').replace(/^@/, '');
+          const cleanTok = String(data.botToken || localInitial.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y');
+          const cleanChat = String(data.chatId || localInitial.chatId || '431228008');
+          setConfig({
+            hasBotToken: Boolean(data.hasBotToken || cleanTok),
+            botToken: cleanTok,
+            botTokenMasked: data.botTokenMasked || `${cleanTok.slice(0, 6)}...${cleanTok.slice(-4)}`,
+            botUsername: cleanUser,
+            chatId: cleanChat,
+            autoNotifyOnTelemetry: data.autoNotifyOnTelemetry !== false
+          });
+          setInputBotToken(cleanTok);
+          setInputBotUsername(`@${cleanUser}`);
+          setInputChatId(cleanChat);
           setAutoNotify(data.autoNotifyOnTelemetry !== false);
+          saveLocalTelegramConfig({ botToken: cleanTok, botUsername: cleanUser, chatId: cleanChat });
         }
       }
-    } catch (e) {
-      console.warn('Failed to fetch Telegram config:', e);
+    } catch {
+      // Static GitHub Pages fallback uses localStorage / default
     }
   };
 
@@ -52,7 +109,7 @@ export function TelegramNotificationCard() {
           setPcFilters(data);
         }
       }
-    } catch (e) {}
+    } catch {}
   };
 
   useEffect(() => {
@@ -81,26 +138,58 @@ export function TelegramNotificationCard() {
   const handleSaveConfig = async () => {
     setIsSaving(true);
     setStatusMsg(null);
+    const cleanToken = inputBotToken.trim() || config.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    let cleanUser = inputBotUsername.trim().replace(/^@/, '') || config.botUsername || 'UBD_ins_bot';
+    const cleanChat = inputChatId.trim() || config.chatId || '431228008';
+
     try {
-      const resp = await fetch('/api/telegram-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          botToken: inputBotToken ? inputBotToken.trim() : undefined,
-          chatId: inputChatId.trim(),
-          autoNotifyOnTelemetry: autoNotify
-        })
+      // Verify token with Telegram Bot API getMe if online
+      try {
+        const meResp = await fetch(`https://api.telegram.org/bot${cleanToken}/getMe`);
+        const meData = await meResp.json();
+        if (meResp.ok && meData?.ok && meData?.result?.username) {
+          cleanUser = String(meData.result.username).replace(/^@/, '');
+          setInputBotUsername(`@${cleanUser}`);
+        } else if (!meResp.ok) {
+          setStatusMsg({
+            type: 'error',
+            text: `❌ Telegram Bot Token Invalid: ${meData?.description || 'Check token from @BotFather'}`
+          });
+          setIsSaving(false);
+          return;
+        }
+      } catch {}
+
+      saveLocalTelegramConfig({ botToken: cleanToken, botUsername: cleanUser, chatId: cleanChat });
+
+      try {
+        await fetch('/api/telegram-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            botToken: cleanToken,
+            botUsername: cleanUser,
+            chatId: cleanChat,
+            autoNotifyOnTelemetry: autoNotify
+          })
+        });
+      } catch {}
+
+      setConfig({
+        hasBotToken: true,
+        botToken: cleanToken,
+        botTokenMasked: `${cleanToken.slice(0, 6)}...${cleanToken.slice(-4)}`,
+        botUsername: cleanUser,
+        chatId: cleanChat,
+        autoNotifyOnTelemetry: autoNotify
       });
-      const data = await resp.json();
-      if (resp.ok && data.success) {
-        setStatusMsg({ type: 'success', text: '✅ Telegram Bot configuration saved successfully!' });
-        setInputBotToken('');
-        fetchConfig();
-      } else {
-        setStatusMsg({ type: 'error', text: data.error || 'Failed to save configuration.' });
-      }
+
+      setStatusMsg({
+        type: 'success',
+        text: `✅ Telegram Bot (@${cleanUser}) Token & Username saved successfully!`
+      });
     } catch (e: any) {
-      setStatusMsg({ type: 'error', text: e.message || 'Server error while saving.' });
+      setStatusMsg({ type: 'error', text: e.message || 'Error while saving Telegram configuration.' });
     } finally {
       setIsSaving(false);
     }
@@ -109,27 +198,58 @@ export function TelegramNotificationCard() {
   const handleSendTestAlert = async () => {
     setIsSendingTest(true);
     setStatusMsg(null);
+    const cleanToken = inputBotToken.trim() || config.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    const cleanUser = inputBotUsername.trim().replace(/^@/, '') || config.botUsername || 'UBD_ins_bot';
+    const cleanChat = inputChatId.trim() || config.chatId || '431228008';
+
+    const testMessage =
+      `🛡️ <b>E-VEDHIKA CENTRAL TELEMETRY TEST</b>\n` +
+      `━━━━━━━━━━━━━━━━━━━━━━━\n` +
+      `✅ <b>Status:</b> Telegram Gateway is Live & Connected!\n` +
+      `🤖 <b>Bot Username:</b> @${cleanUser}\n` +
+      `🏢 <b>Engine:</b> All Problems One Solution & UBD Deployment Tool\n` +
+      `🕒 <b>Time:</b> ${new Date().toLocaleString()}\n\n` +
+      `<i>Every first-time deployment & UTR claim will report to @${cleanUser}.</i>`;
+
     try {
+      // Try direct Telegram API first so it works both on GitHub Pages and local server
+      const directResp = await fetch(`https://api.telegram.org/bot${cleanToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: cleanChat,
+          text: testMessage,
+          parse_mode: 'HTML'
+        })
+      });
+      const directData = await directResp.json();
+      if (directResp.ok && directData?.ok) {
+        setStatusMsg({
+          type: 'success',
+          text: `🚀 Test message delivered via @${cleanUser} to Chat ID ${cleanChat}!`
+        });
+        setIsSendingTest(false);
+        return;
+      }
+
+      // Fallback to server proxy
       const resp = await fetch('/api/telegram-notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: `🛡️ <b>E-VEDHIKA CENTRAL TELEMETRY TEST</b>\n` +
-            `━━━━━━━━━━━━━━━━━━━━━━━\n` +
-            `✅ <b>Status:</b> Telegram Gateway is Live & Connected!\n` +
-            `🌐 <b>Portal:</b> www.e-vedhika.in\n` +
-            `🏢 <b>Engine:</b> All Problems One Solution & UBD Deployment Tool\n` +
-            `🕒 <b>Time:</b> ${new Date().toLocaleString()}\n\n` +
-            `<i>Every deployment from all Grama Panchayats will automatically report here.</i>`,
-          botToken: inputBotToken.trim() || undefined,
-          chatId: inputChatId.trim() || undefined
+          message: testMessage,
+          botToken: cleanToken,
+          chatId: cleanChat
         })
       });
       const data = await resp.json();
       if (resp.ok && data.success) {
-        setStatusMsg({ type: 'success', text: '🚀 Telegram Test message delivered successfully! Check your Telegram app.' });
+        setStatusMsg({ type: 'success', text: `🚀 Telegram Test message delivered via @${cleanUser}!` });
       } else {
-        setStatusMsg({ type: 'error', text: data.error || 'Failed to dispatch Telegram message. Please check Bot Token and Chat ID.' });
+        setStatusMsg({
+          type: 'error',
+          text: directData?.description || data.error || 'Failed to dispatch Telegram message. Check Bot Token and Chat ID.'
+        });
       }
     } catch (e: any) {
       setStatusMsg({ type: 'error', text: e.message || 'Network error sending message.' });
@@ -149,23 +269,23 @@ export function TelegramNotificationCard() {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-5">
         <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <div className="p-2 bg-sky-50 text-sky-600 rounded-xl border border-sky-200 shadow-xs">
               <Send className="w-5 h-5" />
             </div>
             <h3 className="text-lg font-bold text-slate-900">
-              ✈️ Telegram Live Telemetry & Diagnostic Reports Gateway
+              ✈️ Telegram Bot Token &amp; Username Configuration (@{config.botUsername})
             </h3>
             <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
               config.hasBotToken && config.chatId
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-amber-50 text-amber-700 border-amber-200'
             }`}>
-              {config.hasBotToken && config.chatId ? '🟢 Telegram Active' : '⚪ Setup Required'}
+              {config.hasBotToken && config.chatId ? `🟢 Active (@${config.botUsername})` : '⚪ Setup Required'}
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            Automatically receive 15-step UBD deployment reports and 90-parameter diagnostics from all Telangana Grama Panchayat workstations straight into your Telegram channel or group.
+            మీ టెలిగ్రామ్ బాట్ డిలీట్ అయినా లేదా కొత్త బాట్ మార్చాలన్నా ఇక్కడ <b>Bot Token</b> మరియు <b>Bot Username (@UBD_ins_bot)</b> మార్చి సేవ్ చేయవచ్చు.
           </p>
         </div>
 
@@ -183,11 +303,46 @@ export function TelegramNotificationCard() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Input Form (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Bot className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Telegram Bot Username</span>
+                </span>
+                <span className="text-[11px] font-mono text-emerald-600 font-bold">
+                  @{config.botUsername}
+                </span>
+              </label>
+              <input
+                type="text"
+                value={inputBotUsername}
+                onChange={(e) => setInputBotUsername(e.target.value)}
+                placeholder="@UBD_ins_bot"
+                className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-mono text-slate-900"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5 text-sky-600" />
+                <span>Telegram Chat ID / Admin ID</span>
+              </label>
+              <input
+                type="text"
+                value={inputChatId}
+                onChange={(e) => setInputChatId(e.target.value)}
+                placeholder="e.g. 431228008"
+                className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-mono text-slate-900"
+              />
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
               <span className="flex items-center gap-1.5">
                 <Key className="w-3.5 h-3.5 text-sky-600" />
-                <span>Telegram Bot Token</span>
+                <span>Telegram Bot Token (from @BotFather)</span>
               </span>
               {config.hasBotToken && (
                 <span className="text-[11px] font-mono text-emerald-600 font-bold">
@@ -195,41 +350,34 @@ export function TelegramNotificationCard() {
                 </span>
               )}
             </label>
-            <input
-              type="password"
-              value={inputBotToken}
-              onChange={(e) => setInputBotToken(e.target.value)}
-              placeholder={config.hasBotToken ? "Enter new token to overwrite, or leave blank" : "e.g. 7123456789:AAHkL1v-XYZabcdefghijklmnop"}
-              className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-mono"
-            />
+            <div className="relative flex items-center">
+              <input
+                type={showToken ? 'text' : 'password'}
+                value={inputBotToken}
+                onChange={(e) => setInputBotToken(e.target.value)}
+                placeholder="e.g. 9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y"
+                className="w-full pl-3.5 pr-10 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-mono text-slate-900"
+              />
+              <button
+                type="button"
+                onClick={() => setShowToken((prev) => !prev)}
+                className="absolute right-3 text-slate-400 hover:text-slate-700 cursor-pointer"
+                title={showToken ? 'Hide Bot Token' : 'Show Bot Token'}
+              >
+                {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <span className="text-[10px] text-slate-400 block">
-              Created in 10 seconds with @BotFather on Telegram (free & unlimited).
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <MessageSquare className="w-3.5 h-3.5 text-sky-600" />
-              <span>Telegram Chat ID / Channel Username</span>
-            </label>
-            <input
-              type="text"
-              value={inputChatId}
-              onChange={(e) => setInputChatId(e.target.value)}
-              placeholder="e.g. 123456789 (Your User ID) or -1001234567890 (Channel ID)"
-              className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-mono"
-            />
-            <span className="text-[10px] text-slate-400 block">
-              You can get your ID from @userinfobot or invite your bot as Admin to your private Telegram channel.
+              టెలిగ్రామ్ @BotFather ఇచ్చిన కొత్త HTTP API Token ని ఇక్కడ పేస్ట్ చేసి Save నొక్కండి.
             </span>
           </div>
 
           {/* Auto Forward Toggle */}
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
             <div className="space-y-0.5">
-              <span className="text-xs font-bold text-slate-800 block">Auto-Forward Live Telemetry Reports</span>
+              <span className="text-xs font-bold text-slate-800 block">Auto-Forward First-Time Install &amp; UTR Alerts</span>
               <span className="text-[11px] text-slate-500 block">
-                Whenever any GP computer completes deployment, instantly dispatch a report to Telegram.
+                కొత్త PC ఫస్ట్ టైమ్ ఇన్‌స్టాల్ అయినప్పుడు మరియు UTR పేమెంట్ వచ్చినప్పుడు @{config.botUsername} కు మెసేజ్ వస్తుంది.
               </span>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
@@ -246,15 +394,17 @@ export function TelegramNotificationCard() {
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
+              type="button"
               onClick={handleSaveConfig}
               disabled={isSaving}
               className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isSaving ? 'Saving...' : 'Save Telegram Config'}</span>
+              <span>{isSaving ? 'Verifying & Saving...' : 'Save Bot Token & Username'}</span>
             </button>
 
             <button
+              type="button"
               onClick={handleSendTestAlert}
               disabled={isSendingTest || (!config.hasBotToken && !inputBotToken)}
               className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
@@ -269,75 +419,73 @@ export function TelegramNotificationCard() {
         <div className="lg:col-span-5 bg-sky-50/50 border border-sky-100 rounded-xl p-4 space-y-3">
           <div className="flex items-center gap-2 text-sky-900 font-bold text-xs">
             <Bot className="w-4 h-4 text-sky-600" />
-            <span>How to Create a Telegram Bot in 30 Seconds:</span>
+            <span>How to Update Telegram Bot Token &amp; Username:</span>
           </div>
 
           <ol className="text-[11px] text-slate-700 space-y-2 list-decimal list-inside leading-relaxed">
             <li>
-              Open Telegram and search for <b>@BotFather</b> in the search bar.
+              Open Telegram and search for <b>@BotFather</b>.
             </li>
             <li>
-              Send <b>/newbot</b> and provide a display name for your bot (e.g. <code>EVedhika_UBD_Bot</code>).
+              Send <b>/newbot</b> (or <b>/token</b>) to get your Bot Username (e.g. <code>@UBD_ins_bot</code>) and HTTP API Token.
             </li>
             <li>
-              Copy the <b>HTTP API Token</b> provided by BotFather and paste it in the token field on the left.
+              Enter the <b>Bot Username</b> and <b>Bot Token</b> on the left and click <b>"Save Bot Token &amp; Username"</b>.
             </li>
             <li>
-              To find your <b>Chat ID</b>, send any message to <b>@userinfobot</b> to view your ID number.
+              Open your new bot (<b>@{config.botUsername}</b>) in Telegram once and click <b>Start</b>.
             </li>
             <li>
-              Send <b>/start</b> to your new bot once, then click <b>"Send Test Alert"</b> above!
+              Click <b>"Send Test Alert"</b> to verify live message delivery to your Telegram!
             </li>
           </ol>
 
           <div className="pt-2 border-t border-sky-200/60 flex items-center justify-between text-[11px] text-sky-800">
-            <span className="font-semibold">Sample Template:</span>
+            <span className="font-semibold">Active Bot: @{config.botUsername}</span>
             <button
-              onClick={() => copyToClipboard(`🛡️ E-VEDHIKA TELEMETRY REPORT\n🏢 Office: Kodangal GP\n💻 PC: GP-SEC-01\n⚡ Status: 15/15 SUCCESS`, 'tmpl')}
-              className="text-sky-700 hover:text-sky-900 font-bold flex items-center gap-1"
+              type="button"
+              onClick={() => copyToClipboard(`https://t.me/${config.botUsername}`, 'botlink')}
+              className="text-sky-700 hover:text-sky-900 font-bold flex items-center gap-1 cursor-pointer"
             >
-              {copiedIndex === 'tmpl' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-              <span>{copiedIndex === 'tmpl' ? 'Copied' : 'Copy Preview'}</span>
+              {copiedIndex === 'botlink' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+              <span>{copiedIndex === 'botlink' ? 'Copied Link' : `Copy t.me/${config.botUsername}`}</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Telegram PC Allow / Block (Mute) Manager */}
-      <div className="pt-6 border-t border-slate-100 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <span>🛡️ Telegram PC Allow & Mute Manager</span>
-            </h4>
-            <p className="text-xs text-slate-500">
-              Control with a single click which workstations can dispatch Telegram notifications and which PCs are muted.
-            </p>
+      {pcFilters.allPcs.length > 0 && (
+        <div className="pt-6 border-t border-slate-100 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <span>🛡️ Telegram PC Allow &amp; Mute Manager</span>
+              </h4>
+              <p className="text-xs text-slate-500">
+                Control with a single click which workstations can dispatch Telegram notifications and which PCs are muted.
+              </p>
+            </div>
+            <div className="flex flex-col items-end gap-2">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total Registered PCs: {pcFilters.allPcs.length}</span>
+              <button
+                type="button"
+                onClick={fetchPcFilters}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Refresh PCs</span>
+              </button>
+            </div>
           </div>
-          <div className="flex flex-col items-end gap-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total Registered PCs: {pcFilters.allPcs.length}</span>
-            <button
-              onClick={fetchPcFilters}
-              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition flex items-center gap-1.5"
-            >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Refresh PCs</span>
-          </button>
-        </div>
-      </div>
 
-        {pcFilters.allPcs.length === 0 ? (
-          <div className="p-4 bg-slate-50 rounded-xl text-center text-xs text-slate-500 border border-slate-200">
-            No workstation telemetry records registered yet.
-          </div>
-        ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {pcFilters.allPcs.map((pc: any) => (
-              <div 
+              <div
                 key={pc.pcId || pc.pcName}
                 className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 transition ${
-                  pc.isBlocked 
-                    ? 'bg-rose-50/50 border-rose-200 text-rose-900' 
+                  pc.isBlocked
+                    ? 'bg-rose-50/50 border-rose-200 text-rose-900'
                     : 'bg-emerald-50/40 border-emerald-200 text-emerald-900'
                 }`}
               >
@@ -351,6 +499,7 @@ export function TelegramNotificationCard() {
                 </div>
                 <div>
                   <button
+                    type="button"
                     onClick={() => handleTogglePcBlock(pc.pcId || pc.pcName, pc.isBlocked)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shadow-xs cursor-pointer ${
                       pc.isBlocked
@@ -364,8 +513,8 @@ export function TelegramNotificationCard() {
               </div>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -332,6 +332,21 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
             <button
               type="button"
+              onClick={() => {
+                switchSection('payments');
+                setTimeout(() => {
+                  const el = document.getElementById('admin-telegram-bot-settings');
+                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 150);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-sky-950/80 hover:bg-sky-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-200 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
+              title="Change Telegram Bot Token & Username (@UBD_ins_bot)"
+            >
+              <span>🤖 Telegram Bot Setup</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleSignOut}
               className="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-800 border border-rose-500/40 text-xs font-mono text-rose-200 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
               title="Sign out of Admin Portal"

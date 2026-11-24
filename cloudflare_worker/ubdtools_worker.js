@@ -20,6 +20,10 @@ const DEFAULT_POLICY = {
   upiId: 'e-vedhika.ubd@ybl',
   paymentLinkUrl: '',
   paymentNote: 'Currently Free for all Operators (Future Plan: Rs.10/Month).',
+  autoUnlockOnQrPayment: true,
+  telegramBotToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
+  telegramBotUsername: 'UBD_ins_bot',
+  telegramChatId: '431228008',
   updatedAt: ''
 };
 
@@ -32,7 +36,8 @@ function corsHeaders(request) {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token',
     'Access-Control-Max-Age': '86400',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+    'Pragma': 'no-cache'
   };
 }
 
@@ -180,6 +185,10 @@ async function readPolicy(kv) {
     upiId: String(raw.upiId || 'e-vedhika.ubd@ybl').trim(),
     paymentLinkUrl: String(raw.paymentLinkUrl || '').trim(),
     paymentNote: String(raw.paymentNote || DEFAULT_POLICY.paymentNote).trim(),
+    autoUnlockOnQrPayment: raw.autoUnlockOnQrPayment !== false,
+    telegramBotToken: String(raw.telegramBotToken || DEFAULT_POLICY.telegramBotToken).trim(),
+    telegramBotUsername: String(raw.telegramBotUsername || DEFAULT_POLICY.telegramBotUsername).trim().replace(/^@/, ''),
+    telegramChatId: String(raw.telegramChatId || DEFAULT_POLICY.telegramChatId).trim(),
     updatedAt: String(raw.updatedAt || '')
   };
 }
@@ -187,7 +196,56 @@ async function readPolicy(kv) {
 function evaluatePcAccess(policy, pcLicense, nowMs = Date.now()) {
   const price = Math.max(0, Number(policy.monthlyPriceInr ?? 10));
   const days = Math.max(1, Math.floor(Number(policy.durationDays ?? 30)));
+  const pcStatusUpper = pcLicense ? String(pcLicense.status || '').toUpperCase() : '';
+  const pcPlanUpper = pcLicense ? String(pcLicense.planType || '').toUpperCase() : '';
+  const pcRefUpper = pcLicense ? String(pcLicense.paymentRef || '').toUpperCase() : '';
 
+  // 1. Explicit per-PC REVOKED always locks that PC immediately (even in FREE_FOR_ALL mode)
+  if (pcLicense && pcStatusUpper === 'REVOKED') {
+    return {
+      mode: 'PAID_MONTHLY',
+      statusCode: 'REVOKED',
+      isAllowed: false,
+      daysRemaining: 0,
+      planType: String(pcLicense.planType || 'PAID_30_DAYS'),
+      pcStatus: 'REVOKED',
+      validUntilIso: String(pcLicense.validUntilIso || ''),
+      paymentRef: String(pcLicense.paymentRef || 'REVOKED_BY_ADMIN'),
+      summaryText: 'Access Revoked by Admin - Subscription Renewal Required'
+    };
+  }
+
+  // 2. Explicit per-PC "Payment Mode ON" by Admin locks that specific PC immediately
+  if (pcLicense && pcStatusUpper === 'EXPIRED' && pcRefUpper === 'PAYMENT_REQUIRED_BY_ADMIN') {
+    return {
+      mode: 'PAID_MONTHLY',
+      statusCode: 'PAYMENT_REQUIRED',
+      isAllowed: false,
+      daysRemaining: 0,
+      planType: 'PAID_30_DAYS',
+      pcStatus: 'EXPIRED',
+      validUntilIso: String(pcLicense.validUntilIso || ''),
+      paymentRef: 'PAYMENT_REQUIRED_BY_ADMIN',
+      summaryText: `Subscription Required (Rs.${price} / ${days} Days)`
+    };
+  }
+
+  // 3. Explicit per-PC Admin Free Bypass always allows access
+  if (pcLicense && pcStatusUpper === 'ACTIVE' && pcPlanUpper === 'FREE_ACCESS') {
+    return {
+      mode: policy.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL',
+      statusCode: 'FREE_BYPASS',
+      isAllowed: true,
+      daysRemaining: 9999,
+      planType: 'FREE_ACCESS',
+      pcStatus: 'ACTIVE',
+      validUntilIso: String(pcLicense.validUntilIso || '2099-12-31T23:59:59.000Z'),
+      paymentRef: String(pcLicense.paymentRef || 'ADMIN_FREE_BYPASS'),
+      summaryText: 'Admin Free Access Active (Payment Mode OFF for this PC)'
+    };
+  }
+
+  // 4. Global FREE_FOR_ALL mode allows all non-revoked PCs
   if (policy.mode !== 'PAID_MONTHLY') {
     return {
       mode: 'FREE_FOR_ALL',
@@ -202,39 +260,7 @@ function evaluatePcAccess(policy, pcLicense, nowMs = Date.now()) {
     };
   }
 
-  if (
-    pcLicense &&
-    String(pcLicense.status || '').toUpperCase() === 'ACTIVE' &&
-    String(pcLicense.planType || '').toUpperCase() === 'FREE_ACCESS'
-  ) {
-    return {
-      mode: 'PAID_MONTHLY',
-      statusCode: 'FREE_BYPASS',
-      isAllowed: true,
-      daysRemaining: 9999,
-      planType: 'FREE_ACCESS',
-      pcStatus: 'ACTIVE',
-      validUntilIso: String(pcLicense.validUntilIso || '2099-12-31T23:59:59.000Z'),
-      paymentRef: String(pcLicense.paymentRef || 'ADMIN_FREE_BYPASS'),
-      summaryText: 'Admin Free Access Active (Payment Mode OFF for this PC)'
-    };
-  }
-
-  if (pcLicense && String(pcLicense.status || '').toUpperCase() === 'REVOKED') {
-    return {
-      mode: 'PAID_MONTHLY',
-      statusCode: 'REVOKED',
-      isAllowed: false,
-      daysRemaining: 0,
-      planType: String(pcLicense.planType || 'PAID_30_DAYS'),
-      pcStatus: 'REVOKED',
-      validUntilIso: String(pcLicense.validUntilIso || ''),
-      paymentRef: String(pcLicense.paymentRef || 'REVOKED_BY_ADMIN'),
-      summaryText: 'Access Revoked by Admin - Subscription Renewal Required'
-    };
-  }
-
-  if (pcLicense && String(pcLicense.status || '').toUpperCase() === 'ACTIVE' && pcLicense.validUntilIso) {
+  if (pcLicense && pcStatusUpper === 'ACTIVE' && pcLicense.validUntilIso) {
     const expiryMs = Date.parse(pcLicense.validUntilIso);
     if (!Number.isNaN(expiryMs) && expiryMs > nowMs) {
       const daysLeft = Math.max(1, Math.ceil((expiryMs - nowMs) / 86400000));
@@ -301,18 +327,22 @@ function computeRenewalExpiryIso(existingValidUntilIso, durationDays) {
   return new Date(baseMs + days * 86400000).toISOString();
 }
 
-async function notifyTelegramClaim(env, claim, durationDays) {
+async function notifyTelegramClaim(env, claim, durationDays, autoUnlocked = false, policy = null) {
   try {
-    const botToken = (env && env.TELEGRAM_BOT_TOKEN) || '8681492578:AAH23013347X5tI6qU5E6z2D2u1R3S0P1O0';
-    const chatId = (env && env.TELEGRAM_CHAT_ID) || '431228008';
+    const botToken = (policy && policy.telegramBotToken) || (env && env.TELEGRAM_BOT_TOKEN) || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    const chatId = (policy && policy.telegramChatId) || (env && env.TELEGRAM_CHAT_ID) || '431228008';
+    const header = autoUnlocked
+      ? `⚡ <b>DIRECT QR PAYMENT UNLOCKED (AUTO-ACTIVATED)</b>`
+      : `💳 <b>NEW UTR PAYMENT CLAIM (CLOUDFLARE)</b>`;
     const tgMsg =
-      `💳 <b>NEW UTR PAYMENT CLAIM (CLOUDFLARE)</b>\n` +
+      `${header}\n` +
       `━━━━━━━━━━━━━━━━━━━━━━\n` +
       `🔑 <b>UTR:</b> <code>${claim.utrNumber}</code>\n` +
       `🖥️ <b>PC Name:</b> ${claim.pcName} (<code>${claim.pcId}</code>)\n` +
       `👤 <b>Operator:</b> ${claim.operatorName}\n` +
       `📍 <b>District:</b> ${claim.district} (${claim.state})\n` +
       `💰 <b>Amount:</b> ₹${claim.amountInr} / ${durationDays}d\n` +
+      `✅ <b>Status:</b> ${autoUnlocked ? 'DIRECTLY UNLOCKED (+' + durationDays + 'd)' : 'PENDING ADMIN REVIEW'}\n` +
       `━━━━━━━━━━━━━━━━━━━━━━`;
     await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',
@@ -353,10 +383,10 @@ export default {
       return jsonResponse(request, {
         ok: true,
         service: 'ubdtools-cloudflare-worker',
-        version: '1.1.0',
+        version: '1.2.0',
         kvBound: Boolean(kv),
         timestamp: new Date().toISOString(),
-        hint: kv ? 'UBD_LICENSES KV Ready (100,000 free reads/day)' : 'Bind KV Namespace named UBD_LICENSES in Worker Settings -> Bindings'
+        hint: kv ? 'UBD_LICENSES KV Ready (100,000 free reads/day • Live 3s Sync & Direct QR Unlock)' : 'Bind KV Namespace named UBD_LICENSES in Worker Settings -> Bindings'
       });
     }
 
@@ -381,6 +411,7 @@ export default {
       return jsonResponse(request, {
         ok: true,
         source: 'cloudflare-worker',
+        workerVersion: '1.2.0',
         kvBound: Boolean(kv),
         pcId,
         mode: evaluated.mode,
@@ -392,6 +423,10 @@ export default {
         upiId: policy.upiId,
         paymentLinkUrl: policy.paymentLinkUrl,
         paymentNote: policy.paymentNote,
+        autoUnlockOnQrPayment: policy.autoUnlockOnQrPayment !== false,
+        telegramBotToken: policy.telegramBotToken,
+        telegramBotUsername: policy.telegramBotUsername,
+        telegramChatId: policy.telegramChatId,
         validUntilIso: evaluated.validUntilIso,
         planType: evaluated.planType,
         pcStatus: evaluated.pcStatus,
@@ -402,7 +437,7 @@ export default {
       });
     }
 
-    // 4. Public Anti-Duplicate 12-Digit UTR Claim Submission
+    // 4. Public Anti-Duplicate 12-Digit UTR Claim & Direct Instant QR Unlock
     if (request.method === 'POST' && pathname === '/api/license/claim') {
       if (!kv) {
         return jsonResponse(
@@ -444,6 +479,9 @@ export default {
 
       const policy = await readPolicy(kv);
       const pcId = sanitizePcId(body.pcId || body.pcName || 'EVD-PC') || 'EVD-PC';
+      const shouldDirectUnlock = policy.autoUnlockOnQrPayment !== false;
+      const nowIso = new Date().toISOString();
+
       const claim = {
         claimId,
         utrNumber: cleanUtr,
@@ -453,22 +491,117 @@ export default {
         district: String(body.district || 'District').trim().slice(0, 100),
         state: String(body.state || 'Telangana').trim().slice(0, 64),
         amountInr: Math.max(1, Math.min(10000, Math.round(Number(body.amountInr || policy.monthlyPriceInr || 10)))),
-        status: 'PENDING',
-        note: String(body.note || `Submitted via Cloudflare Worker for Rs.${policy.monthlyPriceInr}/${policy.durationDays}d`).slice(0, 300),
-        createdAtIso: new Date().toISOString()
+        status: shouldDirectUnlock ? 'APPROVED' : 'PENDING',
+        autoUnlocked: shouldDirectUnlock,
+        note: String(
+          shouldDirectUnlock
+            ? `Direct QR Payment Auto-Unlocked (Unique UTR ${cleanUtr} • Rs.${policy.monthlyPriceInr}/${policy.durationDays}d)`
+            : body.note || `Submitted via Cloudflare Worker for Rs.${policy.monthlyPriceInr}/${policy.durationDays}d`
+        ).slice(0, 300),
+        createdAtIso: nowIso,
+        reviewedAtIso: shouldDirectUnlock ? nowIso : undefined
       };
 
       await kv.put(`claim:${claimId}`, JSON.stringify(claim));
       await appendIndexKey(kv, 'claims:index', claimId, 2000);
 
+      let activatedPc = null;
+      if (shouldDirectUnlock && pcId) {
+        const keyUpper = pcId.toUpperCase();
+        const prevPc = await kv.get(`pc:${keyUpper}`, 'json');
+        const validUntilIso = computeRenewalExpiryIso(prevPc ? prevPc.validUntilIso : '', policy.durationDays);
+        activatedPc = {
+          pcId,
+          pcName: claim.pcName,
+          planType: 'PAID_30_DAYS',
+          status: 'ACTIVE',
+          amountInr: claim.amountInr,
+          validUntilIso,
+          paymentRef: `UTR-${cleanUtr}`.slice(0, 128),
+          updatedAt: nowIso
+        };
+        await kv.put(`pc:${keyUpper}`, JSON.stringify(activatedPc));
+        await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
+      }
+
       if (body.skipTelegram !== true) {
-        const p = notifyTelegramClaim(env, claim, policy.durationDays);
+        const p = notifyTelegramClaim(env, claim, policy.durationDays, shouldDirectUnlock, policy);
         if (ctx && typeof ctx.waitUntil === 'function') {
           ctx.waitUntil(p);
         }
       }
 
-      return jsonResponse(request, { ok: true, claim }, 201);
+      return jsonResponse(
+        request,
+        {
+          ok: true,
+          unlocked: shouldDirectUnlock,
+          autoApproved: shouldDirectUnlock,
+          daysRemaining: shouldDirectUnlock ? policy.durationDays : 0,
+          validUntilIso: activatedPc ? activatedPc.validUntilIso : '',
+          claim,
+          pcLicense: activatedPc
+        },
+        201
+      );
+    }
+
+    // 4b. Optional Instant Razorpay Payment Link / QR Webhook (Zero-UTR Auto-Unlock when secret configured)
+    if (request.method === 'POST' && pathname === '/api/webhook/razorpay') {
+      if (!kv) {
+        return jsonResponse(request, { ok: false, error: 'KV_NOT_BOUND' }, 503);
+      }
+      const rawText = await request.text();
+      if (env && env.RAZORPAY_WEBHOOK_SECRET) {
+        const signatureHex = request.headers.get('X-Razorpay-Signature') || '';
+        const enc = new TextEncoder();
+        const hmacKey = await crypto.subtle.importKey(
+          'raw',
+          enc.encode(env.RAZORPAY_WEBHOOK_SECRET),
+          { name: 'HMAC', hash: 'SHA-256' },
+          false,
+          ['sign']
+        );
+        const macBuf = await crypto.subtle.sign('HMAC', hmacKey, enc.encode(rawText));
+        const computedHex = Array.from(new Uint8Array(macBuf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+        if (!signatureHex || signatureHex.toLowerCase() !== computedHex.toLowerCase()) {
+          return jsonResponse(request, { ok: false, error: 'INVALID_SIGNATURE' }, 401);
+        }
+      }
+
+      let payload = {};
+      try {
+        payload = JSON.parse(rawText);
+      } catch {
+        return jsonResponse(request, { ok: false, error: 'INVALID_JSON' }, 400);
+      }
+
+      const paymentEntity = payload?.payload?.payment?.entity || payload?.payload?.payment_link?.entity || {};
+      const notes = paymentEntity.notes || {};
+      const pcId = sanitizePcId(notes.pcId || notes.pc_id || payload?.pcId || '');
+      if (!pcId) {
+        return jsonResponse(request, { ok: true, ignored: true, reason: 'No pcId in webhook notes' });
+      }
+      const policy = await readPolicy(kv);
+      const keyUpper = pcId.toUpperCase();
+      const prevPc = await kv.get(`pc:${keyUpper}`, 'json');
+      const validUntilIso = computeRenewalExpiryIso(prevPc ? prevPc.validUntilIso : '', policy.durationDays);
+      const payRef = String(paymentEntity.acquirer_data?.rrn || paymentEntity.id || 'RZP-QR').slice(0, 128);
+      const activatedPc = {
+        pcId,
+        pcName: String(notes.pcName || pcId).trim().slice(0, 128),
+        planType: 'PAID_30_DAYS',
+        status: 'ACTIVE',
+        amountInr: Math.max(1, Math.round(Number(paymentEntity.amount ? paymentEntity.amount / 100 : policy.monthlyPriceInr))),
+        validUntilIso,
+        paymentRef: payRef,
+        updatedAt: new Date().toISOString()
+      };
+      await kv.put(`pc:${keyUpper}`, JSON.stringify(activatedPc));
+      await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
+      return jsonResponse(request, { ok: true, unlocked: true, pcLicense: activatedPc });
     }
 
     // =========================================================================
@@ -529,21 +662,26 @@ export default {
           return jsonResponse(request, { ok: false, error: 'INVALID_JSON', message: 'Invalid JSON body' }, 400);
         }
 
-        const nextMode = body.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL';
-        const rawPrice = Number(body.monthlyPriceInr);
+        const existingPolicy = await readPolicy(kv);
+        const nextMode = body.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : (body.mode === 'FREE_FOR_ALL' ? 'FREE_FOR_ALL' : existingPolicy.mode);
+        const rawPrice = Number(body.monthlyPriceInr ?? existingPolicy.monthlyPriceInr);
         const safePrice =
           nextMode === 'PAID_MONTHLY'
             ? Math.max(1, Math.min(10000, Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 10))
             : Math.max(0, Math.min(10000, Number.isFinite(rawPrice) ? rawPrice : 10));
-        const safeDays = Math.max(1, Math.min(3650, Math.floor(Number(body.durationDays) || 30)));
+        const safeDays = Math.max(1, Math.min(3650, Math.floor(Number(body.durationDays ?? existingPolicy.durationDays) || 30)));
         const nextPolicy = {
           policyId: 'licensing',
           mode: nextMode,
           monthlyPriceInr: safePrice,
           durationDays: safeDays,
-          upiId: String(body.upiId || '').trim().slice(0, 120),
-          paymentLinkUrl: String(body.paymentLinkUrl || '').trim().slice(0, 300),
-          paymentNote: String(body.paymentNote || DEFAULT_POLICY.paymentNote).trim().slice(0, 400),
+          upiId: String(body.upiId !== undefined ? body.upiId : existingPolicy.upiId || '').trim().slice(0, 120),
+          paymentLinkUrl: String(body.paymentLinkUrl !== undefined ? body.paymentLinkUrl : existingPolicy.paymentLinkUrl || '').trim().slice(0, 300),
+          paymentNote: String(body.paymentNote !== undefined ? body.paymentNote : existingPolicy.paymentNote || DEFAULT_POLICY.paymentNote).trim().slice(0, 400),
+          autoUnlockOnQrPayment: body.autoUnlockOnQrPayment !== undefined ? body.autoUnlockOnQrPayment !== false : existingPolicy.autoUnlockOnQrPayment !== false,
+          telegramBotToken: String(body.telegramBotToken || existingPolicy.telegramBotToken || DEFAULT_POLICY.telegramBotToken).trim().slice(0, 160),
+          telegramBotUsername: String(body.telegramBotUsername || existingPolicy.telegramBotUsername || DEFAULT_POLICY.telegramBotUsername).trim().replace(/^@/, '').slice(0, 100),
+          telegramChatId: String(body.telegramChatId || existingPolicy.telegramChatId || DEFAULT_POLICY.telegramChatId).trim().slice(0, 80),
           updatedAt: new Date().toISOString()
         };
 

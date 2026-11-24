@@ -61,7 +61,7 @@ export const NetworkDataFlowDiagram: React.FC = () => {
           text: `🔔 <b>E-Vedhika Network Pipeline Test</b>\n` +
                 `━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `✅ <b>Pillar 4: Telegram Bot Relay Active</b>\n` +
-                `🤖 <b>Bot:</b> @ubd_installation_alerts_bot\n` +
+                `🤖 <b>Bot:</b> @UBD_ins_bot\n` +
                 `📡 <b>Architecture:</b> 4-Pillar Network Data Flow Online\n` +
                 `⏰ <b>Timestamp:</b> ${new Date().toLocaleString('en-IN')}`
         })
@@ -370,7 +370,7 @@ export const NetworkDataFlowDiagram: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                    @ubd_installation_alerts_bot
+                    @UBD_ins_bot
                   </span>
                   <span className={`w-2 h-2 rounded-full ${tgStatus ? 'bg-emerald-400' : 'bg-rose-400'} animate-pulse`} />
                 </div>
@@ -412,7 +412,7 @@ export const NetworkDataFlowDiagram: React.FC = () => {
           </span>
           <span className="flex items-center gap-1.5 text-rose-400">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Pillar 4 Telegram: VERIFIED (@ubd_installation_alerts_bot)</span>
+            <span>Pillar 4 Telegram: VERIFIED (@UBD_ins_bot)</span>
           </span>
         </div>
         <div className="text-ink-muted">

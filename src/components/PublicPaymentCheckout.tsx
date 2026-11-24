@@ -19,6 +19,7 @@ import {
   fetchWorkerPublicCheck,
   submitWorkerUtrClaim
 } from '../utils/cloudflareWorkerClient';
+import { getSavedLocalTelegramConfig } from './TelegramNotificationCard';
 
 export const PublicPaymentCheckout: React.FC = () => {
   const { showSuccess, showError, showInfo } = useToast();
@@ -289,6 +290,9 @@ export const PublicPaymentCheckout: React.FC = () => {
       setUtrInput('');
 
       try {
+        const savedTg = getSavedLocalTelegramConfig();
+        const activeBotToken = (policy.telegramBotToken || savedTg.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y').trim();
+        const activeChatId = (policy.telegramChatId || savedTg.chatId || '431228008').trim();
         const tgMsg = `💳 <b>NEW UTR PAYMENT CLAIM</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━━━\n` +
           `🔑 <b>UTR:</b> <code>${cleanUtr}</code>\n` +
@@ -297,11 +301,11 @@ export const PublicPaymentCheckout: React.FC = () => {
           `📍 <b>District:</b> ${cleanDistrict} (${stateInput})\n` +
           `💰 <b>Amount:</b> ₹${policy.monthlyPriceInr || 10} / ${policy.durationDays || 30}d\n` +
           `━━━━━━━━━━━━━━━━━━━━━━`;
-        await fetch('https://api.telegram.org/bot8681492578:AAH23013347X5tI6qU5E6z2D2u1R3S0P1O0/sendMessage', {
+        await fetch(`https://api.telegram.org/bot${activeBotToken}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            chat_id: '431228008',
+            chat_id: activeChatId,
             text: tgMsg,
             parse_mode: 'HTML',
             reply_markup: {

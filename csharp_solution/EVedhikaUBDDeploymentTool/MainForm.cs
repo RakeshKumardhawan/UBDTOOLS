@@ -1080,10 +1080,10 @@ namespace EVedhikaUBDDeploymentTool
             {
                 if (_liveLicenseSyncTimer != null) return;
                 _liveLicenseSyncTimer = new System.Windows.Forms.Timer();
-                _liveLicenseSyncTimer.Interval = 10000; // Real-time 10-second live sync with Cloudflare Worker (100K free reads/day)
+                _liveLicenseSyncTimer.Interval = 3000; // Real-time 3-second live sync with Cloudflare Worker & Admin Panel
                 _liveLicenseSyncTimer.Tick += delegate
                 {
-                    if (_liveLicensePollBusy || _isSubscriptionModalOpen || this.IsDisposed) return;
+                    if (_liveLicensePollBusy || this.IsDisposed) return;
                     _liveLicensePollBusy = true;
                     ThreadPool.QueueUserWorkItem(delegate
                     {
@@ -3599,7 +3599,7 @@ namespace EVedhikaUBDDeploymentTool
                                    $"🌐 <a href=\"{Helpers.Logger.AdminDashboardUrl}\">Open Admin Live Reports &amp; Feedback Hub</a>\n" +
                                    "🕒 <b>Time:</b> " + DateTime.Now.ToString("dd-MM-yyyy hh:mm:ss tt");
 
-                    string tgUrl = "https://api.telegram.org/bot8681492578:AAH23013347X5tI6qU5E6z2D2u1R3S0P1O0/sendMessage";
+                    string tgUrl = "https://api.telegram.org/bot9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y/sendMessage";
                     string tgJson = "{\"chat_id\":\"431228008\",\"text\":\"" + Helpers.Logger.EscapeJson(tgMsg) + "\",\"parse_mode\":\"HTML\"}";
                     using (var wcTg = new Helpers.TimeoutWebClient(8000))
                     {

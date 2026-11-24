@@ -9,96 +9,56 @@ namespace EVedhikaUBDDeploymentTool
 {
     public class StateSelectionDialog : Form
     {
-        public string SelectedState { get; private set; } = "Telangana";
+        public string SelectedState { get; private set; } = "";
         public string SelectedDistrict { get; private set; } = "";
         public string SelectedMandalName { get; private set; } = "";
-        public string SelectedOfficeName { get; private set; } = "";
+        public string SelectedUserName { get; private set; } = "";
+        public string SelectedWhatsAppNumber { get; private set; } = "";
+        public string SelectedDesignation { get; private set; } = "";
+        public string SelectedService { get; private set; } = "";
 
-        private RadioButton rbTelangana;
-        private RadioButton rbAndhra;
+        private ComboBox cboState;
         private ComboBox cboDistrict;
-        private TextBox txtMandalName;
-        private TextBox txtOfficeName;
-        private TextBox txtOperatorName;
+        private ComboBox cboMandal;
+        private TextBox txtUserName;
+        private TextBox txtWhatsApp;
+        private ComboBox cboDesignation;
+        private Label lblDesignationOther;
+        private TextBox txtDesignationOther;
+        private ComboBox cboService;
         private Button btnContinue;
 
         private static readonly string[] TelanganaDistricts = new string[]
         {
-            "Mancherial",
-            "Khammam",
-            "Suryapet",
-            "Nalgonda",
-            "Warangal",
-            "Hanumakonda",
-            "Karimnagar",
-            "Nizamabad",
-            "Adilabad",
-            "Bhadradri Kothagudem",
-            "Jagtial",
-            "Jangaon",
-            "Jayashankar Bhupalpally",
-            "Jogulamba Gadwal",
-            "Kamareddy",
-            "Kumuram Bheem Asifabad",
-            "Mahabubabad",
-            "Mahabubnagar",
-            "Medak",
-            "Medchal-Malkajgiri",
-            "Mulugu",
-            "Nagarkurnool",
-            "Narayanpet",
-            "Nirmal",
-            "Peddapalli",
-            "Rajanna Sircilla",
-            "Rangareddy",
-            "Sangareddy",
-            "Siddipet",
-            "Vikarabad",
-            "Wanaparthy",
-            "Yadadri Bhuvanagiri",
-            "Hyderabad"
+            "Mancherial", "Khammam", "Suryapet", "Nalgonda", "Warangal", "Hanumakonda",
+            "Karimnagar", "Nizamabad", "Adilabad", "Bhadradri Kothagudem", "Jagtial",
+            "Jangaon", "Jayashankar Bhupalpally", "Jogulamba Gadwal", "Kamareddy",
+            "Kumuram Bheem Asifabad", "Mahabubabad", "Mahabubnagar", "Medak",
+            "Medchal-Malkajgiri", "Mulugu", "Nagarkurnool", "Narayanpet", "Nirmal",
+            "Peddapalli", "Rajanna Sircilla", "Rangareddy", "Sangareddy", "Siddipet",
+            "Vikarabad", "Wanaparthy", "Yadadri Bhuvanagiri", "Hyderabad"
         };
 
         private static readonly string[] AndhraDistricts = new string[]
         {
-            "Visakhapatnam",
-            "NTR Vijayawada",
-            "Guntur",
-            "YSR Kadapa",
-            "Kurnool",
-            "Anantapuramu",
-            "Chittoor",
-            "Tirupati",
-            "SPSR Nellore",
-            "Prakasam",
-            "Kakinada",
-            "East Godavari",
-            "West Godavari",
-            "Eluru",
-            "Krishna",
-            "Srikakulam",
-            "Vizianagaram",
-            "Bapatla",
-            "Palnadu",
-            "Nandyal",
-            "Sri Sathya Sai",
-            "Annamayya",
-            "Konaseema",
-            "Anakapalli",
-            "Alluri Sitharama Raju",
-            "Parvathipuram Manyam"
+            "Visakhapatnam", "NTR Vijayawada", "Guntur", "YSR Kadapa", "Kurnool",
+            "Anantapuramu", "Chittoor", "Tirupati", "SPSR Nellore", "Prakasam",
+            "Kakinada", "East Godavari", "West Godavari", "Eluru", "Krishna",
+            "Srikakulam", "Vizianagaram", "Bapatla", "Palnadu", "Nandyal",
+            "Sri Sathya Sai", "Annamayya", "Konaseema", "Anakapalli",
+            "Alluri Sitharama Raju", "Parvathipuram Manyam"
         };
 
         public StateSelectionDialog()
         {
             InitializeComponent();
-            LoadSavedOfficeProfile();
+            LoadCleanEmptyState();
         }
 
         private void InitializeComponent()
         {
-            this.Text = "E-Vedhika UBD Tool - Select State, District, Mandal & Office Location";
-            this.ClientSize = new Size(540, 520);
+            this.Text = "E-Vedhika UBD Tool - Initial Setup & Operator Registration";
+            this.ClientSize = new Size(540, 720);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -112,122 +72,186 @@ namespace EVedhikaUBDDeploymentTool
             lblHeader.Font = new Font("Segoe UI", 13.5F, FontStyle.Bold);
             lblHeader.ForeColor = Color.FromArgb(56, 189, 248);
             lblHeader.AutoSize = false;
-            lblHeader.UseMnemonic = false;
             lblHeader.TextAlign = ContentAlignment.MiddleCenter;
-            lblHeader.Bounds = new Rectangle(16, 12, 508, 28);
+            lblHeader.Bounds = new Rectangle(16, 10, 508, 28);
             this.Controls.Add(lblHeader);
 
             Label lblSub = new Label();
-            lblSub.Text = "Please enter your State, District, Mandal, Grama Panchayat & Operator details:";
-            lblSub.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            lblSub.Text = "Initial Setup Screen: Please provide State, District, Mandal, User Details, Designation & Service.";
+            lblSub.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblSub.ForeColor = Color.FromArgb(203, 213, 225);
             lblSub.AutoSize = false;
-            lblSub.UseMnemonic = false;
             lblSub.TextAlign = ContentAlignment.MiddleCenter;
-            lblSub.Bounds = new Rectangle(16, 42, 508, 34);
+            lblSub.Bounds = new Rectangle(16, 38, 508, 30);
             this.Controls.Add(lblSub);
 
-            Panel pnlState = new Panel();
-            pnlState.BackColor = Color.FromArgb(30, 41, 59);
-            pnlState.Bounds = new Rectangle(24, 82, 492, 78);
+            int yPos = 74;
+            int rowH = 54;
 
-            rbTelangana = new RadioButton();
-            rbTelangana.Text = "Telangana (Official UBD Portal)";
-            rbTelangana.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            rbTelangana.ForeColor = Color.White;
-            rbTelangana.UseMnemonic = false;
-            rbTelangana.Bounds = new Rectangle(14, 10, 464, 28);
-            rbTelangana.Checked = true;
-            rbTelangana.CheckedChanged += RbState_CheckedChanged;
-            pnlState.Controls.Add(rbTelangana);
+            // 1. State
+            Label lblState = new Label();
+            lblState.Text = "1. Select State *:";
+            lblState.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblState.ForeColor = Color.FromArgb(251, 191, 36);
+            lblState.Bounds = new Rectangle(24, yPos, 492, 20);
+            this.Controls.Add(lblState);
 
-            rbAndhra = new RadioButton();
-            rbAndhra.Text = "Andhra Pradesh (Official UBD Portal)";
-            rbAndhra.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            rbAndhra.ForeColor = Color.White;
-            rbAndhra.UseMnemonic = false;
-            rbAndhra.Bounds = new Rectangle(14, 42, 464, 28);
-            rbAndhra.CheckedChanged += RbState_CheckedChanged;
-            pnlState.Controls.Add(rbAndhra);
+            cboState = new ComboBox();
+            cboState.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboState.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            cboState.BackColor = Color.FromArgb(30, 41, 59);
+            cboState.ForeColor = Color.White;
+            cboState.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            cboState.Items.AddRange(new string[] { "-- Select Your State --", "Telangana", "Andhra Pradesh" });
+            cboState.SelectedIndex = 0;
+            cboState.SelectedIndexChanged += CboState_SelectedIndexChanged;
+            this.Controls.Add(cboState);
 
-            this.Controls.Add(pnlState);
+            yPos += rowH;
 
-            // Row 1: District
+            // 2. District
             Label lblDistrict = new Label();
-            lblDistrict.Text = "1. Select District *:";
-            lblDistrict.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            lblDistrict.Text = "2. Select District *:";
+            lblDistrict.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             lblDistrict.ForeColor = Color.FromArgb(251, 191, 36);
-            lblDistrict.UseMnemonic = false;
-            lblDistrict.Bounds = new Rectangle(24, 170, 492, 22);
+            lblDistrict.Bounds = new Rectangle(24, yPos, 492, 20);
             this.Controls.Add(lblDistrict);
 
             cboDistrict = new ComboBox();
             cboDistrict.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboDistrict.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            cboDistrict.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
             cboDistrict.BackColor = Color.FromArgb(30, 41, 59);
             cboDistrict.ForeColor = Color.White;
-            cboDistrict.Bounds = new Rectangle(24, 194, 492, 30);
+            cboDistrict.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            cboDistrict.Items.Add("-- Select District First --");
+            cboDistrict.SelectedIndex = 0;
             this.Controls.Add(cboDistrict);
 
-            // Row 2: Mandal Name (Separate, Unambiguous Full-Width Row)
+            yPos += rowH;
+
+            // 3. Mandal
             Label lblMandal = new Label();
-            lblMandal.Text = "2. Mandal Name *  (e.g., Yadagirigutta / Mancherial):";
-            lblMandal.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            lblMandal.Text = "3. Select / Enter Mandal Name *:";
+            lblMandal.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             lblMandal.ForeColor = Color.FromArgb(56, 189, 248);
-            lblMandal.UseMnemonic = false;
-            lblMandal.Bounds = new Rectangle(24, 232, 492, 22);
+            lblMandal.Bounds = new Rectangle(24, yPos, 492, 20);
             this.Controls.Add(lblMandal);
 
-            txtMandalName = new TextBox();
-            txtMandalName.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-            txtMandalName.BackColor = Color.FromArgb(30, 41, 59);
-            txtMandalName.ForeColor = Color.White;
-            txtMandalName.Bounds = new Rectangle(24, 256, 492, 28);
-            txtMandalName.Text = "";
-            this.Controls.Add(txtMandalName);
+            cboMandal = new ComboBox();
+            cboMandal.DropDownStyle = ComboBoxStyle.DropDown;
+            cboMandal.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            cboMandal.BackColor = Color.FromArgb(30, 41, 59);
+            cboMandal.ForeColor = Color.White;
+            cboMandal.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            this.Controls.Add(cboMandal);
 
-            // Row 3: Grama Panchayat / Office Name (Separate Full-Width Row)
-            Label lblOffice = new Label();
-            lblOffice.Text = "3. Grama Panchayat / Office Name *  (e.g., Mailargudem GP):";
-            lblOffice.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            lblOffice.ForeColor = Color.White;
-            lblOffice.UseMnemonic = false;
-            lblOffice.Bounds = new Rectangle(24, 292, 492, 22);
-            this.Controls.Add(lblOffice);
+            yPos += rowH;
 
-            txtOfficeName = new TextBox();
-            txtOfficeName.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-            txtOfficeName.BackColor = Color.FromArgb(30, 41, 59);
-            txtOfficeName.ForeColor = Color.White;
-            txtOfficeName.Bounds = new Rectangle(24, 316, 492, 28);
-            txtOfficeName.Text = (Environment.MachineName ?? "GP-OFFICE") + " GP Office";
-            this.Controls.Add(txtOfficeName);
+            // 4. User Name
+            Label lblUserName = new Label();
+            lblUserName.Text = "4. User Name * (Enter your full name):";
+            lblUserName.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblUserName.ForeColor = Color.White;
+            lblUserName.Bounds = new Rectangle(24, yPos, 492, 20);
+            this.Controls.Add(lblUserName);
 
-            // Row 4: Operator Name (Separate Full-Width Row)
-            Label lblOp = new Label();
-            lblOp.Text = "4. Operator Name  (Enter your full name):";
-            lblOp.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            lblOp.ForeColor = Color.FromArgb(203, 213, 225);
-            lblOp.UseMnemonic = false;
-            lblOp.Bounds = new Rectangle(24, 352, 492, 22);
-            this.Controls.Add(lblOp);
+            txtUserName = new TextBox();
+            txtUserName.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            txtUserName.BackColor = Color.FromArgb(30, 41, 59);
+            txtUserName.ForeColor = Color.White;
+            txtUserName.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            txtUserName.Text = "";
+            this.Controls.Add(txtUserName);
 
-            txtOperatorName = new TextBox();
-            txtOperatorName.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-            txtOperatorName.BackColor = Color.FromArgb(30, 41, 59);
-            txtOperatorName.ForeColor = Color.White;
-            txtOperatorName.Bounds = new Rectangle(24, 376, 492, 28);
-            txtOperatorName.Text = Environment.UserName ?? "Operator";
-            this.Controls.Add(txtOperatorName);
+            yPos += rowH;
 
-            Label lblNote = new Label();
-            lblNote.Text = "[OK] Your selected District, Mandal, GP & Operator details will sync directly to Admin Reports.";
-            lblNote.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblNote.ForeColor = Color.FromArgb(52, 211, 153);
-            lblNote.AutoSize = false;
-            lblNote.UseMnemonic = false;
-            lblNote.Bounds = new Rectangle(24, 412, 492, 34);
-            this.Controls.Add(lblNote);
+            // 5. WhatsApp Number
+            Label lblWhatsApp = new Label();
+            lblWhatsApp.Text = "5. WhatsApp Number * (10-digit mobile number):";
+            lblWhatsApp.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblWhatsApp.ForeColor = Color.White;
+            lblWhatsApp.Bounds = new Rectangle(24, yPos, 492, 20);
+            this.Controls.Add(lblWhatsApp);
+
+            txtWhatsApp = new TextBox();
+            txtWhatsApp.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            txtWhatsApp.BackColor = Color.FromArgb(30, 41, 59);
+            txtWhatsApp.ForeColor = Color.White;
+            txtWhatsApp.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            txtWhatsApp.Text = "";
+            this.Controls.Add(txtWhatsApp);
+
+            yPos += rowH;
+
+            // 6. Designation Dropdown
+            Label lblDesignation = new Label();
+            lblDesignation.Text = "6. Designation *:";
+            lblDesignation.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblDesignation.ForeColor = Color.FromArgb(251, 191, 36);
+            lblDesignation.Bounds = new Rectangle(24, yPos, 492, 20);
+            this.Controls.Add(lblDesignation);
+
+            cboDesignation = new ComboBox();
+            cboDesignation.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboDesignation.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            cboDesignation.BackColor = Color.FromArgb(30, 41, 59);
+            cboDesignation.ForeColor = Color.White;
+            cboDesignation.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            cboDesignation.Items.AddRange(new object[] {
+                "-- Select Designation --",
+                "e-Panchayat Operator (ఈ-పంచాయతీ ఆపరేటర్)",
+                "Panchayat Secretary (పంచాయతీ కార్యదర్శి)",
+                "Others (ఇతరులు)"
+            });
+            cboDesignation.SelectedIndex = 0;
+            cboDesignation.SelectedIndexChanged += CboDesignation_SelectedIndexChanged;
+            this.Controls.Add(cboDesignation);
+
+            yPos += rowH;
+
+            // 6b. Others Designation TextBox (Hidden by default)
+            lblDesignationOther = new Label();
+            lblDesignationOther.Text = "Specify Designation / Who are you? *";
+            lblDesignationOther.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            lblDesignationOther.ForeColor = Color.FromArgb(248, 113, 113);
+            lblDesignationOther.Bounds = new Rectangle(24, yPos, 492, 20);
+            lblDesignationOther.Visible = false;
+            this.Controls.Add(lblDesignationOther);
+
+            txtDesignationOther = new TextBox();
+            txtDesignationOther.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            txtDesignationOther.BackColor = Color.FromArgb(30, 41, 59);
+            txtDesignationOther.ForeColor = Color.White;
+            txtDesignationOther.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            txtDesignationOther.Text = "";
+            txtDesignationOther.Visible = false;
+            this.Controls.Add(txtDesignationOther);
+
+            int serviceY = yPos; // will adjust if Others is visible
+
+            // 7. Service Dropdown
+            Label lblService = new Label();
+            lblService.Text = "7. Select Service *:";
+            lblService.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblService.ForeColor = Color.FromArgb(56, 189, 248);
+            lblService.Bounds = new Rectangle(24, 592, 492, 20);
+            this.Controls.Add(lblService);
+
+            cboService = new ComboBox();
+            cboService.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboService.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            cboService.BackColor = Color.FromArgb(30, 41, 59);
+            cboService.ForeColor = Color.White;
+            cboService.Bounds = new Rectangle(24, 614, 492, 26);
+            cboService.Items.AddRange(new object[] {
+                "-- Select Service --",
+                "UBD ONLY",
+                "e-Gramaswaraj PFMS",
+                "UBD & PFMS"
+            });
+            cboService.SelectedIndex = 0;
+            cboService.SelectedIndexChanged += CboService_SelectedIndexChanged;
+            this.Controls.Add(cboService);
 
             btnContinue = new Button();
             btnContinue.Text = "Continue to Deployment Tool  ->";
@@ -236,172 +260,181 @@ namespace EVedhikaUBDDeploymentTool
             btnContinue.ForeColor = Color.White;
             btnContinue.FlatStyle = FlatStyle.Flat;
             btnContinue.FlatAppearance.BorderSize = 0;
-            btnContinue.UseMnemonic = false;
-            btnContinue.Bounds = new Rectangle(110, 454, 320, 44);
+            btnContinue.Bounds = new Rectangle(110, 656, 320, 44);
             btnContinue.Cursor = Cursors.Hand;
             btnContinue.Click += BtnContinue_Click;
             this.Controls.Add(btnContinue);
-
-            PopulateDistricts("Telangana");
         }
 
-        private void RbState_CheckedChanged(object sender, EventArgs e)
+        private void LoadCleanEmptyState()
         {
-            string state = rbAndhra.Checked ? "Andhra Pradesh" : "Telangana";
-            PopulateDistricts(state);
+            cboState.SelectedIndex = 0;
+            cboDistrict.Items.Clear();
+            cboDistrict.Items.Add("-- Select State First --");
+            cboDistrict.SelectedIndex = 0;
+            cboMandal.Items.Clear();
+            cboMandal.Text = "";
+            txtUserName.Text = "";
+            txtWhatsApp.Text = "";
+            cboDesignation.SelectedIndex = 0;
+            txtDesignationOther.Text = "";
+            txtDesignationOther.Visible = false;
+            lblDesignationOther.Visible = false;
+            cboService.SelectedIndex = 0;
         }
 
-        private void PopulateDistricts(string state)
+        private void CboState_SelectedIndexChanged(object sender, EventArgs e)
         {
             cboDistrict.Items.Clear();
             cboDistrict.Items.Add("-- Select Your District --");
-            string[] list = state == "Andhra Pradesh" ? AndhraDistricts : TelanganaDistricts;
-            cboDistrict.Items.AddRange(list);
+            string selected = cboState.SelectedItem != null ? cboState.SelectedItem.ToString() : "";
+            if (selected == "Telangana")
+            {
+                cboDistrict.Items.AddRange(TelanganaDistricts);
+            }
+            else if (selected == "Andhra Pradesh")
+            {
+                cboDistrict.Items.AddRange(AndhraDistricts);
+            }
             if (cboDistrict.Items.Count > 0)
             {
                 cboDistrict.SelectedIndex = 0;
             }
         }
 
-        private void LoadSavedOfficeProfile()
+        private void CboDesignation_SelectedIndexChanged(object sender, EventArgs e)
         {
-            try
+            string sel = cboDesignation.SelectedItem != null ? cboDesignation.SelectedItem.ToString() : "";
+            bool isOthers = sel.Contains("Others") || sel.Contains("ఇతరులు");
+            if (isOthers)
             {
-                string savedState = "";
-                string savedDistrict = "";
-                string savedMandal = "";
-                string savedOffice = "";
-                string savedOperator = "";
-
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\EVedhika"))
-                {
-                    if (key != null)
-                    {
-                        savedState = Convert.ToString(key.GetValue("SelectedState", ""));
-                        savedDistrict = Convert.ToString(key.GetValue("SelectedDistrict", ""));
-                        savedMandal = Convert.ToString(key.GetValue("SelectedMandalName", ""));
-                        savedOffice = Convert.ToString(key.GetValue("SelectedOfficeName", ""));
-                        savedOperator = Convert.ToString(key.GetValue("SelectedOperatorName", ""));
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(savedState))
-                {
-                    if (savedState.IndexOf("Andhra", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        rbAndhra.Checked = true;
-                        PopulateDistricts("Andhra Pradesh");
-                    }
-                    else
-                    {
-                        rbTelangana.Checked = true;
-                        PopulateDistricts("Telangana");
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(savedDistrict))
-                {
-                    for (int i = 0; i < cboDistrict.Items.Count; i++)
-                    {
-                        string itemText = cboDistrict.Items[i].ToString();
-                        if (itemText.IndexOf(savedDistrict, StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            cboDistrict.SelectedIndex = i;
-                            break;
-                        }
-                    }
-                }
-                else
-                {
-                    // Auto-match from MachineName if possible
-                    string host = (Environment.MachineName ?? "").ToUpperInvariant();
-                    for (int i = 0; i < cboDistrict.Items.Count; i++)
-                    {
-                        string englishDist = ExtractEnglishDistrict(cboDistrict.Items[i].ToString()).ToUpperInvariant();
-                        if (englishDist.Length >= 4 && host.Contains(englishDist.Substring(0, 4)))
-                        {
-                            cboDistrict.SelectedIndex = i;
-                            break;
-                        }
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(savedMandal))
-                {
-                    txtMandalName.Text = savedMandal;
-                }
-
-                if (!string.IsNullOrEmpty(savedOffice))
-                {
-                    string cleanOffice = savedOffice;
-                    if (!string.IsNullOrEmpty(savedMandal))
-                    {
-                        string suffix = " (" + savedMandal + " Mandal)";
-                        if (cleanOffice.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                        {
-                            cleanOffice = cleanOffice.Substring(0, cleanOffice.Length - suffix.Length).Trim();
-                        }
-                    }
-                    txtOfficeName.Text = cleanOffice;
-                }
-
-                if (!string.IsNullOrEmpty(savedOperator))
-                {
-                    txtOperatorName.Text = savedOperator;
-                }
+                lblDesignationOther.Visible = true;
+                txtDesignationOther.Visible = true;
             }
-            catch { }
+            else
+            {
+                lblDesignationOther.Visible = false;
+                txtDesignationOther.Visible = false;
+                txtDesignationOther.Text = "";
+            }
         }
 
-        private static string ExtractEnglishDistrict(string rawItem)
+        private bool _isUpdatingServiceSelection = false;
+        private void CboService_SelectedIndexChanged(object sender, EventArgs e)
         {
-            if (string.IsNullOrEmpty(rawItem)) return "District Office";
-            int idx = rawItem.IndexOf('(');
-            if (idx > 0)
+            if (_isUpdatingServiceSelection) return;
+            string selService = cboService.SelectedItem != null ? cboService.SelectedItem.ToString() : "";
+            if (selService == "e-Gramaswaraj PFMS" || selService == "UBD & PFMS")
             {
-                return rawItem.Substring(0, idx).Trim();
+                MessageBox.Show(
+                    $"COMING SOON!\n\n'{selService}' సర్వీస్ త్వరలో అందుబాటులోకి రాబోతోంది (Coming Soon).\nప్రస్తుతం 'UBD ONLY' సర్వీస్ మాత్రమే అందుబాటులో ఉంది (Currently only 'UBD ONLY' is available).",
+                    "Coming Soon - UBD ONLY Active",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                _isUpdatingServiceSelection = true;
+                try
+                {
+                    cboService.SelectedIndex = 1; // Automatically select "UBD ONLY"
+                }
+                finally
+                {
+                    _isUpdatingServiceSelection = false;
+                }
             }
-            return rawItem.Trim();
         }
 
         private void BtnContinue_Click(object sender, EventArgs e)
         {
+            // Validation: All fields mandatory, completely empty by default
+            if (cboState.SelectedIndex <= 0 || cboState.SelectedItem == null || cboState.SelectedItem.ToString().StartsWith("--"))
+            {
+                MessageBox.Show("Please select your State.", "State Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cboState.DroppedDown = true;
+                return;
+            }
+
             if (cboDistrict.SelectedIndex <= 0 || cboDistrict.SelectedItem == null || cboDistrict.SelectedItem.ToString().StartsWith("--"))
             {
-                MessageBox.Show(
-                    "Please select your actual District so your Grama Panchayat / Mandal office location is recorded accurately.",
-                    "District Required",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
+                MessageBox.Show("Please select your District.", "District Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 cboDistrict.DroppedDown = true;
                 return;
             }
 
-            SelectedState = rbAndhra.Checked ? "Andhra Pradesh" : "Telangana";
-            string rawDist = cboDistrict.SelectedItem.ToString();
-            SelectedDistrict = ExtractEnglishDistrict(rawDist);
+            string mandal = cboMandal.Text.Trim();
+            if (string.IsNullOrEmpty(mandal))
+            {
+                MessageBox.Show("Please enter or select your Mandal Name.", "Mandal Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cboMandal.Focus();
+                return;
+            }
 
-            string mandal = txtMandalName.Text.Trim();
+            string userName = txtUserName.Text.Trim();
+            if (string.IsNullOrEmpty(userName))
+            {
+                MessageBox.Show("Please enter your User Name.", "User Name Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtUserName.Focus();
+                return;
+            }
+
+            string whatsapp = txtWhatsApp.Text.Trim();
+            if (string.IsNullOrEmpty(whatsapp) || whatsapp.Length < 10)
+            {
+                MessageBox.Show("Please enter a valid 10-digit WhatsApp Number.", "WhatsApp Number Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtWhatsApp.Focus();
+                return;
+            }
+
+            if (cboDesignation.SelectedIndex <= 0 || cboDesignation.SelectedItem == null)
+            {
+                MessageBox.Show("Please select your Designation.", "Designation Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cboDesignation.DroppedDown = true;
+                return;
+            }
+
+            string designation = cboDesignation.SelectedItem.ToString();
+            if (designation.Contains("Others") || designation.Contains("ఇతరులు"))
+            {
+                string otherDesig = txtDesignationOther.Text.Trim();
+                if (string.IsNullOrEmpty(otherDesig))
+                {
+                    MessageBox.Show("Please specify your designation in the text box ('Specify Designation / Who are you?').", "Designation Details Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtDesignationOther.Focus();
+                    return;
+                }
+                designation = otherDesig;
+            }
+
+            if (cboService.SelectedIndex <= 0 || cboService.SelectedItem == null || cboService.SelectedItem.ToString().StartsWith("--"))
+            {
+                MessageBox.Show("Please select your Service.", "Service Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cboService.DroppedDown = true;
+                return;
+            }
+
+            string chosenService = cboService.SelectedItem.ToString();
+            if (chosenService == "e-Gramaswaraj PFMS" || chosenService == "UBD & PFMS")
+            {
+                MessageBox.Show(
+                    $"COMING SOON!\n\n'{chosenService}' సర్వీస్ త్వరలో అందుబాటులోకి రాబోతోంది (Coming Soon).\nప్రస్తుతం 'UBD ONLY' సర్వీస్ మాత్రమే అందుబాటులో ఉంది.",
+                    "Coming Soon - UBD ONLY Active",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                cboService.SelectedIndex = 1;
+                chosenService = "UBD ONLY";
+            }
+
+            SelectedState = cboState.SelectedItem.ToString();
+            SelectedDistrict = cboDistrict.SelectedItem.ToString();
             SelectedMandalName = mandal;
+            SelectedUserName = userName;
+            SelectedWhatsAppNumber = whatsapp;
+            SelectedDesignation = designation;
+            SelectedService = chosenService;
 
-            string officeBase = !string.IsNullOrEmpty(txtOfficeName.Text.Trim())
-                ? txtOfficeName.Text.Trim()
-                : ((Environment.MachineName ?? "GP-OFFICE") + " GP Office");
-
-            if (!string.IsNullOrEmpty(mandal) && officeBase.IndexOf(mandal, StringComparison.OrdinalIgnoreCase) < 0)
-            {
-                SelectedOfficeName = $"{officeBase} ({mandal} Mandal)";
-            }
-            else
-            {
-                SelectedOfficeName = officeBase;
-            }
-
-            string operatorName = !string.IsNullOrEmpty(txtOperatorName.Text.Trim())
-                ? txtOperatorName.Text.Trim()
-                : (Environment.UserName ?? "Operator");
-
-            SystemInfoHelper.SaveConfiguredOfficeProfile(SelectedState, SelectedDistrict, SelectedOfficeName, operatorName, SelectedMandalName);
+            // Save office profile and operator details
+            string officeName = $"{mandal} Mandal ({SelectedService})";
+            SystemInfoHelper.SaveConfiguredOfficeProfile(SelectedState, SelectedDistrict, officeName, userName, SelectedMandalName);
 
             this.DialogResult = DialogResult.OK;
             this.Close();

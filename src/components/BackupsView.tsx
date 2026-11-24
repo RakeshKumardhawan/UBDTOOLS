@@ -1183,7 +1183,7 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">టెలిగ్రామ్ అలర్ట్స్ (Telegram Alerts)</span>
               <div className="text-3xl font-black text-sky-600">100%</div>
-              <span className="text-xs font-bold text-slate-500 mt-1 block">Live @ubd_installation_alerts_bot</span>
+              <span className="text-xs font-bold text-slate-500 mt-1 block">Live @UBD_ins_bot</span>
             </div>
           </div>
 

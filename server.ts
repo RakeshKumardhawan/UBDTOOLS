@@ -899,10 +899,10 @@ async function startServer() {
   const TELEGRAM_CONFIG_PATH = path.join(process.cwd(), 'telegram_config.json');
 
   let telegramConfig = {
-    botToken: process.env.TELEGRAM_BOT_TOKEN || '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E',
+    botToken: process.env.TELEGRAM_BOT_TOKEN || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
     chatId: process.env.TELEGRAM_CHAT_ID || '431228008',
     autoNotifyOnTelemetry: true,
-    botUsername: 'ubd_installation_alerts_bot'
+    botUsername: 'UBD_ins_bot'
   };
 
   try {
@@ -914,7 +914,12 @@ async function startServer() {
 
   const saveTelegramConfig = () => {
     try {
-      fs.writeFileSync(TELEGRAM_CONFIG_PATH, JSON.stringify(telegramConfig, null, 2), 'utf8');
+      const jsonStr = JSON.stringify(telegramConfig, null, 2);
+      fs.writeFileSync(TELEGRAM_CONFIG_PATH, jsonStr, 'utf8');
+      const pubTgPath = path.join(process.cwd(), 'public', 'telegram_config.json');
+      const pubAdminTgPath = path.join(process.cwd(), 'public', 'admin', 'telegram_config.json');
+      try { fs.writeFileSync(pubTgPath, jsonStr, 'utf8'); } catch {}
+      try { fs.writeFileSync(pubAdminTgPath, jsonStr, 'utf8'); } catch {}
     } catch (e) {
       console.error('Failed to save telegram config:', e);
     }
@@ -1315,7 +1320,7 @@ async function startServer() {
       return { success: false, message: 'PC is blocked from Telegram alerts.' };
     }
 
-    const token = customToken || telegramConfig.botToken || '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E';
+    const token = customToken || telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
     const chatId = customChatId || telegramConfig.chatId || '431228008';
     if (!token || !chatId) {
       return { success: false, message: 'Telegram Bot Token or Chat ID not configured.' };
@@ -2079,7 +2084,7 @@ async function startServer() {
         downloadUrl: '/api/reports/download-excel',
         channelDelivery: {
           websiteDashboard: { status: 'VERIFIED', activePcs: excelInfo.totalPcs, timestamp: excelInfo.timestampIST },
-          telegramBot: { status: telegramSent ? 'VERIFIED' : 'SENT', chatId: telegramConfig.chatId, botToken: '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E' },
+          telegramBot: { status: telegramSent ? 'VERIFIED' : 'SENT', chatId: telegramConfig.chatId, botToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y' },
           registeredEmail: { status: emailSent ? 'VERIFIED' : 'ARCHIVED_AND_READY', recipientEmail: targetEmail }
         },
         message: emailSent 
@@ -2745,7 +2750,7 @@ async function startServer() {
   let lastTelegramUpdateOffsetSecondary = 0;
   const pollTelegramForwardedReports = async () => {
     const bots = [
-      { token: '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E', getOffset: () => lastTelegramUpdateOffsetMain, setOffset: (v: number) => { lastTelegramUpdateOffsetMain = v; } },
+      { token: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y', getOffset: () => lastTelegramUpdateOffsetMain, setOffset: (v: number) => { lastTelegramUpdateOffsetMain = v; } },
       { token: '8822107822:AAG9TIOX1lnRXpUuKCbs7ppM3r1TPTnNYrE', getOffset: () => lastTelegramUpdateOffsetSecondary, setOffset: (v: number) => { lastTelegramUpdateOffsetSecondary = v; } }
     ];
 
@@ -3506,7 +3511,7 @@ async function startServer() {
 
       console.log(`[OTA EVENT RECEIVED] ${eventType} for ${pcName} (${pcId}): ${oldVersion} -> ${newVersion}`);
 
-      const botToken = telegramConfig.botToken || '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E';
+      const botToken = telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
       const chatId = telegramConfig.chatId || '431228008';
 
       let eventIcon = '🔄';
@@ -4462,7 +4467,7 @@ async function startServer() {
       }
 
       // Auto-forward Telemetry Report to Telegram ONLY when not already dispatched by C# and debounced
-      const activeBotToken = body.botToken || body.telegramBotToken || telegramConfig.botToken || '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E';
+      const activeBotToken = body.botToken || body.telegramBotToken || telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
       const activeChatId = body.chatId || body.telegramChatId || telegramConfig.chatId || '431228008';
 
       if (activeBotToken && activeChatId && shouldServerDispatchTelegram(newRecord, body)) {
@@ -4764,7 +4769,7 @@ async function startServer() {
 
   // BIDIRECTIONAL NOTIFICATIONS: Website <-> Telegram
   app.get('/api/telegram/status', async (req, res) => {
-    const token = telegramConfig.botToken || '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E';
+    const token = telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
     try {
       const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`);
       const data: any = await resp.json();
@@ -4890,7 +4895,7 @@ async function startServer() {
           name: 'Telegram (Bot / Channel / Group)',
           status: tgOnline ? 'ONLINE' : 'DEGRADED',
           features: ['Send Reports', 'Notifications', 'Alerts'],
-          botUsername: botInfo?.username || 'ubd_installation_alerts_bot',
+          botUsername: botInfo?.username || 'UBD_ins_bot',
           adminChatId: telegramConfig.chatId || '431228008',
           lastSentReport: emailConfig.lastSentTimestamp || 'Active',
           webhookStatus: 'ACTIVE (Port 3000 Listener)'
@@ -5275,7 +5280,7 @@ async function startServer() {
           `📊 <b>Total Fleet Received:</b> <b>${fleetReceiverStore.size} Computers</b>\n` +
           `🌐 <b>Receiver Gateway:</b> https://www.e-vedhika.in/api/reporting/receiver`;
 
-        const activeBotToken = telegramConfig.botToken || '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E';
+        const activeBotToken = telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
         const activeChatId = telegramConfig.chatId || '431228008';
         sendTelegramMessage(tgMsg, activeBotToken, activeChatId).catch(() => {});
         dispatchMultiChannelReport(record);
@@ -5917,7 +5922,9 @@ ${aiAnalysis || 'Analysis in progress.'}
     return res.json({
       success: true,
       hasBotToken: !!telegramConfig.botToken,
+      botToken: telegramConfig.botToken || '',
       botTokenMasked: telegramConfig.botToken ? `${telegramConfig.botToken.slice(0, 5)}...${telegramConfig.botToken.slice(-4)}` : '',
+      botUsername: telegramConfig.botUsername || 'UBD_ins_bot',
       chatId: telegramConfig.chatId || '',
       autoNotifyOnTelemetry: telegramConfig.autoNotifyOnTelemetry
     });
@@ -5926,9 +5933,12 @@ ${aiAnalysis || 'Analysis in progress.'}
   // API Route: Update Telegram Notification Config
   app.post('/api/telegram-config', (req, res) => {
     try {
-      const { botToken, chatId, autoNotifyOnTelemetry } = req.body || {};
-      if (botToken !== undefined && botToken.trim() !== '') {
-        telegramConfig.botToken = botToken.trim();
+      const { botToken, botUsername, chatId, autoNotifyOnTelemetry } = req.body || {};
+      if (botToken !== undefined && String(botToken).trim() !== '') {
+        telegramConfig.botToken = String(botToken).trim();
+      }
+      if (botUsername !== undefined && String(botUsername).trim() !== '') {
+        telegramConfig.botUsername = String(botUsername).trim().replace(/^@/, '');
       }
       if (chatId !== undefined) {
         telegramConfig.chatId = String(chatId).trim();
@@ -5942,6 +5952,9 @@ ${aiAnalysis || 'Analysis in progress.'}
         message: 'Telegram configuration saved successfully!',
         config: {
           hasBotToken: !!telegramConfig.botToken,
+          botToken: telegramConfig.botToken,
+          botTokenMasked: telegramConfig.botToken ? `${telegramConfig.botToken.slice(0, 5)}...${telegramConfig.botToken.slice(-4)}` : '',
+          botUsername: telegramConfig.botUsername,
           chatId: telegramConfig.chatId,
           autoNotifyOnTelemetry: telegramConfig.autoNotifyOnTelemetry
         }
@@ -5991,7 +6004,7 @@ ${aiAnalysis || 'Analysis in progress.'}
 
   // Dynamic Custom Social Media Channels (Add, Edit, Update, Delete Links/Contacts)
   let customSocialChannels: Array<{ id: string; name: string; type: string; value: string; enabled: boolean; description?: string }> = [
-    { id: 'ch-1', name: 'Official Telegram Alert Bot', type: 'telegram', value: '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E', enabled: true, description: 'Telegram Bot Token for PC telemetry alerts' },
+    { id: 'ch-1', name: 'Official Telegram Alert Bot', type: 'telegram', value: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y', enabled: true, description: 'Telegram Bot Token for PC telemetry alerts' },
     { id: 'ch-2', name: 'Admin WhatsApp Hotline', type: 'whatsapp', value: '+91 99890 00000', enabled: true, description: 'WhatsApp contact for Panchayat operators' },
     { id: 'ch-3', name: 'E-Vedhika YouTube Channel', type: 'youtube', value: 'https://youtube.com/@e-vedhika', enabled: true, description: 'Video tutorials and installation guides' },
     { id: 'ch-4', name: 'Support Helpdesk Email', type: 'email', value: 'Rakeshkumardhawan123@gmail.com', enabled: true, description: 'Direct admin email for issue resolution' },
@@ -6610,7 +6623,7 @@ Be crisp, authoritative, professional, and directly tailored to Enterprise porta
       try { processConsolidatedTelemetry(body); } catch (e) {}
 
       // Auto-forward Telemetry Report to Telegram ONLY when not already dispatched by C# and debounced
-      const activeBotTokenLive = body.botToken || body.telegramBotToken || telegramConfig.botToken || '9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E';
+      const activeBotTokenLive = body.botToken || body.telegramBotToken || telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
       const activeChatIdLive = body.chatId || body.telegramChatId || telegramConfig.chatId || '431228008';
 
       if (activeBotTokenLive && activeChatIdLive && shouldServerDispatchTelegram(newRecord, body)) {

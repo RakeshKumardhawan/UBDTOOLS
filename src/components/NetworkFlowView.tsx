@@ -86,7 +86,7 @@ export const NetworkFlowView: React.FC = () => {
               <h3 className="font-syne font-bold text-ink text-sm">Pillar 4: Telegram Bot</h3>
             </div>
             <p className="text-[11px] text-ink-medium leading-relaxed">
-              Automated cloud relay channel (@ubd_installation_alerts_bot) for critical system failures and interactive chat queries.
+              Automated cloud relay channel (@UBD_ins_bot) for critical system failures and interactive chat queries.
             </p>
           </div>
         </div>
@@ -126,7 +126,7 @@ export const NetworkFlowView: React.FC = () => {
                 <div>
                   <h4 className="font-bold text-ink text-sm">Real-time Webhook Pipeline</h4>
                   <p className="text-xs text-ink-medium mt-1 leading-relaxed">
-                    The Telegram Webhook (Port 3000) allows the bot to receive commands and queries, fetching live data from the Web Central state to provide instant status reports via @ubd_installation_alerts_bot.
+                    The Telegram Webhook (Port 3000) allows the bot to receive commands and queries, fetching live data from the Web Central state to provide instant status reports via @UBD_ins_bot.
                   </p>
                 </div>
               </div>

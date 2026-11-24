@@ -8,7 +8,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 {
     public static class OtaNotificationService
     {
-        private const string TelegramBotToken = "9070613382:AAHgln-fTUEKk3RSAtOdRM0LitfndOcgC8E";
+        private const string TelegramBotToken = "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y";
         private const string TelegramChatId = "431228008";
 
         public static void SendOtaTriggeredNotification(string oldVersion, string targetVersion, string downloadUrl, string releaseNotes)

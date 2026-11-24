@@ -1,0 +1,42 @@
+[
+  {
+    "id": "ch-1",
+    "name": "Official Telegram Alert Bot",
+    "type": "telegram",
+    "value": "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y",
+    "enabled": true,
+    "description": "Telegram Bot Token for PC telemetry alerts (@UBD_ins_bot)"
+  },
+  {
+    "id": "ch-2",
+    "name": "Admin WhatsApp Hotline",
+    "type": "whatsapp",
+    "value": "+91 99890 00000",
+    "enabled": true,
+    "description": "WhatsApp contact for Panchayat operators"
+  },
+  {
+    "id": "ch-3",
+    "name": "E-Vedhika YouTube Channel",
+    "type": "youtube",
+    "value": "https://youtube.com/@e-vedhika",
+    "enabled": true,
+    "description": "Video tutorials and installation guides"
+  },
+  {
+    "id": "ch-4",
+    "name": "Support Helpdesk Email",
+    "type": "email",
+    "value": "Rakeshkumardhawan123@gmail.com",
+    "enabled": true,
+    "description": "Direct admin email for issue resolution"
+  },
+  {
+    "id": "ch-5",
+    "name": "Google Chat Space Webhook",
+    "type": "gchat",
+    "value": "",
+    "enabled": true,
+    "description": "Google Chat Space incoming webhook"
+  }
+]
