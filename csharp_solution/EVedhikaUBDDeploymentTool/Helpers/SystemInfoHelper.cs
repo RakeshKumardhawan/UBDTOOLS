@@ -871,16 +871,204 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             return "Port 8080 Configured";
         }
 
+        public static string GetInstalledSoftwareVersion(string[] searchPatterns)
+        {
+            try
+            {
+                string[] registryPaths = new string[]
+                {
+                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                    @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+                };
+
+                RegistryKey[] roots = new RegistryKey[] { Registry.LocalMachine, Registry.CurrentUser };
+                foreach (var root in roots)
+                {
+                    foreach (var path in registryPaths)
+                    {
+                        using (RegistryKey rk = root.OpenSubKey(path))
+                        {
+                            if (rk == null) continue;
+                            foreach (string skName in rk.GetSubKeyNames())
+                            {
+                                using (RegistryKey sk = rk.OpenSubKey(skName))
+                                {
+                                    if (sk == null) continue;
+                                    string displayName = Convert.ToString(sk.GetValue("DisplayName", "")) ?? "";
+                                    string publisher = Convert.ToString(sk.GetValue("Publisher", "")) ?? "";
+                                    if (string.IsNullOrEmpty(displayName) && string.IsNullOrEmpty(publisher)) continue;
+
+                                    bool matched = false;
+                                    foreach (var pat in searchPatterns)
+                                    {
+                                        if (displayName.IndexOf(pat, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                            publisher.IndexOf(pat, StringComparison.OrdinalIgnoreCase) >= 0)
+                                        {
+                                            matched = true;
+                                            break;
+                                        }
+                                    }
+
+                                    if (matched)
+                                    {
+                                        string dispVer = (Convert.ToString(sk.GetValue("DisplayVersion", "")) ?? "").Trim();
+                                        if (!string.IsNullOrEmpty(dispVer))
+                                        {
+                                            return dispVer;
+                                        }
+                                        // Try extracting version from DisplayName if present (e.g., "WD PROXKey V3.0")
+                                        var m = System.Text.RegularExpressions.Regex.Match(displayName, @"v?\d+\.\d+(?:\.\d+)*(?:\.\d+)*", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                        if (m.Success)
+                                        {
+                                            return m.Value.TrimStart('v', 'V');
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static string GetWdProxKeyVersion()
+        {
+            try
+            {
+                // 1. Check Registry Uninstall keys for DisplayVersion
+                string regVer = GetInstalledSoftwareVersion(new string[] { "ProxKey", "WD_PROXKey", "Watchdata" });
+                if (!string.IsNullOrEmpty(regVer))
+                {
+                    return "WD ProxKey v" + regVer.TrimStart('v', 'V');
+                }
+
+                // 2. Check FileVersionInfo on WatchData / ProxKey EXE & PKCS#11 DLL paths
+                string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                string sysWow = Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
+
+                string[] candidateFiles = new string[]
+                {
+                    Path.Combine(pf86, "WD_PROXKey", "ProxKey.exe"),
+                    Path.Combine(pf86, "WD_PROXKey", "WDProxKey.exe"),
+                    Path.Combine(pf86, "Watchdata", "ProxKey", "ProxKey.exe"),
+                    Path.Combine(pf86, "Watchdata", "Watchdata CSP v3.0", "WDCertM_Standard.exe"),
+                    Path.Combine(pf, "WD_PROXKey", "ProxKey.exe"),
+                    Path.Combine(pf, "Watchdata", "ProxKey", "ProxKey.exe"),
+                    Path.Combine(sys, "wdpkcs.dll"),
+                    Path.Combine(sysWow, "wdpkcs.dll"),
+                    Path.Combine(sys, "Watchdata", "PROXKey CSP India V1.0", "wdpkcs.dll"),
+                    Path.Combine(sysWow, "Watchdata", "PROXKey CSP India V1.0", "wdpkcs.dll")
+                };
+
+                foreach (string file in candidateFiles)
+                {
+                    if (!string.IsNullOrEmpty(file) && File.Exists(file))
+                    {
+                        try
+                        {
+                            var fvi = System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
+                            string ver = !string.IsNullOrWhiteSpace(fvi.FileVersion) ? fvi.FileVersion.Trim() :
+                                         (!string.IsNullOrWhiteSpace(fvi.ProductVersion) ? fvi.ProductVersion.Trim() : "");
+                            if (!string.IsNullOrEmpty(ver))
+                            {
+                                ver = ver.Replace(", ", ".").Replace(",", ".");
+                                return "WD ProxKey v" + ver.TrimStart('v', 'V');
+                            }
+                        }
+                        catch { }
+                        return "WD ProxKey (Installed)";
+                    }
+                }
+
+                if (Directory.Exists(Path.Combine(pf86, "WD_PROXKey")) ||
+                    Directory.Exists(Path.Combine(pf, "WD_PROXKey")) ||
+                    Directory.Exists(Path.Combine(pf86, "Watchdata")) ||
+                    Directory.Exists(Path.Combine(pf, "Watchdata")))
+                {
+                    return "WD ProxKey (Installed)";
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static string GetHyp2003Version()
+        {
+            try
+            {
+                string regVer = GetInstalledSoftwareVersion(new string[] { "HYP2003", "HyperPKI", "ePass2003" });
+                if (!string.IsNullOrEmpty(regVer))
+                {
+                    return "HYP2003 v" + regVer.TrimStart('v', 'V');
+                }
+
+                string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                string sysWow = Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
+
+                string[] candidateFiles = new string[]
+                {
+                    Path.Combine(sys, "eps2003csp11.dll"),
+                    Path.Combine(sysWow, "eps2003csp11.dll"),
+                    Path.Combine(sys, "HYP2003PKCS11.dll"),
+                    Path.Combine(sysWow, "HYP2003PKCS11.dll"),
+                    Path.Combine(pf86, "HyperPKI", "HYP2003", "certd2003.exe"),
+                    Path.Combine(pf, "HyperPKI", "HYP2003", "certd2003.exe")
+                };
+
+                foreach (string file in candidateFiles)
+                {
+                    if (!string.IsNullOrEmpty(file) && File.Exists(file))
+                    {
+                        try
+                        {
+                            var fvi = System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
+                            string ver = !string.IsNullOrWhiteSpace(fvi.FileVersion) ? fvi.FileVersion.Trim() :
+                                         (!string.IsNullOrWhiteSpace(fvi.ProductVersion) ? fvi.ProductVersion.Trim() : "");
+                            if (!string.IsNullOrEmpty(ver))
+                            {
+                                ver = ver.Replace(", ", ".").Replace(",", ".");
+                                return "HYP2003 v" + ver.TrimStart('v', 'V');
+                            }
+                        }
+                        catch { }
+                        return "HYP2003 (Installed)";
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
         public static string CheckDscStatus()
         {
             try
             {
+                string wdVer = GetWdProxKeyVersion();
+                string hypVer = GetHyp2003Version();
+                var parts = new System.Collections.Generic.List<string>();
+                if (!string.IsNullOrEmpty(wdVer)) parts.Add(wdVer);
+                if (!string.IsNullOrEmpty(hypVer)) parts.Add(hypVer);
+
+                bool scardActive = false;
                 using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SCardSvr"))
                 {
-                    if (key != null)
-                    {
-                        return "USB Token Driver Active";
-                    }
+                    if (key != null) scardActive = true;
+                }
+
+                if (parts.Count > 0)
+                {
+                    return string.Join(" + ", parts.ToArray()) + (scardActive ? " (Active)" : "");
+                }
+
+                if (scardActive)
+                {
+                    return "USB Token Driver Active";
                 }
             }
             catch { }

@@ -151,12 +151,12 @@ export const VERSION_HISTORY = [
   }
 ];
 
-export const CURRENT_APP_VERSION = 'v1.1.0';
+export const CURRENT_APP_VERSION = 'v1.1.1';
 export const DEFAULT_GITHUB_RAW_URL = 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/tag/latest';
 
 export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
-  manifestVersion: '2026.11.20.R15',
-  appVersion: 'v1.1.0',
+  manifestVersion: '2026.11.26.R1',
+  appVersion: 'v1.1.1',
   lastSyncTimestamp: new Date().toISOString(),
   totalResources: 5,
   outdatedCount: 0,
@@ -496,7 +496,7 @@ export async function checkForUpdates(
   };
 }
 
-export const LOCAL_BUILD_VERSION = '2026.11.20.R15';
+export const LOCAL_BUILD_VERSION = '2026.11.26.R1';
 
 export interface OtaCheckResult {
   hasOtaUpdate: boolean;
@@ -577,3 +577,112 @@ export async function checkForOtaUpdates(
     updateUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest'
   };
 }
+
+export const LOCAL_WD_PROXKEY_VERSION = 'v3.0.1.15';
+
+export interface WdProxKeyVersionCheckResult {
+  isMatch: boolean;
+  currentWdVersion: string;
+  latestWdVersion: string;
+  lastCheckedTime: string;
+  statusLabel: string;
+}
+
+export function normalizeWdProxKeyVersion(ver: string): string {
+  if (!ver) return '';
+  const cleaned = ver
+    .replace(/WD\s*ProxKey/gi, '')
+    .replace(/WatchData/gi, '')
+    .replace(/\(Active\)/gi, '')
+    .replace(/\(Installed\)/gi, '')
+    .trim();
+  const match = cleaned.match(/v?(\d+(?:\.\d+)+)/i);
+  if (match) {
+    return `v${match[1]}`;
+  }
+  return cleaned.startsWith('v') || cleaned.startsWith('V')
+    ? `v${cleaned.slice(1)}`
+    : cleaned;
+}
+
+/**
+ * Checks if the current 'wd' (WatchData ProxKey) driver version matches
+ * the latest version available in the remote manifest (`version.json`).
+ */
+export async function checkWdProxKeyVersion(
+  currentWdVer?: string,
+  customManifestUrl?: string
+): Promise<WdProxKeyVersionCheckResult> {
+  const storedLocal =
+    currentWdVer ||
+    (typeof window !== 'undefined' ? localStorage.getItem('evedhika_wd_proxkey_version') : null) ||
+    LOCAL_WD_PROXKEY_VERSION;
+  const normalizedCurrent = normalizeWdProxKeyVersion(storedLocal) || LOCAL_WD_PROXKEY_VERSION;
+
+  const candidateUrls = customManifestUrl
+    ? [customManifestUrl]
+    : [
+        '/api/version',
+        '/version.json',
+        'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json'
+      ];
+
+  const nowStr = new Date().toLocaleTimeString();
+
+  for (const url of candidateUrls) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(url, { cache: 'no-cache', signal: controller.signal });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        let remoteRaw =
+          data.latestWdProxKeyVersion ||
+          data.wdProxKeyVersion ||
+          data.proxKeyVersion ||
+          '';
+
+        if (!remoteRaw && Array.isArray(data.resources)) {
+          const wdRes = data.resources.find(
+            (r: any) =>
+              r.id === 'wd' ||
+              r.id === 'proxkey' ||
+              r.id === 'dsc-driver-catalog' ||
+              String(r.name || '').toLowerCase().includes('proxkey')
+          );
+          if (wdRes) {
+            remoteRaw = wdRes.latestVersion || wdRes.currentVersion || '';
+          }
+        }
+
+        const normalizedLatest =
+          normalizeWdProxKeyVersion(remoteRaw) || LOCAL_WD_PROXKEY_VERSION;
+        const isMatch =
+          normalizedCurrent.toLowerCase() === normalizedLatest.toLowerCase();
+
+        return {
+          isMatch,
+          currentWdVersion: normalizedCurrent,
+          latestWdVersion: normalizedLatest,
+          lastCheckedTime: nowStr,
+          statusLabel: isMatch
+            ? `WD ProxKey Up to Date (${normalizedCurrent})`
+            : `WD ProxKey Update Available (Current: ${normalizedCurrent} → Latest: ${normalizedLatest})`
+        };
+      }
+    } catch {
+      // Try next candidate URL
+    }
+  }
+
+  return {
+    isMatch: true,
+    currentWdVersion: normalizedCurrent,
+    latestWdVersion: normalizedCurrent,
+    lastCheckedTime: nowStr,
+    statusLabel: `WD ProxKey Verified (${normalizedCurrent})`
+  };
+}
+

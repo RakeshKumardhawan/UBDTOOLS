@@ -347,12 +347,6 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       }
     );
 
-    if (activeCfWorkerUrl) {
-      return () => {
-        unsubPcs();
-      };
-    }
-
     const qLicList = query(collection(db, 'pc_licenses'), limit(200));
     const unsubLicenses = onSnapshot(
       qLicList,
@@ -371,12 +365,14 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             paymentRef: data.paymentRef || ''
           };
         });
-        setPcLicensesMap(nextMap);
+        setPcLicensesMap((prev) => ({ ...nextMap, ...prev }));
       },
       (error) => {
-        setAuthNotice('Firestore Read Error (pc_licenses): ' + error.message);
-        showError(error.message || 'Failed to load PC licenses', 'Firestore Read Error');
-        handleFirestoreError(error, OperationType.LIST, 'pc_licenses');
+        if (!activeCfWorkerUrl) {
+          setAuthNotice('Firestore Read Error (pc_licenses): ' + error.message);
+          showError(error.message || 'Failed to load PC licenses', 'Firestore Read Error');
+          handleFirestoreError(error, OperationType.LIST, 'pc_licenses');
+        }
       }
     );
 
@@ -401,12 +397,21 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             createdAtIso: createdMs ? new Date(createdMs).toISOString() : ''
           };
         });
-        setPaymentClaims(list);
+        setPaymentClaims((prev) => {
+          const map = new Map<string, PaymentClaimRecord>();
+          list.forEach((c) => map.set(c.claimId, c));
+          prev.forEach((c) => map.set(c.claimId, c));
+          return Array.from(map.values()).sort(
+            (a, b) => Date.parse(b.createdAtIso || '0') - Date.parse(a.createdAtIso || '0')
+          );
+        });
       },
       (error) => {
-        setAuthNotice('Firestore Read Error (payment_claims): ' + error.message);
-        showError(error.message || 'Failed to load payment claims', 'Firestore Read Error');
-        handleFirestoreError(error, OperationType.LIST, 'payment_claims');
+        if (!activeCfWorkerUrl) {
+          setAuthNotice('Firestore Read Error (payment_claims): ' + error.message);
+          showError(error.message || 'Failed to load payment claims', 'Firestore Read Error');
+          handleFirestoreError(error, OperationType.LIST, 'payment_claims');
+        }
       }
     );
 
@@ -723,68 +728,71 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       let savedViaWorker = false;
       if (activeCfWorkerUrl && firebaseUser) {
-        const idToken = await firebaseUser.getIdToken();
-        const reviewed = await reviewWorkerClaim(activeCfWorkerUrl, idToken, {
-          claimId: claim.claimId,
-          decision: 'APPROVED',
-          utrNumber: claim.utrNumber,
-          pcId: cleanPcId,
-          pcName: String(claim.pcName || 'GP-OFFICE-PC').trim().slice(0, 128),
-          operatorName: claim.operatorName,
-          district: claim.district,
-          state: claim.state,
-          amountInr: Math.max(0, Math.min(10000, Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10))),
-          durationDays: licensePolicy.durationDays || 30,
-          validUntilIso,
-          note: approvedNote
-        });
-        savedViaWorker = true;
-        setPaymentClaims((prev) => prev.map((c) => (c.claimId === claim.claimId ? reviewed.claim : c)));
-        if (reviewed.pcLicense) {
-          setPcLicensesMap((prev) => ({ ...prev, [cleanPcId.toUpperCase()]: reviewed.pcLicense! }));
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const reviewed = await reviewWorkerClaim(activeCfWorkerUrl, idToken, {
+            claimId: claim.claimId,
+            decision: 'APPROVED',
+            utrNumber: claim.utrNumber,
+            pcId: cleanPcId,
+            pcName: String(claim.pcName || 'GP-OFFICE-PC').trim().slice(0, 128),
+            operatorName: claim.operatorName,
+            district: claim.district,
+            state: claim.state,
+            amountInr: Math.max(0, Math.min(10000, Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10))),
+            durationDays: licensePolicy.durationDays || 30,
+            validUntilIso,
+            note: approvedNote
+          });
+          savedViaWorker = true;
+          setPaymentClaims((prev) => prev.map((c) => (c.claimId === claim.claimId ? reviewed.claim : c)));
+          if (reviewed.pcLicense) {
+            setPcLicensesMap((prev) => ({ ...prev, [cleanPcId.toUpperCase()]: reviewed.pcLicense! }));
+          }
+        } catch (workerErr) {
+          // Fallback to direct Firestore write if Cloudflare Worker call fails
+          savedViaWorker = false;
         }
       }
 
-      if (savedViaWorker) {
-        setDoc(doc(db, 'payment_claims', claim.claimId), { status: 'APPROVED', note: approvedNote }, { merge: true }).catch(() => {});
-        setDoc(doc(db, 'pc_licenses', cleanPcId), {
+      await setDoc(
+        doc(db, 'payment_claims', claim.claimId),
+        { status: 'APPROVED', note: approvedNote, reviewedAt: serverTimestamp() },
+        { merge: true }
+      );
+      await setDoc(doc(db, 'pc_licenses', cleanPcId), {
+        pcId: cleanPcId,
+        pcName: String(claim.pcName || 'GP-OFFICE-PC').trim().slice(0, 128),
+        planType: 'PAID_30_DAYS',
+        status: 'ACTIVE',
+        amountInr: Math.max(0, Math.min(10000, Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10))),
+        validUntilIso,
+        paymentRef: `UTR-${claim.utrNumber}`.slice(0, 128),
+        updatedAt: serverTimestamp()
+      });
+
+      setPaymentClaims((prev) => prev.map((c) => (c.claimId === claim.claimId ? { ...c, status: 'APPROVED', note: approvedNote } : c)));
+      setPcLicensesMap((prev) => ({
+        ...prev,
+        [cleanPcId.toUpperCase()]: {
           pcId: cleanPcId,
-          pcName: String(claim.pcName || 'GP-OFFICE-PC').trim().slice(0, 128),
+          pcName: String(claim.pcName || 'GP-OFFICE-PC'),
           planType: 'PAID_30_DAYS',
           status: 'ACTIVE',
-          amountInr: Math.max(0, Math.min(10000, Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10))),
+          amountInr: Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10),
           validUntilIso,
-          paymentRef: `UTR-${claim.utrNumber}`.slice(0, 128),
-          updatedAt: serverTimestamp()
-        }).catch(() => {});
-      } else {
-        await setDoc(
-          doc(db, 'payment_claims', claim.claimId),
-          { status: 'APPROVED', note: approvedNote },
-          { merge: true }
-        );
-        await setDoc(doc(db, 'pc_licenses', cleanPcId), {
-          pcId: cleanPcId,
-          pcName: String(claim.pcName || 'GP-OFFICE-PC').trim().slice(0, 128),
-          planType: 'PAID_30_DAYS',
-          status: 'ACTIVE',
-          amountInr: Math.max(0, Math.min(10000, Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10))),
-          validUntilIso,
-          paymentRef: `UTR-${claim.utrNumber}`.slice(0, 128),
-          updatedAt: serverTimestamp()
-        });
-      }
+          paymentRef: `UTR-${claim.utrNumber}`
+        }
+      }));
 
       showSuccess(
-        `UTR ${claim.utrNumber} వెరిఫై అయింది! ${claim.pcName} కు +${licensePolicy.durationDays || 30} రోజులు యాక్టివేట్ చేయబడింది${savedViaWorker ? ' (Cloudflare KV)' : ''}.`,
+        `UTR ${claim.utrNumber} వెరిఫై అయింది! ${claim.pcName} కు +${licensePolicy.durationDays || 30} రోజులు యాక్టివేట్ చేయబడింది.`,
         'Payment Claim Approved'
       );
     } catch (err: any) {
       setAuthNotice('Approve UTR Error: ' + (err?.message || 'Permission denied'));
       showError(err?.message || 'Failed to approve UTR claim', 'Approve Failed');
-      if (!activeCfWorkerUrl) {
-        handleFirestoreError(err, OperationType.WRITE, `payment_claims/${claim.claimId}`);
-      }
+      handleFirestoreError(err, OperationType.WRITE, `payment_claims/${claim.claimId}`);
     } finally {
       setReviewingClaimId(null);
     }

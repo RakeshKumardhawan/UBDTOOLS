@@ -228,10 +228,17 @@ export async function fetchWorkerAdminState(
   idToken: string
 ): Promise<WorkerAdminState> {
   const base = normalizeCloudflareWorkerUrl(workerUrl);
-  const resp = await fetch(`${base}/api/admin/state?t=${Date.now()}`, {
-    headers: { Authorization: `Bearer ${idToken}` },
-    cache: 'no-store'
-  });
+  let resp: Response;
+  try {
+    resp = await fetch(`${base}/api/admin/state?t=${Date.now()}`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+      cache: 'no-store'
+    });
+  } catch (err: any) {
+    throw new Error(
+      'Cloudflare Worker KV Error (1101 / Failed to fetch) — దయచేసి పైన ఉన్న "Copy ubdtools Worker Code" బటన్ నొక్కి, Cloudflare Dashboard -> ubdtools -> Edit Code లో పేస్ట్ చేసి Deploy నొక్కండి.'
+    );
+  }
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);

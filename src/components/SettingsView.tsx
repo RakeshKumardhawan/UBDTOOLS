@@ -34,7 +34,10 @@ import {
   ResourceManifest,
   checkForOtaUpdates,
   OtaCheckResult,
-  LOCAL_BUILD_VERSION
+  LOCAL_BUILD_VERSION,
+  checkWdProxKeyVersion,
+  WdProxKeyVersionCheckResult,
+  LOCAL_WD_PROXKEY_VERSION
 } from '../utils/updateEngine';
 
 interface SettingsViewProps {
@@ -69,10 +72,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [otaStatus, setOtaStatus] = useState<OtaCheckResult | null>(null);
   const [isCheckingOta, setIsCheckingOta] = useState<boolean>(false);
 
+  // WD ProxKey Version Check State
+  const [wdProxKeyStatus, setWdProxKeyStatus] = useState<WdProxKeyVersionCheckResult | null>(null);
+  const [isCheckingWdVersion, setIsCheckingWdVersion] = useState<boolean>(false);
+
+  const handleCheckWdProxKeyVersion = async (silent: boolean = false) => {
+    setIsCheckingWdVersion(true);
+    try {
+      const res = await checkWdProxKeyVersion();
+      setWdProxKeyStatus(res);
+      if (!silent) {
+        if (res.isMatch) {
+          showSuccess(
+            `Current WD ProxKey version (${res.currentWdVersion}) matches the latest remote manifest version (${res.latestWdVersion}).`,
+            'WD ProxKey Up to Date'
+          );
+        } else {
+          showInfo(
+            `New WD ProxKey version available in remote manifest: ${res.latestWdVersion} (Current: ${res.currentWdVersion})`,
+            'WD ProxKey Update Available'
+          );
+        }
+      }
+    } catch {
+      if (!silent) {
+        showError('Failed to verify WD ProxKey version against remote manifest.', 'Check Failed');
+      }
+    } finally {
+      setIsCheckingWdVersion(false);
+    }
+  };
+
   const handleCheckOta = async () => {
     setIsCheckingOta(true);
     try {
-      const res = await checkForOtaUpdates();
+      const [res] = await Promise.all([
+        checkForOtaUpdates(),
+        handleCheckWdProxKeyVersion(true)
+      ]);
       setOtaStatus(res);
       if (res.hasOtaUpdate) {
         showInfo(`New Build Version available on GitHub (${res.remoteBuildVersion})!`, 'OTA Build Update');
@@ -352,7 +389,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Status Details Matrix */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <span className="text-[10px] font-mono text-slate-400 block uppercase font-bold">Local Build Version</span>
             <span className="text-xs font-bold font-mono text-slate-900">{LOCAL_BUILD_VERSION}</span>
@@ -371,8 +408,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <span className="text-[10px] font-mono text-slate-400 block uppercase font-bold">WD ProxKey Driver Version</span>
+            <div className="flex items-center justify-between gap-1.5 mt-0.5">
+              <span
+                id="lbl-wd-proxkey-version-status"
+                className={`text-xs font-bold font-mono ${
+                  wdProxKeyStatus && !wdProxKeyStatus.isMatch ? 'text-amber-600' : 'text-emerald-700'
+                }`}
+              >
+                {wdProxKeyStatus
+                  ? `${wdProxKeyStatus.currentWdVersion} (${wdProxKeyStatus.isMatch ? 'Latest Match' : `Latest: ${wdProxKeyStatus.latestWdVersion}`})`
+                  : `${LOCAL_WD_PROXKEY_VERSION} (Checking...)`}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCheckWdProxKeyVersion(false)}
+                disabled={isCheckingWdVersion}
+                title="Verify WD ProxKey version against remote manifest"
+                className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold border border-indigo-200 cursor-pointer shrink-0"
+              >
+                {isCheckingWdVersion ? '...' : 'Verify'}
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <span className="text-[10px] font-mono text-slate-400 block uppercase font-bold">Last OTA Check</span>
             <span className="text-xs font-bold font-mono text-slate-700">{otaStatus?.lastCheckedTime || 'Just Now'}</span>
+          </div>
+        </div>
+
+        {/* Dedicated WD ProxKey Remote Manifest Comparison Display Label */}
+        <div
+          id="wd-proxkey-manifest-label"
+          className={`p-3 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 border ${
+            wdProxKeyStatus && !wdProxKeyStatus.isMatch
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-teal-50/70 border-teal-200 text-teal-900'
+          }`}
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <ShieldCheck className={`w-4 h-4 shrink-0 ${wdProxKeyStatus && !wdProxKeyStatus.isMatch ? 'text-amber-600' : 'text-teal-600'}`} />
+            <span className="font-bold">WD ProxKey Key Version Status:</span>
+            <span className="font-mono font-semibold">
+              {wdProxKeyStatus
+                ? wdProxKeyStatus.statusLabel
+                : `WD ProxKey Up to Date (${LOCAL_WD_PROXKEY_VERSION})`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] font-mono">
+            <span>
+              Local: <b>{wdProxKeyStatus?.currentWdVersion || LOCAL_WD_PROXKEY_VERSION}</b>
+            </span>
+            <span>•</span>
+            <span>
+              Remote Manifest: <b>{wdProxKeyStatus?.latestWdVersion || LOCAL_WD_PROXKEY_VERSION}</b>
+            </span>
           </div>
         </div>
 

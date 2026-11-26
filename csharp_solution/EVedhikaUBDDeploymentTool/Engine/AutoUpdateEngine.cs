@@ -15,10 +15,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
 {
     public class AutoUpdateEngine
     {
-        public const string CurrentVersion = "v1.1.0";
-        public const int CurrentVersionCode = 10110;
-        public const string CurrentResourceBuild = "2026.11.20.R15";
-        public const string ResourceDate = "2026-11-20";
+        public const string CurrentVersion = "v1.1.1";
+        public const int CurrentVersionCode = 10111;
+        public const string CurrentResourceBuild = "2026.11.26.R1";
+        public const string ResourceDate = "2026-11-26";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 

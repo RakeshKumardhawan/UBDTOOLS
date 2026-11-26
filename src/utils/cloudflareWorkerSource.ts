@@ -174,9 +174,41 @@ async function verifyFirebaseAdminJwt(request, env) {
   }
 }
 
+async function safeKvGet(kv, key, type = 'json') {
+  if (!kv) return null;
+  try {
+    return await kv.get(key, type);
+  } catch (err) {
+    console.warn(\`KV get error for \${key}:\`, err && err.message ? err.message : err);
+    return null;
+  }
+}
+
+async function safeKvPut(kv, key, value) {
+  if (!kv) return { ok: false, error: 'KV_NOT_BOUND' };
+  try {
+    await kv.put(key, value);
+    return { ok: true };
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    return { ok: false, error: msg };
+  }
+}
+
+async function safeKvDelete(kv, key) {
+  if (!kv) return { ok: false, error: 'KV_NOT_BOUND' };
+  try {
+    await kv.delete(key);
+    return { ok: true };
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    return { ok: false, error: msg };
+  }
+}
+
 async function readPolicy(kv) {
   if (!kv) return { ...DEFAULT_POLICY };
-  const raw = await kv.get('policy:licensing', 'json');
+  const raw = await safeKvGet(kv, 'policy:licensing', 'json');
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_POLICY };
   return {
     policyId: 'licensing',
@@ -307,17 +339,17 @@ function evaluatePcAccess(policy, pcLicense, nowMs = Date.now()) {
 }
 
 async function appendIndexKey(kv, indexKey, value, maxItems) {
-  const existing = (await kv.get(indexKey, 'json')) || [];
+  const existing = (await safeKvGet(kv, indexKey, 'json')) || [];
   const list = Array.isArray(existing) ? existing.filter((k) => k !== value) : [];
   list.unshift(value);
-  await kv.put(indexKey, JSON.stringify(list.slice(0, maxItems)));
+  await safeKvPut(kv, indexKey, JSON.stringify(list.slice(0, maxItems)));
 }
 
 async function removeIndexKey(kv, indexKey, valuesToRemove) {
   const removeSet = new Set(Array.isArray(valuesToRemove) ? valuesToRemove : [valuesToRemove]);
-  const existing = (await kv.get(indexKey, 'json')) || [];
+  const existing = (await safeKvGet(kv, indexKey, 'json')) || [];
   const list = Array.isArray(existing) ? existing.filter((k) => !removeSet.has(k)) : [];
-  await kv.put(indexKey, JSON.stringify(list));
+  await safeKvPut(kv, indexKey, JSON.stringify(list));
 }
 
 function computeRenewalExpiryIso(existingValidUntilIso, durationDays) {
@@ -406,7 +438,7 @@ export default {
     if (request.method === 'GET' && pathname === '/api/license/check') {
       const pcId = sanitizePcId(url.searchParams.get('pcId') || '');
       const policy = await readPolicy(kv);
-      const pcLicense = kv && pcId ? await kv.get(\`pc:\${pcId.toUpperCase()}\`, 'json') : null;
+      const pcLicense = kv && pcId ? await safeKvGet(kv, \`pc:\${pcId.toUpperCase()}\`, 'json') : null;
       const evaluated = evaluatePcAccess(policy, pcLicense);
 
       return jsonResponse(request, {
@@ -465,7 +497,7 @@ export default {
       }
 
       const claimId = \`UTR-\${cleanUtr}\`;
-      const existing = await kv.get(\`claim:\${claimId}\`, 'json');
+      const existing = await safeKvGet(kv, \`claim:\${claimId}\`, 'json');
       if (existing) {
         return jsonResponse(
           request,
@@ -503,13 +535,13 @@ export default {
         reviewedAtIso: shouldDirectUnlock ? nowIso : undefined
       };
 
-      await kv.put(\`claim:\${claimId}\`, JSON.stringify(claim));
+      await safeKvPut(kv, \`claim:\${claimId}\`, JSON.stringify(claim));
       await appendIndexKey(kv, 'claims:index', claimId, 2000);
 
       let activatedPc = null;
       if (shouldDirectUnlock && pcId) {
         const keyUpper = pcId.toUpperCase();
-        const prevPc = await kv.get(\`pc:\${keyUpper}\`, 'json');
+        const prevPc = await safeKvGet(kv, \`pc:\${keyUpper}\`, 'json');
         const validUntilIso = computeRenewalExpiryIso(prevPc ? prevPc.validUntilIso : '', policy.durationDays);
         activatedPc = {
           pcId,
@@ -521,7 +553,7 @@ export default {
           paymentRef: \`UTR-\${cleanUtr}\`.slice(0, 128),
           updatedAt: nowIso
         };
-        await kv.put(\`pc:\${keyUpper}\`, JSON.stringify(activatedPc));
+        await safeKvPut(kv, \`pc:\${keyUpper}\`, JSON.stringify(activatedPc));
         await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
       }
 
@@ -625,11 +657,11 @@ export default {
       if (request.method === 'GET' && pathname === '/api/admin/state') {
         const policy = await readPolicy(kv);
 
-        const pcKeys = (await kv.get('pcs:index', 'json')) || [];
-        const claimKeys = (await kv.get('claims:index', 'json')) || [];
+        const pcKeys = (await safeKvGet(kv, 'pcs:index', 'json')) || [];
+        const claimKeys = (await safeKvGet(kv, 'claims:index', 'json')) || [];
 
         const pcList = await Promise.all(
-          (Array.isArray(pcKeys) ? pcKeys.slice(0, 500) : []).map((k) => kv.get(\`pc:\${k}\`, 'json'))
+          (Array.isArray(pcKeys) ? pcKeys.slice(0, 500) : []).map((k) => safeKvGet(kv, \`pc:\${k}\`, 'json'))
         );
         const pcLicenses = {};
         for (const rec of pcList) {
@@ -639,7 +671,7 @@ export default {
         }
 
         const rawClaims = await Promise.all(
-          (Array.isArray(claimKeys) ? claimKeys.slice(0, 300) : []).map((k) => kv.get(\`claim:\${k}\`, 'json'))
+          (Array.isArray(claimKeys) ? claimKeys.slice(0, 300) : []).map((k) => safeKvGet(kv, \`claim:\${k}\`, 'json'))
         );
         const claims = rawClaims
           .filter((c) => c && c.claimId)
@@ -686,7 +718,7 @@ export default {
           updatedAt: new Date().toISOString()
         };
 
-        await kv.put('policy:licensing', JSON.stringify(nextPolicy));
+        await safeKvPut(kv, 'policy:licensing', JSON.stringify(nextPolicy));
         return jsonResponse(request, { ok: true, policy: nextPolicy });
       }
 
@@ -706,7 +738,7 @@ export default {
 
         const keyUpper = cleanPcId.toUpperCase();
         if (String(body.action || '').toUpperCase() === 'RESET' || body.reset === true) {
-          await kv.delete(\`pc:\${keyUpper}\`);
+          await safeKvDelete(kv, \`pc:\${keyUpper}\`);
           await removeIndexKey(kv, 'pcs:index', keyUpper);
           return jsonResponse(request, { ok: true, reset: true, pcId: cleanPcId });
         }
@@ -724,7 +756,7 @@ export default {
           updatedAt: new Date().toISOString()
         };
 
-        await kv.put(\`pc:\${keyUpper}\`, JSON.stringify(record));
+        await safeKvPut(kv, \`pc:\${keyUpper}\`, JSON.stringify(record));
         await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
         return jsonResponse(request, { ok: true, pcLicense: record });
       }
@@ -748,7 +780,7 @@ export default {
           return jsonResponse(request, { ok: false, error: 'PC_ID_REQUIRED', message: 'Provide pcId or pcIds[] to reset' }, 400);
         }
 
-        await Promise.all(resetKeys.map((k) => kv.delete(\`pc:\${k}\`)));
+        await Promise.all(resetKeys.map((k) => safeKvDelete(kv, \`pc:\${k}\`)));
         await removeIndexKey(kv, 'pcs:index', resetKeys);
         return jsonResponse(request, { ok: true, reset: true, resetCount: resetKeys.length, resetPcIds: resetKeys });
       }
@@ -768,7 +800,7 @@ export default {
           return jsonResponse(request, { ok: false, error: 'CLAIM_ID_REQUIRED', message: 'Provide claimId or claimIds[] to delete' }, 400);
         }
 
-        await Promise.all(deleteIds.map((id) => kv.delete(\`claim:\${id}\`)));
+        await Promise.all(deleteIds.map((id) => safeKvDelete(kv, \`claim:\${id}\`)));
         await removeIndexKey(kv, 'claims:index', deleteIds);
         return jsonResponse(request, { ok: true, deleted: true, deletedCount: deleteIds.length, deletedClaimIds: deleteIds });
       }
@@ -788,7 +820,7 @@ export default {
           return jsonResponse(request, { ok: false, error: 'INVALID_REVIEW', message: 'claimId and decision (APPROVED/REJECTED) required' }, 400);
         }
 
-        const existingClaim = (await kv.get(\`claim:\${claimId}\`, 'json')) || {
+        const existingClaim = (await safeKvGet(kv, \`claim:\${claimId}\`, 'json')) || {
           claimId,
           utrNumber: String(body.utrNumber || claimId.replace(/^UTR-/i, '')),
           pcId: sanitizePcId(body.pcId || ''),
@@ -812,7 +844,7 @@ export default {
           reviewedAtIso: new Date().toISOString()
         };
 
-        await kv.put(\`claim:\${claimId}\`, JSON.stringify(updatedClaim));
+        await safeKvPut(kv, \`claim:\${claimId}\`, JSON.stringify(updatedClaim));
         await appendIndexKey(kv, 'claims:index', claimId, 2000);
 
         let activatedPc = null;
@@ -820,7 +852,7 @@ export default {
           const policy = await readPolicy(kv);
           const cleanPcId = sanitizePcId(updatedClaim.pcId);
           const keyUpper = cleanPcId.toUpperCase();
-          const prevPc = await kv.get(\`pc:\${keyUpper}\`, 'json');
+          const prevPc = await safeKvGet(kv, \`pc:\${keyUpper}\`, 'json');
           const grantDays = Math.max(1, Math.min(3650, Math.floor(Number(body.durationDays || policy.durationDays || 30))));
           const validUntilIso = body.validUntilIso || computeRenewalExpiryIso(prevPc ? prevPc.validUntilIso : '', grantDays);
 
@@ -834,7 +866,7 @@ export default {
             paymentRef: \`UTR-\${updatedClaim.utrNumber}\`.slice(0, 128),
             updatedAt: new Date().toISOString()
           };
-          await kv.put(\`pc:\${keyUpper}\`, JSON.stringify(activatedPc));
+          await safeKvPut(kv, \`pc:\${keyUpper}\`, JSON.stringify(activatedPc));
           await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
         }
 
@@ -846,3 +878,4 @@ export default {
   }
 };
 `;
+export const UBDTOOLS_CLOUDFLARE_WORKER_SOURCE = CLOUDFLARE_WORKER_SOURCE;
