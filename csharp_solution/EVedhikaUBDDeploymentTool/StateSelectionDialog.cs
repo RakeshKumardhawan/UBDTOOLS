@@ -15,8 +15,23 @@ namespace EVedhikaUBDDeploymentTool
         public string SelectedUserName { get; private set; } = "";
         public string SelectedWhatsAppNumber { get; private set; } = "";
         public string SelectedDesignation { get; private set; } = "";
-        public string SelectedService { get; private set; } = "";
+        public string SelectedService { get; private set; } = "UBD ONLY";
 
+        // Panels for 2-step navigation
+        private Panel pnlStep1;
+        private Panel pnlStep2;
+
+        // Step 1 Controls
+        private RadioButton rbUbdOnly;
+        private RadioButton rbPfms;
+        private RadioButton rbCombo;
+        private Panel cardUbdOnly;
+        private Panel cardPfms;
+        private Panel cardCombo;
+        private Button btnNextToStep2;
+
+        // Step 2 Controls
+        private Label lblStep2ServiceBadge;
         private ComboBox cboState;
         private ComboBox cboDistrict;
         private ComboBox cboMandal;
@@ -25,7 +40,7 @@ namespace EVedhikaUBDDeploymentTool
         private ComboBox cboDesignation;
         private Label lblDesignationOther;
         private TextBox txtDesignationOther;
-        private ComboBox cboService;
+        private Button btnBackToStep1;
         private Button btnContinue;
 
         private static readonly string[] TelanganaDistricts = new string[]
@@ -52,151 +67,355 @@ namespace EVedhikaUBDDeploymentTool
         public StateSelectionDialog()
         {
             InitializeComponent();
-            LoadCleanEmptyState();
+            ShowStep1();
         }
 
         private void InitializeComponent()
         {
-            this.Text = "E-Vedhika UBD Tool - Initial Setup & Operator Registration";
-            this.ClientSize = new Size(540, 720);
+            this.Text = "E-Vedhika UBD Tool - Initial Setup Wizard";
+            this.ClientSize = new Size(540, 620);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.AutoScaleMode = AutoScaleMode.Font;
-            this.BackColor = Color.FromArgb(15, 23, 42);
+            this.BackColor = Color.FromArgb(15, 23, 42); // #0F172A
             this.ForeColor = Color.White;
 
+            BuildStep1Panel();
+            BuildStep2Panel();
+
+            this.Controls.Add(pnlStep1);
+            this.Controls.Add(pnlStep2);
+        }
+
+        #region Step 1: Service Selection Screen (First Screen)
+        private void BuildStep1Panel()
+        {
+            pnlStep1 = new Panel();
+            pnlStep1.Bounds = new Rectangle(0, 0, 540, 620);
+            pnlStep1.BackColor = Color.FromArgb(15, 23, 42);
+
+            // Step Indicator Badge
+            Label lblStepBadge = new Label();
+            lblStepBadge.Text = "STEP 1 OF 2: SELECT REQUIRED SERVICE";
+            lblStepBadge.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            lblStepBadge.ForeColor = Color.FromArgb(56, 189, 248); // Cyan
+            lblStepBadge.BackColor = Color.FromArgb(30, 41, 59);
+            lblStepBadge.TextAlign = ContentAlignment.MiddleCenter;
+            lblStepBadge.Bounds = new Rectangle(145, 12, 250, 22);
+            pnlStep1.Controls.Add(lblStepBadge);
+
+            // Header
             Label lblHeader = new Label();
             lblHeader.Text = "E-Vedhika UBD Deployment Tool";
             lblHeader.Font = new Font("Segoe UI", 13.5F, FontStyle.Bold);
-            lblHeader.ForeColor = Color.FromArgb(56, 189, 248);
-            lblHeader.AutoSize = false;
+            lblHeader.ForeColor = Color.White;
             lblHeader.TextAlign = ContentAlignment.MiddleCenter;
-            lblHeader.Bounds = new Rectangle(16, 10, 508, 28);
-            this.Controls.Add(lblHeader);
+            lblHeader.Bounds = new Rectangle(16, 38, 508, 28);
+            pnlStep1.Controls.Add(lblHeader);
 
+            // Subtitle
             Label lblSub = new Label();
-            lblSub.Text = "Initial Setup Screen: Please provide State, District, Mandal, User Details, Designation & Service.";
-            lblSub.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblSub.ForeColor = Color.FromArgb(203, 213, 225);
-            lblSub.AutoSize = false;
+            lblSub.Text = "Please choose the government portal service you need to configure for your office:";
+            lblSub.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            lblSub.ForeColor = Color.FromArgb(148, 163, 184); // Slate 400
             lblSub.TextAlign = ContentAlignment.MiddleCenter;
-            lblSub.Bounds = new Rectangle(16, 38, 508, 30);
-            this.Controls.Add(lblSub);
+            lblSub.Bounds = new Rectangle(16, 68, 508, 22);
+            pnlStep1.Controls.Add(lblSub);
 
-            int yPos = 74;
-            int rowH = 54;
+            int cardY = 100;
+            int cardW = 492;
+
+            // Card 1: UBD ONLY (Active & Ready)
+            cardUbdOnly = new Panel();
+            cardUbdOnly.Bounds = new Rectangle(24, cardY, cardW, 115);
+            cardUbdOnly.BackColor = Color.FromArgb(30, 41, 59); // Slate 800
+            cardUbdOnly.Cursor = Cursors.Hand;
+            cardUbdOnly.Click += (s, e) => SelectService("UBD ONLY");
+
+            rbUbdOnly = new RadioButton();
+            rbUbdOnly.Text = "  UBD ONLY (Telangana / Andhra Pradesh UBD Portal)";
+            rbUbdOnly.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            rbUbdOnly.ForeColor = Color.FromArgb(56, 189, 248);
+            rbUbdOnly.Bounds = new Rectangle(14, 12, 460, 26);
+            rbUbdOnly.Checked = true;
+            rbUbdOnly.CheckedChanged += (s, e) => { if (rbUbdOnly.Checked) SelectService("UBD ONLY"); };
+            cardUbdOnly.Controls.Add(rbUbdOnly);
+
+            Label lblUbdBadge = new Label();
+            lblUbdBadge.Text = "[ 🟢 ACTIVE & READY ]";
+            lblUbdBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            lblUbdBadge.ForeColor = Color.FromArgb(52, 211, 153); // Emerald
+            lblUbdBadge.Bounds = new Rectangle(36, 42, 200, 18);
+            cardUbdOnly.Controls.Add(lblUbdBadge);
+
+            Label lblUbdDesc = new Label();
+            lblUbdDesc.Text = "Full environment setup for UBD Portal login, Digital Signature (DSC Token),\nEdge IE Mode, and automatic certificate signing & approvals.";
+            lblUbdDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            lblUbdDesc.ForeColor = Color.FromArgb(203, 213, 225);
+            lblUbdDesc.Bounds = new Rectangle(36, 62, 440, 42);
+            lblUbdDesc.Click += (s, e) => SelectService("UBD ONLY");
+            cardUbdOnly.Controls.Add(lblUbdDesc);
+
+            pnlStep1.Controls.Add(cardUbdOnly);
+            cardY += 125;
+
+            // Card 2: e-Gramaswaraj PFMS (Coming Soon)
+            cardPfms = new Panel();
+            cardPfms.Bounds = new Rectangle(24, cardY, cardW, 115);
+            cardPfms.BackColor = Color.FromArgb(30, 41, 59);
+            cardPfms.Cursor = Cursors.Hand;
+            cardPfms.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
+
+            rbPfms = new RadioButton();
+            rbPfms.Text = "  e-Gramaswaraj PFMS (Central Payment Portal)";
+            rbPfms.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            rbPfms.ForeColor = Color.FromArgb(251, 191, 36); // Amber
+            rbPfms.Bounds = new Rectangle(14, 12, 460, 26);
+            rbPfms.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
+            cardPfms.Controls.Add(rbPfms);
+
+            Label lblPfmsBadge = new Label();
+            lblPfmsBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
+            lblPfmsBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            lblPfmsBadge.ForeColor = Color.FromArgb(251, 191, 36);
+            lblPfmsBadge.Bounds = new Rectangle(36, 42, 280, 18);
+            cardPfms.Controls.Add(lblPfmsBadge);
+
+            Label lblPfmsDesc = new Label();
+            lblPfmsDesc.Text = "Digital payment gateway & voucher approvals for e-Gramaswaraj PFMS.\n(ప్రస్తుతం ఈ సర్వీస్ అండర్ కన్‌స్ట్రక్షన్ లో ఉంది. త్వరలో విడుదలవుతుంది).";
+            lblPfmsDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            lblPfmsDesc.ForeColor = Color.FromArgb(148, 163, 184);
+            lblPfmsDesc.Bounds = new Rectangle(36, 62, 440, 42);
+            lblPfmsDesc.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
+            cardPfms.Controls.Add(lblPfmsDesc);
+
+            pnlStep1.Controls.Add(cardPfms);
+            cardY += 125;
+
+            // Card 3: UBD & PFMS Combined
+            cardCombo = new Panel();
+            cardCombo.Bounds = new Rectangle(24, cardY, cardW, 115);
+            cardCombo.BackColor = Color.FromArgb(30, 41, 59);
+            cardCombo.Cursor = Cursors.Hand;
+            cardCombo.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined");
+
+            rbCombo = new RadioButton();
+            rbCombo.Text = "  UBD & PFMS Combined Suite (All-In-One)";
+            rbCombo.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            rbCombo.ForeColor = Color.FromArgb(251, 191, 36);
+            rbCombo.Bounds = new Rectangle(14, 12, 460, 26);
+            rbCombo.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined");
+            cardCombo.Controls.Add(rbCombo);
+
+            Label lblComboBadge = new Label();
+            lblComboBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
+            lblComboBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            lblComboBadge.ForeColor = Color.FromArgb(251, 191, 36);
+            lblComboBadge.Bounds = new Rectangle(36, 42, 280, 18);
+            cardCombo.Controls.Add(lblComboBadge);
+
+            Label lblComboDesc = new Label();
+            lblComboDesc.Text = "Unified dual suite for both UBD Registrations and PFMS Payments.\n(త్వరలో రాబోతోంది).";
+            lblComboDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            lblComboDesc.ForeColor = Color.FromArgb(148, 163, 184);
+            lblComboDesc.Bounds = new Rectangle(36, 62, 440, 42);
+            lblComboDesc.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined");
+            cardCombo.Controls.Add(lblComboDesc);
+
+            pnlStep1.Controls.Add(cardCombo);
+            cardY += 135;
+
+            // Next Button
+            btnNextToStep2 = new Button();
+            btnNextToStep2.Text = "Next: Operator Registration  ->";
+            btnNextToStep2.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            btnNextToStep2.BackColor = Color.FromArgb(16, 185, 129); // Emerald
+            btnNextToStep2.ForeColor = Color.White;
+            btnNextToStep2.FlatStyle = FlatStyle.Flat;
+            btnNextToStep2.FlatAppearance.BorderSize = 0;
+            btnNextToStep2.Bounds = new Rectangle(110, cardY, 320, 44);
+            btnNextToStep2.Cursor = Cursors.Hand;
+            btnNextToStep2.Click += (s, e) => GoToStep2();
+            pnlStep1.Controls.Add(btnNextToStep2);
+        }
+
+        private void SelectService(string serviceName)
+        {
+            SelectedService = serviceName;
+            rbUbdOnly.Checked = true;
+            cardUbdOnly.BackColor = Color.FromArgb(30, 58, 88); // Highlighted active
+            cardPfms.BackColor = Color.FromArgb(30, 41, 59);
+            cardCombo.BackColor = Color.FromArgb(30, 41, 59);
+        }
+
+        private void ShowComingSoonNotice(string serviceName)
+        {
+            MessageBox.Show(
+                $"COMING SOON!\n\n'{serviceName}' సర్వీస్ ప్రస్తుతం అండర్ కన్‌స్ట్రక్షన్ లో ఉంది (Coming Soon).\nప్రస్తుతం 'UBD ONLY' సర్వీస్ మాత్రమే అందుబాటులో ఉంది (Currently only 'UBD ONLY' is active).\n\nదయచేసి 'UBD ONLY' తో కొనసాగండి.",
+                "Coming Soon - UBD ONLY Active",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+
+            SelectService("UBD ONLY");
+        }
+
+        private void GoToStep2()
+        {
+            lblStep2ServiceBadge.Text = $"Selected Service: {SelectedService}";
+            pnlStep1.Visible = false;
+            pnlStep2.Visible = true;
+            cboState.Focus();
+        }
+        #endregion
+
+        #region Step 2: Office & Operator Registration Screen
+        private void BuildStep2Panel()
+        {
+            pnlStep2 = new Panel();
+            pnlStep2.Bounds = new Rectangle(0, 0, 540, 620);
+            pnlStep2.BackColor = Color.FromArgb(15, 23, 42);
+            pnlStep2.Visible = false;
+
+            // Step Indicator Badge
+            Label lblStepBadge = new Label();
+            lblStepBadge.Text = "STEP 2 OF 2: OFFICE & OPERATOR DETAILS";
+            lblStepBadge.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            lblStepBadge.ForeColor = Color.FromArgb(52, 211, 153); // Emerald
+            lblStepBadge.BackColor = Color.FromArgb(30, 41, 59);
+            lblStepBadge.TextAlign = ContentAlignment.MiddleCenter;
+            lblStepBadge.Bounds = new Rectangle(130, 10, 280, 22);
+            pnlStep2.Controls.Add(lblStepBadge);
+
+            // Header
+            Label lblHeader = new Label();
+            lblHeader.Text = "Office & Operator Registration";
+            lblHeader.Font = new Font("Segoe UI", 13.5F, FontStyle.Bold);
+            lblHeader.ForeColor = Color.White;
+            lblHeader.TextAlign = ContentAlignment.MiddleCenter;
+            lblHeader.Bounds = new Rectangle(16, 34, 508, 26);
+            pnlStep2.Controls.Add(lblHeader);
+
+            // Active Service Subtitle
+            lblStep2ServiceBadge = new Label();
+            lblStep2ServiceBadge.Text = "Selected Service: UBD ONLY";
+            lblStep2ServiceBadge.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            lblStep2ServiceBadge.ForeColor = Color.FromArgb(56, 189, 248);
+            lblStep2ServiceBadge.TextAlign = ContentAlignment.MiddleCenter;
+            lblStep2ServiceBadge.Bounds = new Rectangle(16, 62, 508, 20);
+            pnlStep2.Controls.Add(lblStep2ServiceBadge);
+
+            int yPos = 88;
+            int rowH = 50;
 
             // 1. State
             Label lblState = new Label();
             lblState.Text = "1. Select State *:";
-            lblState.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblState.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblState.ForeColor = Color.FromArgb(251, 191, 36);
-            lblState.Bounds = new Rectangle(24, yPos, 492, 20);
-            this.Controls.Add(lblState);
+            lblState.Bounds = new Rectangle(24, yPos, 492, 18);
+            pnlStep2.Controls.Add(lblState);
 
             cboState = new ComboBox();
             cboState.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboState.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            cboState.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             cboState.BackColor = Color.FromArgb(30, 41, 59);
             cboState.ForeColor = Color.White;
-            cboState.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            cboState.Bounds = new Rectangle(24, yPos + 20, 492, 26);
             cboState.Items.AddRange(new string[] { "-- Select Your State --", "Telangana", "Andhra Pradesh" });
             cboState.SelectedIndex = 0;
             cboState.SelectedIndexChanged += CboState_SelectedIndexChanged;
-            this.Controls.Add(cboState);
+            pnlStep2.Controls.Add(cboState);
 
             yPos += rowH;
 
             // 2. District
             Label lblDistrict = new Label();
             lblDistrict.Text = "2. Select District *:";
-            lblDistrict.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblDistrict.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblDistrict.ForeColor = Color.FromArgb(251, 191, 36);
-            lblDistrict.Bounds = new Rectangle(24, yPos, 492, 20);
-            this.Controls.Add(lblDistrict);
+            lblDistrict.Bounds = new Rectangle(24, yPos, 492, 18);
+            pnlStep2.Controls.Add(lblDistrict);
 
             cboDistrict = new ComboBox();
             cboDistrict.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboDistrict.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            cboDistrict.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             cboDistrict.BackColor = Color.FromArgb(30, 41, 59);
             cboDistrict.ForeColor = Color.White;
-            cboDistrict.Bounds = new Rectangle(24, yPos + 22, 492, 26);
-            cboDistrict.Items.Add("-- Select District First --");
+            cboDistrict.Bounds = new Rectangle(24, yPos + 20, 492, 26);
+            cboDistrict.Items.Add("-- Select State First --");
             cboDistrict.SelectedIndex = 0;
-            this.Controls.Add(cboDistrict);
+            pnlStep2.Controls.Add(cboDistrict);
 
             yPos += rowH;
 
             // 3. Mandal
             Label lblMandal = new Label();
             lblMandal.Text = "3. Select / Enter Mandal Name *:";
-            lblMandal.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblMandal.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblMandal.ForeColor = Color.FromArgb(56, 189, 248);
-            lblMandal.Bounds = new Rectangle(24, yPos, 492, 20);
-            this.Controls.Add(lblMandal);
+            lblMandal.Bounds = new Rectangle(24, yPos, 492, 18);
+            pnlStep2.Controls.Add(lblMandal);
 
             cboMandal = new ComboBox();
             cboMandal.DropDownStyle = ComboBoxStyle.DropDown;
-            cboMandal.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            cboMandal.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             cboMandal.BackColor = Color.FromArgb(30, 41, 59);
             cboMandal.ForeColor = Color.White;
-            cboMandal.Bounds = new Rectangle(24, yPos + 22, 492, 26);
-            this.Controls.Add(cboMandal);
+            cboMandal.Bounds = new Rectangle(24, yPos + 20, 492, 26);
+            pnlStep2.Controls.Add(cboMandal);
 
             yPos += rowH;
 
             // 4. User Name
             Label lblUserName = new Label();
             lblUserName.Text = "4. User Name * (Enter your full name):";
-            lblUserName.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblUserName.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblUserName.ForeColor = Color.White;
-            lblUserName.Bounds = new Rectangle(24, yPos, 492, 20);
-            this.Controls.Add(lblUserName);
+            lblUserName.Bounds = new Rectangle(24, yPos, 492, 18);
+            pnlStep2.Controls.Add(lblUserName);
 
             txtUserName = new TextBox();
-            txtUserName.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            txtUserName.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             txtUserName.BackColor = Color.FromArgb(30, 41, 59);
             txtUserName.ForeColor = Color.White;
-            txtUserName.Bounds = new Rectangle(24, yPos + 22, 492, 26);
-            txtUserName.Text = "";
-            this.Controls.Add(txtUserName);
+            txtUserName.Bounds = new Rectangle(24, yPos + 20, 492, 24);
+            pnlStep2.Controls.Add(txtUserName);
 
             yPos += rowH;
 
             // 5. WhatsApp Number
             Label lblWhatsApp = new Label();
             lblWhatsApp.Text = "5. WhatsApp Number * (10-digit mobile number):";
-            lblWhatsApp.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblWhatsApp.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblWhatsApp.ForeColor = Color.White;
-            lblWhatsApp.Bounds = new Rectangle(24, yPos, 492, 20);
-            this.Controls.Add(lblWhatsApp);
+            lblWhatsApp.Bounds = new Rectangle(24, yPos, 492, 18);
+            pnlStep2.Controls.Add(lblWhatsApp);
 
             txtWhatsApp = new TextBox();
-            txtWhatsApp.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            txtWhatsApp.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             txtWhatsApp.BackColor = Color.FromArgb(30, 41, 59);
             txtWhatsApp.ForeColor = Color.White;
-            txtWhatsApp.Bounds = new Rectangle(24, yPos + 22, 492, 26);
-            txtWhatsApp.Text = "";
-            this.Controls.Add(txtWhatsApp);
+            txtWhatsApp.Bounds = new Rectangle(24, yPos + 20, 492, 24);
+            pnlStep2.Controls.Add(txtWhatsApp);
 
             yPos += rowH;
 
-            // 6. Designation Dropdown
+            // 6. Designation
             Label lblDesignation = new Label();
             lblDesignation.Text = "6. Designation *:";
-            lblDesignation.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            lblDesignation.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblDesignation.ForeColor = Color.FromArgb(251, 191, 36);
-            lblDesignation.Bounds = new Rectangle(24, yPos, 492, 20);
-            this.Controls.Add(lblDesignation);
+            lblDesignation.Bounds = new Rectangle(24, yPos, 492, 18);
+            pnlStep2.Controls.Add(lblDesignation);
 
             cboDesignation = new ComboBox();
             cboDesignation.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboDesignation.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            cboDesignation.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             cboDesignation.BackColor = Color.FromArgb(30, 41, 59);
             cboDesignation.ForeColor = Color.White;
-            cboDesignation.Bounds = new Rectangle(24, yPos + 22, 492, 26);
+            cboDesignation.Bounds = new Rectangle(24, yPos + 20, 492, 26);
             cboDesignation.Items.AddRange(new object[] {
                 "-- Select Designation --",
                 "e-Panchayat Operator (ఈ-పంచాయతీ ఆపరేటర్)",
@@ -205,82 +424,57 @@ namespace EVedhikaUBDDeploymentTool
             });
             cboDesignation.SelectedIndex = 0;
             cboDesignation.SelectedIndexChanged += CboDesignation_SelectedIndexChanged;
-            this.Controls.Add(cboDesignation);
+            pnlStep2.Controls.Add(cboDesignation);
 
             yPos += rowH;
 
-            // 6b. Others Designation TextBox (Hidden by default)
+            // 6b. Others Designation field (Dynamic)
             lblDesignationOther = new Label();
             lblDesignationOther.Text = "Specify Designation / Who are you? *";
-            lblDesignationOther.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            lblDesignationOther.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
             lblDesignationOther.ForeColor = Color.FromArgb(248, 113, 113);
-            lblDesignationOther.Bounds = new Rectangle(24, yPos, 492, 20);
+            lblDesignationOther.Bounds = new Rectangle(24, yPos, 492, 16);
             lblDesignationOther.Visible = false;
-            this.Controls.Add(lblDesignationOther);
+            pnlStep2.Controls.Add(lblDesignationOther);
 
             txtDesignationOther = new TextBox();
-            txtDesignationOther.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            txtDesignationOther.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             txtDesignationOther.BackColor = Color.FromArgb(30, 41, 59);
             txtDesignationOther.ForeColor = Color.White;
-            txtDesignationOther.Bounds = new Rectangle(24, yPos + 22, 492, 26);
-            txtDesignationOther.Text = "";
+            txtDesignationOther.Bounds = new Rectangle(24, yPos + 18, 492, 22);
             txtDesignationOther.Visible = false;
-            this.Controls.Add(txtDesignationOther);
+            pnlStep2.Controls.Add(txtDesignationOther);
 
-            int serviceY = yPos; // will adjust if Others is visible
-
-            // 7. Service Dropdown
-            Label lblService = new Label();
-            lblService.Text = "7. Select Service *:";
-            lblService.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            lblService.ForeColor = Color.FromArgb(56, 189, 248);
-            lblService.Bounds = new Rectangle(24, 592, 492, 20);
-            this.Controls.Add(lblService);
-
-            cboService = new ComboBox();
-            cboService.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboService.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            cboService.BackColor = Color.FromArgb(30, 41, 59);
-            cboService.ForeColor = Color.White;
-            cboService.Bounds = new Rectangle(24, 614, 492, 26);
-            cboService.Items.AddRange(new object[] {
-                "-- Select Service --",
-                "UBD ONLY",
-                "e-Gramaswaraj PFMS",
-                "UBD & PFMS"
-            });
-            cboService.SelectedIndex = 0;
-            cboService.SelectedIndexChanged += CboService_SelectedIndexChanged;
-            this.Controls.Add(cboService);
+            // Buttons: Back & Complete
+            btnBackToStep1 = new Button();
+            btnBackToStep1.Text = "<- Back to Services";
+            btnBackToStep1.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            btnBackToStep1.BackColor = Color.FromArgb(51, 65, 85); // Slate 700
+            btnBackToStep1.ForeColor = Color.White;
+            btnBackToStep1.FlatStyle = FlatStyle.Flat;
+            btnBackToStep1.FlatAppearance.BorderSize = 0;
+            btnBackToStep1.Bounds = new Rectangle(24, 555, 170, 42);
+            btnBackToStep1.Cursor = Cursors.Hand;
+            btnBackToStep1.Click += (s, e) => ShowStep1();
+            pnlStep2.Controls.Add(btnBackToStep1);
 
             btnContinue = new Button();
-            btnContinue.Text = "Continue to Deployment Tool  ->";
-            btnContinue.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-            btnContinue.BackColor = Color.FromArgb(16, 185, 129);
+            btnContinue.Text = "Complete Setup & Launch Tool  ->";
+            btnContinue.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            btnContinue.BackColor = Color.FromArgb(16, 185, 129); // Emerald
             btnContinue.ForeColor = Color.White;
             btnContinue.FlatStyle = FlatStyle.Flat;
             btnContinue.FlatAppearance.BorderSize = 0;
-            btnContinue.Bounds = new Rectangle(110, 656, 320, 44);
+            btnContinue.Bounds = new Rectangle(204, 555, 312, 42);
             btnContinue.Cursor = Cursors.Hand;
             btnContinue.Click += BtnContinue_Click;
-            this.Controls.Add(btnContinue);
+            pnlStep2.Controls.Add(btnContinue);
         }
 
-        private void LoadCleanEmptyState()
+        private void ShowStep1()
         {
-            cboState.SelectedIndex = 0;
-            cboDistrict.Items.Clear();
-            cboDistrict.Items.Add("-- Select State First --");
-            cboDistrict.SelectedIndex = 0;
-            cboMandal.Items.Clear();
-            cboMandal.Text = "";
-            txtUserName.Text = "";
-            txtWhatsApp.Text = "";
-            cboDesignation.SelectedIndex = 0;
-            txtDesignationOther.Text = "";
-            txtDesignationOther.Visible = false;
-            lblDesignationOther.Visible = false;
-            cboService.SelectedIndex = 0;
+            pnlStep2.Visible = false;
+            pnlStep1.Visible = true;
         }
 
         private void CboState_SelectedIndexChanged(object sender, EventArgs e)
@@ -319,34 +513,9 @@ namespace EVedhikaUBDDeploymentTool
             }
         }
 
-        private bool _isUpdatingServiceSelection = false;
-        private void CboService_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            if (_isUpdatingServiceSelection) return;
-            string selService = cboService.SelectedItem != null ? cboService.SelectedItem.ToString() : "";
-            if (selService == "e-Gramaswaraj PFMS" || selService == "UBD & PFMS")
-            {
-                MessageBox.Show(
-                    $"COMING SOON!\n\n'{selService}' సర్వీస్ త్వరలో అందుబాటులోకి రాబోతోంది (Coming Soon).\nప్రస్తుతం 'UBD ONLY' సర్వీస్ మాత్రమే అందుబాటులో ఉంది (Currently only 'UBD ONLY' is available).",
-                    "Coming Soon - UBD ONLY Active",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-
-                _isUpdatingServiceSelection = true;
-                try
-                {
-                    cboService.SelectedIndex = 1; // Automatically select "UBD ONLY"
-                }
-                finally
-                {
-                    _isUpdatingServiceSelection = false;
-                }
-            }
-        }
-
         private void BtnContinue_Click(object sender, EventArgs e)
         {
-            // Validation: All fields mandatory, completely empty by default
+            // Validation: All fields mandatory
             if (cboState.SelectedIndex <= 0 || cboState.SelectedItem == null || cboState.SelectedItem.ToString().StartsWith("--"))
             {
                 MessageBox.Show("Please select your State.", "State Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -405,32 +574,12 @@ namespace EVedhikaUBDDeploymentTool
                 designation = otherDesig;
             }
 
-            if (cboService.SelectedIndex <= 0 || cboService.SelectedItem == null || cboService.SelectedItem.ToString().StartsWith("--"))
-            {
-                MessageBox.Show("Please select your Service.", "Service Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                cboService.DroppedDown = true;
-                return;
-            }
-
-            string chosenService = cboService.SelectedItem.ToString();
-            if (chosenService == "e-Gramaswaraj PFMS" || chosenService == "UBD & PFMS")
-            {
-                MessageBox.Show(
-                    $"COMING SOON!\n\n'{chosenService}' సర్వీస్ త్వరలో అందుబాటులోకి రాబోతోంది (Coming Soon).\nప్రస్తుతం 'UBD ONLY' సర్వీస్ మాత్రమే అందుబాటులో ఉంది.",
-                    "Coming Soon - UBD ONLY Active",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-                cboService.SelectedIndex = 1;
-                chosenService = "UBD ONLY";
-            }
-
             SelectedState = cboState.SelectedItem.ToString();
             SelectedDistrict = cboDistrict.SelectedItem.ToString();
             SelectedMandalName = mandal;
             SelectedUserName = userName;
             SelectedWhatsAppNumber = whatsapp;
             SelectedDesignation = designation;
-            SelectedService = chosenService;
 
             // Save office profile and operator details
             string officeName = $"{mandal} Mandal ({SelectedService})";
@@ -439,5 +588,6 @@ namespace EVedhikaUBDDeploymentTool
             this.DialogResult = DialogResult.OK;
             this.Close();
         }
+        #endregion
     }
 }
