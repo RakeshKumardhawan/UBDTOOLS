@@ -346,6 +346,7 @@ namespace EVedhikaUBDDeploymentTool
             cboDistrict.Bounds = new Rectangle(24, yPos + 20, 492, 26);
             cboDistrict.Items.Add("-- Select State First --");
             cboDistrict.SelectedIndex = 0;
+            cboDistrict.SelectedIndexChanged += CboDistrict_SelectedIndexChanged;
             pnlStep2.Controls.Add(cboDistrict);
 
             yPos += rowH;
@@ -360,10 +361,14 @@ namespace EVedhikaUBDDeploymentTool
 
             cboMandal = new ComboBox();
             cboMandal.DropDownStyle = ComboBoxStyle.DropDown;
+            cboMandal.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+            cboMandal.AutoCompleteSource = AutoCompleteSource.ListItems;
             cboMandal.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             cboMandal.BackColor = Color.FromArgb(30, 41, 59);
             cboMandal.ForeColor = Color.White;
             cboMandal.Bounds = new Rectangle(24, yPos + 20, 492, 26);
+            cboMandal.Items.Add("-- Select District First --");
+            cboMandal.SelectedIndex = 0;
             pnlStep2.Controls.Add(cboMandal);
 
             yPos += rowH;
@@ -494,6 +499,31 @@ namespace EVedhikaUBDDeploymentTool
             {
                 cboDistrict.SelectedIndex = 0;
             }
+
+            cboMandal.Items.Clear();
+            cboMandal.Items.Add("-- Select District First --");
+            cboMandal.SelectedIndex = 0;
+        }
+
+        private void CboDistrict_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            cboMandal.Items.Clear();
+            string dist = cboDistrict.SelectedItem != null ? cboDistrict.SelectedItem.ToString() : "";
+            if (!string.IsNullOrEmpty(dist) && !dist.StartsWith("--"))
+            {
+                cboMandal.Items.Add("-- Select Your Mandal --");
+                string[] mandals = MandalCatalog.GetMandalsForDistrict(dist);
+                if (mandals != null && mandals.Length > 0)
+                {
+                    cboMandal.Items.AddRange(mandals);
+                }
+                cboMandal.SelectedIndex = 0;
+            }
+            else
+            {
+                cboMandal.Items.Add("-- Select District First --");
+                cboMandal.SelectedIndex = 0;
+            }
         }
 
         private void CboDesignation_SelectedIndexChanged(object sender, EventArgs e)
@@ -531,7 +561,7 @@ namespace EVedhikaUBDDeploymentTool
             }
 
             string mandal = cboMandal.Text.Trim();
-            if (string.IsNullOrEmpty(mandal))
+            if (string.IsNullOrEmpty(mandal) || mandal.StartsWith("--"))
             {
                 MessageBox.Show("Please enter or select your Mandal Name.", "Mandal Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 cboMandal.Focus();
