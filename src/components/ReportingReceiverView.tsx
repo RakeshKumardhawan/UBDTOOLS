@@ -233,73 +233,73 @@ export const ReportingReceiverView: React.FC = () => {
       {/* 📊 4 Key Fleet Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Total Captured Fleet */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div className="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">మొత్తం ఇన్స్టాల్ అయిన PCలు</p>
-            <div className="text-3xl font-black text-slate-900 mt-1 font-mono">
+            <div className="text-3xl font-black text-white mt-1 font-mono">
               {fleetSummary.totalFleetCount}
             </div>
-            <p className="text-[10px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
+            <p className="text-[10px] text-emerald-400 font-bold mt-1 flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3" /> సెంట్రల్ రిసీవర్‌లో రిజిస్టర్ అయినవి
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-950/60 border border-indigo-700/40 text-indigo-400 flex items-center justify-center">
             <Monitor className="w-6 h-6" />
           </div>
         </div>
 
         {/* Card 2: Updated via this Update */}
-        <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm flex items-center justify-between bg-gradient-to-br from-white to-emerald-50/30">
+        <div className="bg-slate-900/90 p-5 rounded-2xl border border-emerald-500/30 shadow-sm flex items-center justify-between bg-gradient-to-br from-slate-900 to-emerald-950/20">
           <div>
-            <p className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">ఈ అప్డేట్ ద్వారా సింక్ అయినవి</p>
-            <div className="text-3xl font-black text-emerald-600 mt-1 font-mono">
+            <p className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">ఈ అప్డేట్ ద్వారా సింక్ అయినవి</p>
+            <div className="text-3xl font-black text-emerald-300 mt-1 font-mono">
               {fleetSummary.updatedViaThisUpdate}
             </div>
-            <p className="text-[10px] text-emerald-700 font-bold mt-1">
+            <p className="text-[10px] text-emerald-400/80 font-bold mt-1">
               ✨ Existing PCs (ఈ అప్డేట్ తీసుకున్నవి)
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-950/60 border border-emerald-700/40 text-emerald-400 flex items-center justify-center">
             <Sparkles className="w-6 h-6" />
           </div>
         </div>
 
         {/* Card 3: 17/17 Steps Verified */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div className="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">17/17 Steps & DSC Verified</p>
-            <div className="text-3xl font-black text-indigo-600 mt-1 font-mono">
+            <div className="text-3xl font-black text-cyan-300 mt-1 font-mono">
               {fleetSummary.verifiedStepsPassCount}
             </div>
-            <p className="text-[10px] text-indigo-600 font-bold mt-1">
+            <p className="text-[10px] text-cyan-400 font-bold mt-1">
               🔐 Edge IE Mode & DSC Token Active
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-cyan-950/60 border border-cyan-700/40 text-cyan-400 flex items-center justify-center">
             <ShieldCheck className="w-6 h-6" />
           </div>
         </div>
 
         {/* Card 4: Telangana & Andhra Coverage */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div className="bg-slate-900/90 p-5 rounded-2xl border border-slate-800 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">రాష్ట్రాల వారీగా వివరాలు</p>
             <div className="flex items-baseline gap-3 mt-1">
-              <span className="text-xl font-black text-slate-900 font-mono">TS: {fleetSummary.telanganaCount}</span>
-              <span className="text-xl font-black text-indigo-600 font-mono">AP: {fleetSummary.andhraCount}</span>
+              <span className="text-xl font-black text-white font-mono">TS: {fleetSummary.telanganaCount}</span>
+              <span className="text-xl font-black text-cyan-400 font-mono">AP: {fleetSummary.andhraCount}</span>
             </div>
-            <p className="text-[10px] text-slate-500 font-bold mt-1">
+            <p className="text-[10px] text-slate-400 font-bold mt-1">
               🏛️ పంచాయతీలు & మండల కార్యాలయాలు
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-slate-800/80 border border-slate-700 text-slate-300 flex items-center justify-center">
             <Database className="w-6 h-6" />
           </div>
         </div>
       </div>
 
       {/* 🔍 Filters & Search Toolbar */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-center gap-3">
+      <div className="bg-slate-900/90 rounded-2xl p-4 border border-slate-800 shadow-sm flex flex-col md:flex-row justify-between items-center gap-3">
         <div className="relative w-full md:w-80">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -307,50 +307,50 @@ export const ReportingReceiverView: React.FC = () => {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="PC పేరు, ఆపరేటర్ లేదా లొకేషన్ వెతకండి..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+            className="w-full pl-9 pr-4 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-xs font-bold text-slate-100 placeholder-slate-500 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           {/* State Filter */}
-          <div className="flex items-center p-1 bg-slate-100 rounded-xl text-[11px] font-bold border border-slate-200">
+          <div className="flex items-center p-1 bg-slate-950 rounded-xl text-[11px] font-bold border border-slate-800">
             <button
               onClick={() => setStateFilter('ALL')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${stateFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm font-black' : 'text-slate-500'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${stateFilter === 'ALL' ? 'bg-slate-800 text-white shadow-sm font-black' : 'text-slate-400 hover:text-slate-200'}`}
             >
               అన్నీ (All)
             </button>
             <button
               onClick={() => setStateFilter('TS')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${stateFilter === 'TS' ? 'bg-indigo-600 text-white shadow-sm font-black' : 'text-slate-500'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${stateFilter === 'TS' ? 'bg-indigo-600 text-white shadow-sm font-black' : 'text-slate-400 hover:text-slate-200'}`}
             >
               Telangana ({fleetSummary.telanganaCount})
             </button>
             <button
               onClick={() => setStateFilter('AP')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${stateFilter === 'AP' ? 'bg-indigo-600 text-white shadow-sm font-black' : 'text-slate-500'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${stateFilter === 'AP' ? 'bg-indigo-600 text-white shadow-sm font-black' : 'text-slate-400 hover:text-slate-200'}`}
             >
               Andhra Pradesh ({fleetSummary.andhraCount})
             </button>
           </div>
 
           {/* Type Filter */}
-          <div className="flex items-center p-1 bg-slate-100 rounded-xl text-[11px] font-bold border border-slate-200">
+          <div className="flex items-center p-1 bg-slate-950 rounded-xl text-[11px] font-bold border border-slate-800">
             <button
               onClick={() => setTypeFilter('ALL')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${typeFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm font-black' : 'text-slate-500'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${typeFilter === 'ALL' ? 'bg-slate-800 text-white shadow-sm font-black' : 'text-slate-400 hover:text-slate-200'}`}
             >
               అన్ని రకాలు
             </button>
             <button
               onClick={() => setTypeFilter('UPDATED')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${typeFilter === 'UPDATED' ? 'bg-emerald-600 text-white shadow-sm font-black' : 'text-slate-500'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${typeFilter === 'UPDATED' ? 'bg-emerald-600 text-white shadow-sm font-black' : 'text-slate-400 hover:text-slate-200'}`}
             >
               ✨ ఈ అప్డేట్ ద్వారా ({fleetSummary.updatedViaThisUpdate})
             </button>
             <button
               onClick={() => setTypeFilter('FRESH')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${typeFilter === 'FRESH' ? 'bg-slate-800 text-white shadow-sm font-black' : 'text-slate-500'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${typeFilter === 'FRESH' ? 'bg-slate-800 text-white shadow-sm font-black' : 'text-slate-400 hover:text-slate-200'}`}
             >
               కొత్త ఇన్స్టాల్
             </button>
@@ -359,11 +359,11 @@ export const ReportingReceiverView: React.FC = () => {
       </div>
 
       {/* 📋 Live Ingested PC Fleet Table */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+      <div className="bg-slate-900/90 rounded-3xl border border-slate-800 shadow-sm overflow-hidden text-slate-100">
+        <div className="p-4 bg-slate-950/60 border-b border-slate-800 flex justify-between items-center">
           <div className="flex items-center gap-2">
-            <Server className="w-4 h-4 text-slate-600" />
-            <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
+            <Server className="w-4 h-4 text-cyan-400" />
+            <span className="text-xs font-black text-white uppercase tracking-wider">
               రిపోర్టింగ్ రిసీవర్‌లో రిజిస్టర్ అయిన కంప్యూటర్ల జాబితా ({filteredMachines.length} PCs)
             </span>
           </div>
@@ -374,7 +374,7 @@ export const ReportingReceiverView: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse table-auto">
-            <thead className="bg-slate-50/50 text-slate-500 text-[10px] font-black uppercase tracking-wider border-b border-slate-200">
+            <thead className="bg-slate-950/40 text-slate-400 text-[10px] font-black uppercase tracking-wider border-b border-slate-800">
               <tr>
                 <th className="p-3.5 pl-6">PC ID & కంప్యూటర్ పేరు</th>
                 <th className="p-3.5">ఆఫీస్ & జిల్లా</th>
@@ -386,18 +386,18 @@ export const ReportingReceiverView: React.FC = () => {
                 <th className="p-3.5 text-right pr-6">చర్యలు</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
+            <tbody className="divide-y divide-slate-800/60 text-xs">
               {filteredMachines.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-16 text-center bg-slate-50/30">
+                  <td colSpan={8} className="p-16 text-center bg-slate-950/20">
                     <div className="flex flex-col items-center justify-center gap-3">
-                      <div className="w-14 h-14 bg-emerald-50 rounded-full flex items-center justify-center">
-                        <Monitor className="w-7 h-7 text-emerald-600" />
+                      <div className="w-14 h-14 bg-emerald-950/40 border border-emerald-700/40 rounded-full flex items-center justify-center">
+                        <Monitor className="w-7 h-7 text-emerald-400" />
                       </div>
-                      <h4 className="text-base font-black text-slate-900">
+                      <h4 className="text-base font-black text-white">
                         ఇంకా కంప్యూటర్ల డేటా నమోదు కాలేదు (Waiting for Real PCs)
                       </h4>
-                      <p className="text-xs text-slate-500 max-w-md mx-auto">
+                      <p className="text-xs text-slate-400 max-w-md mx-auto">
                         గ్రామ పంచాయతీ / మండల PC లలో ఈ కొత్త అప్డేట్ రన్ కాగానే వాటి లైవ్ డేటా నేరుగా ఇక్కడ కనిపిస్తుంది. రిపోర్టింగ్ రిసీవర్ 24x7 ఆన్‌లైన్‌లో సిద్ధంగా ఉంది.
                       </p>
                     </div>
@@ -407,20 +407,20 @@ export const ReportingReceiverView: React.FC = () => {
                 filteredMachines.map((m, idx) => {
                   const isExisting = m.installType === 'EXISTING_PC_UPDATED';
                   return (
-                    <tr key={m.pcId || idx} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={m.pcId || idx} className="hover:bg-slate-800/40 transition-colors">
                       <td className="p-3.5 pl-6">
                         <div className="flex items-center gap-3">
-                          <div className={`p-2 rounded-xl shrink-0 ${isExisting ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
+                          <div className={`p-2 rounded-xl shrink-0 ${isExisting ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-700/40' : 'bg-slate-800 text-slate-300'}`}>
                             <Laptop className="w-4 h-4" />
                           </div>
                           <div>
-                            <div className="font-black text-slate-900 flex items-center gap-1.5">
+                            <div className="font-black text-white flex items-center gap-1.5">
                               <span>{m.pcName}</span>
-                              <span className="text-[9px] font-mono text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                              <span className="text-[9px] font-mono text-cyan-300 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-700/40">
                                 {m.pcId}
                               </span>
                             </div>
-                            <div className="text-[10px] text-slate-500 font-medium">
+                            <div className="text-[10px] text-slate-400 font-medium">
                               ఆపరేటర్: {m.userName} • {m.osVersion || 'Win 11 Pro'}
                             </div>
                           </div>
@@ -428,7 +428,7 @@ export const ReportingReceiverView: React.FC = () => {
                       </td>
 
                       <td className="p-3.5">
-                        <div className="font-bold text-slate-800 text-xs">
+                        <div className="font-bold text-slate-200 text-xs">
                           {m.officeLocation}
                         </div>
                         <div className="text-[10px] text-slate-400 font-medium">
@@ -438,12 +438,12 @@ export const ReportingReceiverView: React.FC = () => {
 
                       <td className="p-3.5">
                         {isExisting ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            <Sparkles className="w-3 h-3 text-emerald-600" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-950/60 text-emerald-300 border border-emerald-600/40">
+                            <Sparkles className="w-3 h-3 text-emerald-400" />
                             <span>ఈ అప్డేట్ ద్వారా సింక్ అయింది</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-slate-100 text-slate-700 border border-slate-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-slate-800 text-slate-300 border border-slate-700">
                             <span>కొత్త ఇన్స్టాలేషన్</span>
                           </span>
                         )}

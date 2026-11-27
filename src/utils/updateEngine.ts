@@ -496,7 +496,7 @@ export async function checkForUpdates(
   };
 }
 
-export const LOCAL_BUILD_VERSION = '2026.11.26.R1';
+export const LOCAL_BUILD_VERSION = '2026.11.27.R1';
 
 export interface OtaCheckResult {
   hasOtaUpdate: boolean;

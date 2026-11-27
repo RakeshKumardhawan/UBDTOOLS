@@ -32,6 +32,7 @@ import { UbdSettingManagerView } from './components/UbdSettingManagerView';
 import { ReportCenter } from './components/ReportCenter';
 import { PaymentLicenseHubView } from './components/PaymentLicenseHubView';
 import { AdminPortalView } from './components/AdminPortalView';
+import { ServiceStateWizard, SetupRegistrationData } from './components/ServiceStateWizard';
 import { ToastProvider, useToast } from './components/Toast';
 import { checkForUpdates, CURRENT_APP_VERSION } from './utils/updateEngine';
 import { SendDeploymentSummaryToTelegram } from './utils/telegram';
@@ -108,6 +109,32 @@ function MainAppContent() {
   const [isHighContrast, setIsHighContrast] = useState<boolean>(() => {
     return localStorage.getItem('evedhika_high_contrast') === 'true';
   });
+
+  // State & Service Setup Wizard Modal
+  const [showSetupWizard, setShowSetupWizard] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('evedhika_configured_service');
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('setup') === '1') return true;
+      return !saved;
+    }
+    return false;
+  });
+
+  const handleWizardComplete = (data: SetupRegistrationData) => {
+    setShowSetupWizard(false);
+    // Sync profile according to chosen state
+    const targetProfileId = data.state === 'Andhra Pradesh' ? 'ubd-portal-ap' : 'ubd-portal-ts';
+    const found = departmentProfiles.find(p => p.id === targetProfileId);
+    if (found) {
+      setSelectedProfile(found);
+      localStorage.setItem('evedhika_selected_profile_id', found.id);
+    }
+    showSuccess(
+      `${data.state} (${data.district} • ${data.mandal}) కార్యాలయం రిజిస్టర్ అయింది! ${data.userName} (${data.designation}) లాగిన్ అయ్యారు.`,
+      'కార్యాలయ వివరాలు సేవ్ అయ్యాయి'
+    );
+  };
 
   useEffect(() => {
     if (isHighContrast) {
@@ -782,7 +809,7 @@ Report Timestamp: ${reportDate}
       
       <div className="flex-1 flex overflow-hidden relative">
         {/* Desktop Sidebar (visible on lg screens and up) */}
-        <div className="hidden lg:block w-56 xl:w-60 shrink-0 h-full overflow-hidden">
+        <div className="hidden lg:block w-52 xl:w-56 shrink-0 h-full overflow-hidden">
           <Sidebar
             activeTab={activeTab}
             setActiveTab={changeTab}
@@ -955,8 +982,8 @@ Report Timestamp: ${reportDate}
           {activeTab === 'pay-checkout' && <PaymentLicenseHubView />}
         </main>
 
-        {/* Desktop System Panel (visible on xl screens and up) */}
-        <div className="hidden xl:block w-64 2xl:w-72 shrink-0 h-full overflow-hidden">
+        {/* Desktop System Panel (visible on 2xl screens and up, or on-demand via Console button) */}
+        <div className="hidden 2xl:block w-64 shrink-0 h-full overflow-hidden">
           <SystemPanel envStatus={envStatus} logs={logs} />
         </div>
 
@@ -990,6 +1017,14 @@ Report Timestamp: ${reportDate}
       </div>
 
       <Footer onToggleConsole={() => setIsSystemPanelOpen(prev => !prev)} />
+
+      {/* Service & State Registration Wizard Modal */}
+      {showSetupWizard && (
+        <ServiceStateWizard
+          onComplete={handleWizardComplete}
+          onSkip={() => setShowSetupWizard(false)}
+        />
+      )}
     </div>
   );
 }

@@ -8,7 +8,8 @@ import {
   ShieldCheck, 
   Key, 
   ExternalLink,
-  Cpu
+  Cpu,
+  Lock
 } from 'lucide-react';
 import { DriverItem } from '../types';
 
@@ -82,6 +83,28 @@ export const DriversView: React.FC<DriversViewProps> = ({
 
                 <p className="text-xs text-slate-600 leading-relaxed">{drv.description}</p>
 
+                {/* Policy Notice Banners */}
+                {drv.isCustomProtected && (
+                  <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-[11px] flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-purple-600 shrink-0" />
+                    <span className="font-semibold">Proprietary In-House Component: Locked & Frozen</span>
+                  </div>
+                )}
+
+                {drv.lockPolicy && !drv.isCustomProtected && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="font-semibold">{drv.lockPolicy}</span>
+                  </div>
+                )}
+
+                {drv.fipsSupport && (
+                  <div className="p-2.5 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-900 text-[11px] flex items-center gap-2">
+                    <Cpu className="w-4 h-4 text-cyan-600 shrink-0" />
+                    <span className="font-semibold">{drv.fipsSupport}</span>
+                  </div>
+                )}
+
                 {/* Supported USB Tokens */}
                 <div className="pt-2 border-t border-slate-100">
                   <span className="text-[11px] font-bold text-slate-700 block mb-1">
@@ -105,9 +128,11 @@ export const DriversView: React.FC<DriversViewProps> = ({
                 <button
                   id={`btn-driver-install-${drv.id}`}
                   onClick={() => onInstallDriver(drv.id)}
-                  disabled={isInstalling || drv.status === 'Installed'}
+                  disabled={isInstalling || drv.status === 'Installed' || drv.isCustomProtected}
                   className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer ${
-                    drv.status === 'Installed'
+                    drv.isCustomProtected
+                      ? 'bg-purple-50 text-purple-700 border border-purple-200 cursor-not-allowed'
+                      : drv.status === 'Installed'
                       ? 'bg-slate-100 text-slate-500 border border-slate-200 cursor-default'
                       : 'bg-purple-600 hover:bg-purple-700 active:scale-95 text-white shadow-purple-950/20'
                   }`}
@@ -117,10 +142,15 @@ export const DriversView: React.FC<DriversViewProps> = ({
                       <RefreshCw className="w-4 h-4 animate-spin" />
                       <span>Installing Driver Package...</span>
                     </>
+                  ) : drv.isCustomProtected ? (
+                    <>
+                      <ShieldCheck className="w-4 h-4 text-purple-600" />
+                      <span>Proprietary Component (Frozen & Protected)</span>
+                    </>
                   ) : drv.status === 'Installed' ? (
                     <>
                       <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>Driver Installed & Active</span>
+                      <span>{drv.lockPolicy ? 'Driver Installed (Updates Frozen)' : 'Driver Installed & Active'}</span>
                     </>
                   ) : (
                     <>

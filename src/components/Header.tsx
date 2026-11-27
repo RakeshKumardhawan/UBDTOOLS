@@ -53,9 +53,9 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
         <div className="flex items-center gap-2.5 sm:gap-3">
-          <EVedhikaLogo size={36} className="w-8 h-8 sm:w-9 sm:h-9" />
-          <div>
-            <h1 className="font-syne text-[1.25rem] sm:text-[1.5rem] font-black tracking-tight text-accent leading-none">
+          <EVedhikaLogo size={36} className="w-8 h-8 sm:w-9 sm:h-9 shrink-0" />
+          <div className="shrink-0">
+            <h1 className="font-syne text-[1.25rem] sm:text-[1.5rem] font-black tracking-tight text-accent leading-none whitespace-nowrap">
               E-VEDHIKA
             </h1>
             <p className="label mt-0.5 text-[0.6rem] sm:text-[0.65rem] font-bold tracking-[0.1em] text-ink-medium hidden xs:block uppercase">

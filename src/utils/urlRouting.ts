@@ -149,6 +149,8 @@ export function resolveRouteFromLocation(pathname: string, search: string, hash:
     }
     if (
       normalized === 'report-center' ||
+      normalized === 'reports' ||
+      normalized === 'report' ||
       normalized === 'live-pc-reports' ||
       normalized === 'live-reports'
     ) {

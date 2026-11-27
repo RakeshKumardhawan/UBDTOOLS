@@ -169,3 +169,34 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: var(--color-accent);
 }
+
+/* Responsive Screen Adaptation for Windows Office Monitors (1366x768, 1280x720, and 1080p @ 125%/150% Scale) */
+@media (max-height: 820px) {
+  .status-card {
+    padding: 0.65rem !important;
+  }
+  .btn {
+    padding-top: 0.4rem !important;
+    padding-bottom: 0.4rem !important;
+  }
+}
+
+@media (max-width: 1440px) {
+  /* Prevent horizontal cutoffs on standard 1366px and 1280px office laptops */
+  html, body {
+    overflow-x: hidden;
+  }
+}
+
+/* Professional Enterprise Glass & Highlight Accents */
+.pro-card {
+  background: rgba(12, 18, 30, 0.75);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+}
+
+.pro-card:hover {
+  border-color: rgba(0, 240, 255, 0.35);
+  box-shadow: 0 15px 35px -10px rgba(0, 240, 255, 0.1);
+}

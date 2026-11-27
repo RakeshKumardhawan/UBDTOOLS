@@ -39,6 +39,9 @@ export interface DriverItem {
   supportedTokens: string[];
   downloadUrl?: string;
   description: string;
+  lockPolicy?: string;
+  fipsSupport?: string;
+  isCustomProtected?: boolean;
 }
 
 export interface ErrorCodeInfo {

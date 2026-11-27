@@ -163,7 +163,7 @@ export const LiveUpdatesView: React.FC = () => {
                   className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-50 text-white hover:text-indigo-900 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all shadow-lg active:scale-95 flex items-center gap-2"
                 >
                   {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-                  Broadast Live Patch
+                  Broadcast Live Patch
                 </button>
                 <div className="flex flex-col">
                   <span className="text-[9px] text-slate-500 uppercase font-black tracking-tighter">Last Patch Broadcast</span>

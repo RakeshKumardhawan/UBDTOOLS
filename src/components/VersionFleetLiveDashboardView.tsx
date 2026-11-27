@@ -215,9 +215,6 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
 
     const endpoints = [
       '/api/version-fleet/live',
-      'https://ais-pre-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/version-fleet/live',
-      'https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/version-fleet/live',
-      'https://www.e-vedhika.in/api/version-fleet/live',
       '/version_fleet.json',
       '/admin/version_fleet.json',
       '/telemetry_vault.json',
@@ -571,14 +568,14 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             <span className="text-[10px] text-emerald-400 font-mono font-bold">
               {machines.length > 0
                 ? `${Math.round(((summary?.onlinePcs ?? machines.filter(m => m.isOnline).length) / machines.length) * 100)}% Active`
-                : '100% Active'}
+                : '0% Active'}
             </span>
           </div>
           <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-emerald-400 h-full transition-all"
               style={{
-                width: `${machines.length > 0 ? ((summary?.onlinePcs ?? machines.filter(m => m.isOnline).length) / machines.length) * 100 : 100}%`
+                width: `${machines.length > 0 ? ((summary?.onlinePcs ?? machines.filter(m => m.isOnline).length) / machines.length) * 100 : 0}%`
               }}
             />
           </div>
@@ -622,7 +619,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-black font-mono text-cyan-300 tabular-nums">
-              {summary?.latestVersionAdoptionPct || 100}%
+              {machines.length > 0 ? (summary?.latestVersionAdoptionPct ?? 0) : 0}%
             </span>
             <span className="text-[10px] text-slate-400 font-mono">
               {summary?.versionCounts?.['v1.1.0'] || machines.filter(m => m.appVersion === 'v1.1.0').length} PCs on v1.1.0
@@ -631,7 +628,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
           <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-gradient-to-r from-cyan-400 to-emerald-400 h-full transition-all"
-              style={{ width: `${summary?.latestVersionAdoptionPct || 100}%` }}
+              style={{ width: `${machines.length > 0 ? (summary?.latestVersionAdoptionPct ?? 0) : 0}%` }}
             />
           </div>
         </div>

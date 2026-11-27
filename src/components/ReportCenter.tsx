@@ -136,18 +136,54 @@ export const ReportCenter: React.FC = () => {
     return () => unsub();
   }, []);
 
-  // Real-time Firestore onSnapshot listeners (ONLY when authenticated as Admin)
-  const isVerifiedAdmin = Boolean(
+  // 🛠️ DEV MODE: localhost lo auth bypass
+  const isLocalDev = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+
+  const isVerifiedAdmin = isLocalDev || Boolean(
     authReady &&
     firebaseUser &&
     firebaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
   );
 
+  // Mock PC fleet data for local dev
   useEffect(() => {
-    if (!isVerifiedAdmin) {
-      setFsInstalledPcs([]);
-      setFsReports([]);
-      setFsFeedbacks([]);
+    if (!isLocalDev) return;
+    const mockPcs = [
+      { pcId: 'HW-EVD-TS01-A1B2', pcName: 'GP-MNGL-PC-01', userName: 'Ravi Kumar', district: 'Nalgonda', state: 'Telangana', officeLocation: 'Munugode GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.20.R15', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-AP02-C3D4', pcName: 'GP-KRNL-PC-02', userName: 'Suresh Babu', district: 'Kurnool', state: 'Andhra Pradesh', officeLocation: 'Kurnool GP Office', osVersion: 'Windows 11 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.20.R15', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '15/17 steps passed.', dscStatus: 'Expired', edgeIeMode: 'IE5 Quirks Active', healthScore: 85, lastSeenAt: new Date(Date.now() - 3600000).toLocaleString(), lastSeenEpoch: Date.now() - 3600000, date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-TS03-E5F6', pcName: 'GP-WRNGL-PC-03', userName: 'Lakshmi Devi', district: 'Warangal', state: 'Telangana', officeLocation: 'Warangal GP Office', osVersion: 'Windows 10 Home', appVersion: 'v1.0.8', resourceBuild: '2026.10.15.R10', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 95, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-TS04-G7H8', pcName: 'GP-HYD-PC-04', userName: 'Venkat Rao', district: 'Hyderabad', state: 'Telangana', officeLocation: 'Hyderabad GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.20.R15', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-AP05-I9J0', pcName: 'GP-VJW-PC-05', userName: 'Anitha Reddy', district: 'Vijayawada', state: 'Andhra Pradesh', officeLocation: 'Vijayawada GP Office', osVersion: 'Windows 11 Home', appVersion: 'v1.1.0', resourceBuild: '2026.11.20.R15', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '16/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'Not Configured', healthScore: 78, lastSeenAt: new Date(Date.now() - 7200000).toLocaleString(), lastSeenEpoch: Date.now() - 7200000, date: getTodayYmdIST() },
+    ];
+    setFsInstalledPcs(mockPcs);
+    setSummary({
+      totalRegisteredPcs: 5,
+      onlinePcs: 3,
+      offlinePcs: 2,
+      runningApps: 3,
+      closedApps: 2,
+      latestVersion: 'v1.1.0',
+      latestResourceBuild: '2026.11.20.R15',
+      totalDeployments: 5,
+      successfulDeployments: 4,
+      failedDeployments: 1,
+      successfulOtaUpdates: 3,
+      failedOtaUpdates: 0,
+      guardianEvents: 2,
+      totalErrors: 1,
+      totalFeedbacks: 2,
+      averageRating: 4.5
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLocalDev]);
+
+  useEffect(() => {
+    if (!isVerifiedAdmin || isLocalDev) {
+      if (!isLocalDev) {
+        setFsInstalledPcs([]);
+        setFsReports([]);
+        setFsFeedbacks([]);
+      }
       return;
     }
 

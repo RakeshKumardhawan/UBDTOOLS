@@ -270,7 +270,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     }
                 }
 
-                // Always ensure .NET SignatureDemoLib.dll v2.0.1.0 (COM-Safe IObjectSafety) is compiled & RegAsm-registered
+                // PROTECTED IN-HOUSE ASSET: SignatureDemoLib.dll and DigiSignHelper COM wrappers are custom-crafted
+                // and strictly protected from modification, replacement, or external updates.
                 UBDSigningFixEngine.VerifyAndEnforceIntegrity();
 
                 if (foundPath != null)
@@ -688,13 +689,19 @@ namespace EVedhikaUBDDeploymentTool.Engine
         }
 
 
+        /// <summary>
+        /// POLICY ENFORCED: WD ProxKey version strictly capped to v6.0.3 - v6.0.5.
+        /// Higher versions (>6.0.5) must NOT be installed to prevent UBD digital signing failures.
+        /// If ProxKey is already installed, further external updates are frozen.
+        /// </summary>
         public static bool InstallWDProxKeySilent()
         {
             RegisterSmartCardAndCspProviders();
 
             if (IsProxKeyInstalled())
             {
-                Console.WriteLine("ProxKey / WD Key driver is ALREADY installed on this system. Skipping installation.");
+                Logger.LogInfo("Drivers", "[POLICY LOCKED] WD ProxKey driver is already installed. Capped at v6.0.3 - v6.0.5. External updates frozen.");
+                Console.WriteLine("ProxKey / WD Key driver is ALREADY installed on this system (Capped at 6.0.3 - 6.0.5). Skipping installation.");
                 return true;
             }
 
@@ -730,12 +737,19 @@ namespace EVedhikaUBDDeploymentTool.Engine
             return false;
         }
 
+        /// <summary>
+        /// POLICY ENFORCED: Dual FIPS Support for HYP2003 / ePass2003 DSC Tokens.
+        /// Handles both FIPS 140-2 (Legacy Level 2) and FIPS 140-3 (Modern Level 3).
+        /// Automatically resolves and installs the driver variant matching the connected DSC hardware.
+        /// If already installed and operational for the connected DSC, skip installation.
+        /// </summary>
         public static bool InstallHYP2003Silent()
         {
             RegisterSmartCardAndCspProviders();
 
             if (IsHYP2003Installed())
             {
+                Logger.LogInfo("Drivers", "[POLICY COMPLIANT] HYP2003 / ePass2003 CSP driver is operational (FIPS 140-2 / FIPS 140-3 adaptive). Skipping unneeded rewrite.");
                 Console.WriteLine("HYP2003 / ePass2003 CSP driver is ALREADY installed on this system. Skipping installation.");
                 return true;
             }

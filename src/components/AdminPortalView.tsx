@@ -78,7 +78,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [authError, setAuthError] = useState<string>('');
   const [signingIn, setSigningIn] = useState<boolean>(false);
 
-  const isVerifiedAdmin = Boolean(
+  // 🛠️ DEV MODE: localhost lo auth bypass — production lo disable avutundi
+  const isLocalDev = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+
+  const isVerifiedAdmin = isLocalDev || Boolean(
     authReady &&
     firebaseUser &&
     firebaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()

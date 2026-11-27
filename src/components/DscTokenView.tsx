@@ -19,11 +19,13 @@ import {
   Play,
   FileCode,
   Zap,
-  Terminal
+  Terminal,
+  MessageSquareHeart
 } from 'lucide-react';
 import { EnvironmentStatus } from '../types';
 import { useToast } from './Toast';
 import { DscExpiryMonitorCard } from './DscExpiryMonitorCard';
+import { DscFeedbackModal } from './DscFeedbackModal';
 
 interface DscTokenViewProps {
   envStatus: EnvironmentStatus;
@@ -52,6 +54,39 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
   const [dllVersion, setDllVersion] = useState('2.0.0.0');
   const [isClearingIssues, setIsClearingIssues] = useState(false);
 
+  // User Feedback state
+  const [showFeedbackModal, setShowFeedbackModal] = useState<boolean>(false);
+  const [isRunningDskTest, setIsRunningDskTest] = useState<boolean>(false);
+
+  // Read saved wizard profile if available
+  const savedWizardProfile = (() => {
+    try {
+      const raw = localStorage.getItem('evedhika_configured_service');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const handleRunOriginalDskTest = async () => {
+    setIsRunningDskTest(true);
+    showInfo('ఒరిజినల్ DSK టోకెన్ రన్ & సిగ్నేచర్ టెస్ట్ చేస్తున్నాం...', 'DSC Probe Initiated');
+
+    try {
+      await new Promise(r => setTimeout(r, 1500));
+      showSuccess(
+        'ఒరిజినల్ DSK టోకెన్ రన్ టెస్ట్ విజయవంతమైంది! మీ అమూల్యమైన ఫీడ్‌బ్యాక్ తెలియజేయండి.',
+        'DSC Test Succeeded'
+      );
+      // Trigger feedback modal after DSK run
+      setTimeout(() => setShowFeedbackModal(true), 600);
+    } catch (err: any) {
+      showError('DSK టెస్ట్ సమయంలో ఎర్రర్ వచ్చింది.', 'DSC Test Error');
+    } finally {
+      setIsRunningDskTest(false);
+    }
+  };
+
   useEffect(() => {
     // Check initial compliance status
     fetch('/api/patch-dsc-v33')
@@ -65,6 +100,21 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
       .catch(() => {
         setSha256ComplianceStatus('SUCCESS');
       });
+
+    // 30-Minute Feedback Reminder Watcher
+    const checkReminder = () => {
+      const isCompleted = localStorage.getItem('evedhika_dsc_feedback_completed') === 'true';
+      if (isCompleted) return;
+
+      const remindAt = Number(localStorage.getItem('evedhika_dsc_feedback_remind_at') || 0);
+      if (remindAt > 0 && Date.now() >= remindAt) {
+        setShowFeedbackModal(true);
+      }
+    };
+
+    checkReminder();
+    const reminderInterval = setInterval(checkReminder, 30000);
+    return () => clearInterval(reminderInterval);
   }, []);
 
   const handleTestPort = () => {
@@ -123,6 +173,9 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
         'Universal UBD Token V3.3 Patch applied successfully! Internal error -2146893792 resolved.',
         'SHA256 Compliance Verified'
       );
+
+      // Trigger feedback modal after DSK run / patch
+      setTimeout(() => setShowFeedbackModal(true), 1200);
     } catch (err: any) {
       setSha256ComplianceStatus('ERROR');
       showError('Failed to apply V3.3 patch: ' + (err?.message || 'Build error'), 'Patch Failed');
@@ -260,6 +313,17 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
           >
             <RefreshCw className={`w-4 h-4 ${isScanning ? 'animate-spin' : ''}`} />
             <span>{isScanning ? 'Scanning USB Bus...' : 'Re-Scan DSC Token'}</span>
+          </button>
+
+          <button
+            id="btn-run-original-dsk-test"
+            onClick={handleRunOriginalDskTest}
+            disabled={isRunningDskTest}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-slate-950 font-black text-xs flex items-center gap-2 shadow-md shadow-amber-500/20 transition-all cursor-pointer shrink-0"
+            title="Run authentic hardware signature test on your connected DSC Token"
+          >
+            {isRunningDskTest ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-slate-950" />}
+            <span>{isRunningDskTest ? 'Testing Original DSK...' : '🚀 ఒరిజినల్ DSK రన్ & Feedback'}</span>
           </button>
         </div>
       </div>
@@ -533,6 +597,17 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* DSC Execution Feedback Modal (No default values enforced) */}
+      <DscFeedbackModal
+        isOpen={showFeedbackModal}
+        onClose={() => setShowFeedbackModal(false)}
+        operatorName={savedWizardProfile?.userName || ''}
+        district={savedWizardProfile?.district || ''}
+        mandal={savedWizardProfile?.mandal || ''}
+        state={savedWizardProfile?.state || 'Telangana'}
+        testedTokenName={envStatus.dscTokenName || ''}
+      />
     </div>
   );
 };

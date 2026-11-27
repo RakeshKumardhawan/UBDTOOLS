@@ -188,11 +188,9 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
         }
       } catch (e) {}
 
-      // 2. If running on GitHub Pages (e-vedhika.in) where /api/telemetry returns HTML redirect, try live Cloud Run gateway & static JSON files
+      // 2. Static JSON fallback endpoints for offline/static environments
       if (!fetchedSuccessfully) {
         const fallbackUrls = [
-          `https://ais-pre-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/telemetry?t=${Date.now()}`,
-          `https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/telemetry?t=${Date.now()}`,
           `/api/telemetry.json?t=${Date.now()}`,
           `/telemetry_logs.json?t=${Date.now()}`,
           `/ubd_issues.json?t=${Date.now()}`,
@@ -281,11 +279,9 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
           }
         } catch (err) {}
 
-        // 2. Try Cloud Run live gateway & static JSON fallbacks for GitHub Pages & static hosting
+        // 2. Static JSON fallbacks for offline & static hosting
         if (!machineFetchSuccess) {
           const staticMachineUrls = [
-            `https://ais-pre-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/consolidated-health?t=${Date.now()}`,
-            `https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/consolidated-health?t=${Date.now()}`,
             `/admin/consolidated_health.json?t=${Date.now()}`,
             `/public/admin/consolidated_health.json?t=${Date.now()}`,
             `/admin/pc_consolidated_health.json?t=${Date.now()}`,
@@ -1047,7 +1043,11 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
                             <span>Google AI Studio - Gemini Diagnostic & Solution:</span>
                           </div>
                           <div className="text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed pl-6 border-l-2 border-indigo-300">
-                            {issue.aiAnalysis}
+                            {issue.aiAnalysis
+                              .replace(/&lt;[^&gt;]+&gt;/g, '')
+                              .replace(/<[^>]+>/g, '')
+                              .replace(/^###\s+/gm, '')
+                              .replace(/\*\*/g, '')}
                           </div>
                         </div>
                       )}

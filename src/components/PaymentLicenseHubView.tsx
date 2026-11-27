@@ -140,11 +140,84 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     return () => unsub();
   }, []);
 
-  const isVerifiedAdmin = Boolean(
+  // 🛠️ DEV MODE: localhost lo auth bypass — production lo disable avutundi
+  const isLocalDev = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+
+  const isVerifiedAdmin = isLocalDev || Boolean(
     authReady &&
     firebaseUser &&
     firebaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
   );
+
+  // Mock data for local dev preview
+  useEffect(() => {
+    if (!isLocalDev) return;
+    setPaymentClaims([
+      {
+        claimId: 'UTR-123456789012',
+        utrNumber: '123456789012',
+        pcId: 'HW-EVD-TS01-A1B2',
+        pcName: 'GP-MNGL-OFFICE-PC-01',
+        operatorName: 'Ravi Kumar',
+        district: 'Nalgonda',
+        state: 'Telangana',
+        amountInr: 10,
+        status: 'PENDING',
+        createdAtIso: new Date(Date.now() - 3600000).toISOString(),
+      },
+      {
+        claimId: 'UTR-987654321098',
+        utrNumber: '987654321098',
+        pcId: 'HW-EVD-AP02-C3D4',
+        pcName: 'GP-KRNL-OFFICE-PC-02',
+        operatorName: 'Suresh Babu',
+        district: 'Kurnool',
+        state: 'Andhra Pradesh',
+        amountInr: 10,
+        status: 'APPROVED',
+        createdAtIso: new Date(Date.now() - 86400000).toISOString(),
+      },
+      {
+        claimId: 'UTR-555444333222',
+        utrNumber: '555444333222',
+        pcId: 'HW-EVD-TS03-E5F6',
+        pcName: 'GP-WRNGL-OFFICE-PC-03',
+        operatorName: 'Lakshmi Devi',
+        district: 'Warangal',
+        state: 'Telangana',
+        amountInr: 10,
+        status: 'REJECTED',
+        createdAtIso: new Date(Date.now() - 172800000).toISOString(),
+      },
+    ]);
+    setPcLicensesMap({
+      'HW-EVD-AP02-C3D4': {
+        pcId: 'HW-EVD-AP02-C3D4',
+        pcName: 'GP-KRNL-OFFICE-PC-02',
+        planType: 'PAID_30_DAYS',
+        status: 'ACTIVE',
+        amountInr: 10,
+        validUntilIso: new Date(Date.now() + 25 * 86400000).toISOString(),
+        paymentRef: 'INR10-30D-2026-11-01',
+      },
+      'HW-EVD-TS04-G7H8': {
+        pcId: 'HW-EVD-TS04-G7H8',
+        pcName: 'GP-HYD-OFFICE-PC-04',
+        planType: 'FREE_ACCESS',
+        status: 'ACTIVE',
+        amountInr: 0,
+        validUntilIso: '2099-12-31T23:59:59.000Z',
+        paymentRef: 'ADMIN_FREE_BYPASS',
+      },
+    });
+    setInstalledPcs([
+      { pcId: 'HW-EVD-TS01-A1B2', pcName: 'GP-MNGL-OFFICE-PC-01', userName: 'Ravi Kumar', district: 'Nalgonda', state: 'Telangana', officeLocation: 'Munugode GP Office' },
+      { pcId: 'HW-EVD-AP02-C3D4', pcName: 'GP-KRNL-OFFICE-PC-02', userName: 'Suresh Babu', district: 'Kurnool', state: 'Andhra Pradesh', officeLocation: 'Kurnool GP Office' },
+      { pcId: 'HW-EVD-TS03-E5F6', pcName: 'GP-WRNGL-OFFICE-PC-03', userName: 'Lakshmi Devi', district: 'Warangal', state: 'Telangana', officeLocation: 'Warangal GP Office' },
+      { pcId: 'HW-EVD-TS04-G7H8', pcName: 'GP-HYD-OFFICE-PC-04', userName: 'Venkat Rao', district: 'Hyderabad', state: 'Telangana', officeLocation: 'Hyderabad GP Office' },
+    ]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLocalDev]);
 
   const syncFromCloudflareWorker = useCallback(
     async (workerBaseUrl: string, showToastOnSuccess: boolean = false) => {
@@ -580,8 +653,11 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       if (savedViaWorker) {
         setDoc(doc(db, 'pc_licenses', rawId), { ...nextRec, updatedAt: serverTimestamp() }).catch(() => {});
-      } else {
+      } else if (!isLocalDev) {
         await setDoc(doc(db, 'pc_licenses', rawId), { ...nextRec, updatedAt: serverTimestamp() });
+      }
+      if (!savedViaWorker) {
+        setPcLicensesMap((prev) => ({ ...prev, [rawId.toUpperCase()]: nextRec }));
       }
 
       setBypassPcIdInput('');
@@ -627,9 +703,10 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       if (savedViaWorker) {
         setDoc(doc(db, 'pc_licenses', rawId), { ...nextRec, updatedAt: serverTimestamp() }).catch(() => {});
-      } else {
+      } else if (!isLocalDev) {
         await setDoc(doc(db, 'pc_licenses', rawId), { ...nextRec, updatedAt: serverTimestamp() });
       }
+      if (!savedViaWorker) setPcLicensesMap((prev) => ({ ...prev, [rawId.toUpperCase()]: nextRec }));
       showInfo(`${pc.pcName || rawId} (${rawId}) సబ్‌స్క్రిప్షన్ నిలిపివేయబడింది.`, 'License Revoked');
     } catch (err: any) {
       setAuthNotice('Revoke License Error: ' + (err?.message || 'Permission denied'));
@@ -685,9 +762,10 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       if (savedViaWorker) {
         setDoc(doc(db, 'pc_licenses', rawId), { ...nextRec, updatedAt: serverTimestamp() }).catch(() => {});
-      } else {
+      } else if (!isLocalDev) {
         await setDoc(doc(db, 'pc_licenses', rawId), { ...nextRec, updatedAt: serverTimestamp() });
       }
+      if (!savedViaWorker) setPcLicensesMap((prev) => ({ ...prev, [rawId.toUpperCase()]: nextRec }));
 
       if (enableFree) {
         showSuccess(
@@ -755,21 +833,24 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         }
       }
 
-      await setDoc(
-        doc(db, 'payment_claims', claim.claimId),
-        { status: 'APPROVED', note: approvedNote, reviewedAt: serverTimestamp() },
-        { merge: true }
-      );
-      await setDoc(doc(db, 'pc_licenses', cleanPcId), {
-        pcId: cleanPcId,
-        pcName: String(claim.pcName || 'GP-OFFICE-PC').trim().slice(0, 128),
-        planType: 'PAID_30_DAYS',
-        status: 'ACTIVE',
-        amountInr: Math.max(0, Math.min(10000, Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10))),
-        validUntilIso,
-        paymentRef: `UTR-${claim.utrNumber}`.slice(0, 128),
-        updatedAt: serverTimestamp()
-      });
+      // 🛠️ DEV MODE: localhost lo Firestore skip — state only update
+      if (!isLocalDev) {
+        await setDoc(
+          doc(db, 'payment_claims', claim.claimId),
+          { status: 'APPROVED', note: approvedNote, reviewedAt: serverTimestamp() },
+          { merge: true }
+        );
+        await setDoc(doc(db, 'pc_licenses', cleanPcId), {
+          pcId: cleanPcId,
+          pcName: String(claim.pcName || 'GP-OFFICE-PC').trim().slice(0, 128),
+          planType: 'PAID_30_DAYS',
+          status: 'ACTIVE',
+          amountInr: Math.max(0, Math.min(10000, Number(claim.amountInr || licensePolicy.monthlyPriceInr || 10))),
+          validUntilIso,
+          paymentRef: `UTR-${claim.utrNumber}`.slice(0, 128),
+          updatedAt: serverTimestamp()
+        });
+      }
 
       setPaymentClaims((prev) => prev.map((c) => (c.claimId === claim.claimId ? { ...c, status: 'APPROVED', note: approvedNote } : c)));
       setPcLicensesMap((prev) => ({
@@ -820,12 +901,15 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       if (savedViaWorker) {
         setDoc(doc(db, 'payment_claims', claim.claimId), { status: 'REJECTED', note: rejectedNote }, { merge: true }).catch(() => {});
-      } else {
+      } else if (!isLocalDev) {
         await setDoc(
           doc(db, 'payment_claims', claim.claimId),
           { status: 'REJECTED', note: rejectedNote },
           { merge: true }
         );
+      }
+      if (!savedViaWorker) {
+        setPaymentClaims((prev) => prev.map((c) => (c.claimId === claim.claimId ? { ...c, status: 'REJECTED' as const, note: rejectedNote } : c)));
       }
       showInfo(`UTR ${claim.utrNumber} తిరస్కరించబడింది.`, 'UTR Claim Rejected');
     } catch (err: any) {
