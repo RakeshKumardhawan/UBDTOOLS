@@ -32,6 +32,7 @@ import { getTodayYmdIST, normalizeToYmd } from '../utils/dailyReportSummary';
 import {
   findDuplicateInstalledPcs,
   findDuplicateReportEvents,
+  findDuplicateFeedbacks,
   isTrialOrDummyPc
 } from '../utils/pcCleanupHelpers';
 
@@ -92,6 +93,11 @@ export const ReportCenter: React.FC = () => {
   const [confirmDeleteReport, setConfirmDeleteReport] = useState<ReportEvent | null>(null);
   const [confirmDeduplicateReports, setConfirmDeduplicateReports] = useState<boolean>(false);
   const [deletingReports, setDeletingReports] = useState<boolean>(false);
+
+  // Duplicate Feedback Cleanup State
+  const [confirmDeleteFeedback, setConfirmDeleteFeedback] = useState<any | null>(null);
+  const [confirmDeduplicateFeedbacks, setConfirmDeduplicateFeedbacks] = useState<boolean>(false);
+  const [deletingFeedbacks, setDeletingFeedbacks] = useState<boolean>(false);
 
   // Interactive Web Feedback & Star Rating Form State
   const [fbRating, setFbRating] = useState<number>(5);
@@ -471,6 +477,7 @@ export const ReportCenter: React.FC = () => {
 
   const duplicatePcAnalysis = useMemo(() => findDuplicateInstalledPcs(installedPcs), [installedPcs]);
   const duplicateReportAnalysis = useMemo(() => findDuplicateReportEvents(reports), [reports]);
+  const duplicateFeedbackAnalysis = useMemo(() => findDuplicateFeedbacks(feedbacks), [feedbacks]);
 
   const handleAdminGoogleSignIn = async () => {
     try {
@@ -692,6 +699,36 @@ export const ReportCenter: React.FC = () => {
       showError(err?.message || 'Failed to delete report event(s)', 'Delete Failed');
     } finally {
       setDeletingReports(false);
+    }
+  };
+
+  const executeDeleteFeedbacks = async (feedbackIds: string[], reasonLabel: string) => {
+    const cleanIds = Array.from(new Set(feedbackIds.map((id) => String(id || '').trim()))).filter(Boolean);
+    if (cleanIds.length === 0) return;
+    setDeletingFeedbacks(true);
+
+    try {
+      if (isVerifiedAdmin) {
+        await Promise.all(
+          cleanIds.map((fid) => deleteDoc(doc(db, 'user_feedbacks', fid)).catch(() => {}))
+        );
+      }
+      await fetchWithLiveGateway('/api/reports/delete-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feedbackIds: cleanIds })
+      });
+
+      const targetSet = new Set(cleanIds);
+      setFsFeedbacks((prev) => prev.filter((f) => !targetSet.has(String(f.id))));
+      setApiFeedbacks((prev) => prev.filter((f) => !targetSet.has(String(f.id))));
+      setConfirmDeleteFeedback(null);
+      setConfirmDeduplicateFeedbacks(false);
+      showSuccess(`🗑️ ${cleanIds.length} ఫీడ్‌బ్యాక్ రివ్యూ(లు) డిలీట్ చేయబడ్డాయి (${reasonLabel})!`, 'Feedback Reviews Deleted');
+    } catch (err: any) {
+      showError(err?.message || 'Failed to delete feedback review(s)', 'Delete Failed');
+    } finally {
+      setDeletingFeedbacks(false);
     }
   };
 
@@ -1272,7 +1309,7 @@ export const ReportCenter: React.FC = () => {
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>5. Release History (2026.11.20.R15)</span>
+          <span>5. Release History (2026.11.27.R1)</span>
         </button>
 
         <button
@@ -1855,10 +1892,84 @@ export const ReportCenter: React.FC = () => {
 
           {/* Feedback List Table */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl font-mono text-xs">
-            <div className="p-4 border-b border-slate-800 flex justify-between items-center">
-              <h3 className="text-sm font-black text-white uppercase">⭐ RECEIVED OPERATOR RATINGS &amp; FEEDBACK ({feedbacks.length})</h3>
-              <span className="text-amber-400 font-bold">Average Rating: {avgRatingComputed} / 5.0 ★</span>
+            <div className="p-4 border-b border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div>
+                <h3 className="text-sm font-black text-white uppercase">⭐ RECEIVED OPERATOR RATINGS &amp; FEEDBACK ({feedbacks.length})</h3>
+                <span className="text-amber-400 font-bold text-xs">Average Rating: {avgRatingComputed} / 5.0 ★</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {duplicateFeedbackAnalysis.duplicateCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeduplicateFeedbacks(true)}
+                    disabled={deletingFeedbacks}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-mono text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition shadow"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Duplicate Ratings ({duplicateFeedbackAnalysis.duplicateCount})</span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Inline Confirmation: Deduplicate Feedbacks */}
+            {confirmDeduplicateFeedbacks && (
+              <div className="bg-amber-950/40 border-b border-amber-500/50 p-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div className="flex items-center gap-2 text-amber-200 text-xs font-sans">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+                  <span>
+                    ఒకే PC / ఆపరేటర్ నుండి వచ్చిన <strong>{duplicateFeedbackAnalysis.duplicateCount}</strong> డూప్లికేట్ రేటింగ్స్ తొలగించబడతాయి (తాజా రివ్యూ మాత్రమే ఉంచబడుతుంది). ఖచ్చితంగా డిలీట్ చేయమంటారా?
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeduplicateFeedbacks(false)}
+                    className="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => executeDeleteFeedbacks(Array.from(duplicateFeedbackAnalysis.duplicateFeedbackIds), 'Duplicate Feedbacks')}
+                    disabled={deletingFeedbacks}
+                    className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {deletingFeedbacks ? 'Deleting...' : 'Confirm Delete Duplicates'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Inline Confirmation: Single Delete Feedback */}
+            {confirmDeleteFeedback && (
+              <div className="bg-rose-950/40 border-b border-rose-500/50 p-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div className="flex items-center gap-2 text-rose-200 text-xs font-sans">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                  <span>
+                    <strong>{confirmDeleteFeedback.operatorName}</strong> ({confirmDeleteFeedback.rating}★) ఫీడ్‌బ్యాక్ రివ్యూను ఖచ్చితంగా డిలీట్ చేయమంటారా?
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteFeedback(null)}
+                    className="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => executeDeleteFeedbacks([String(confirmDeleteFeedback.id)], 'Single Feedback')}
+                    disabled={deletingFeedbacks}
+                    className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    {deletingFeedbacks ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 text-[11px]">
@@ -1869,12 +1980,13 @@ export const ReportCenter: React.FC = () => {
                     <th className="p-3.5">PC NAME &amp; BUILD</th>
                     <th className="p-3.5">FEEDBACK / COMMENTS</th>
                     <th className="p-3.5">TIMESTAMP</th>
+                    <th className="p-3.5 text-center">ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 text-slate-300">
                   {feedbacks.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-10 text-center text-slate-400">
+                      <td colSpan={7} className="p-10 text-center text-slate-400">
                         ఇంకా ఫీడ్‌బ్యాక్ నమోదు కాలేదు. పైన ఉన్న ఫారమ్ ద్వారా లేదా C# అప్లికేషన్ నుండి రేటింగ్ ఇవ్వగానే ఇక్కడ కనిపిస్తుంది.
                       </td>
                     </tr>
@@ -1891,10 +2003,27 @@ export const ReportCenter: React.FC = () => {
                         <td className="p-3.5 text-emerald-300">{fb.officeLocation}</td>
                         <td className="p-3.5">
                           <div className="text-white">{fb.pcName}</div>
-                          <div className="text-[10px] text-cyan-400">{fb.resourceBuild || '2026.11.20.R15'}</div>
+                          <div className="text-[10px] text-cyan-400">{fb.resourceBuild || '2026.11.27.R1'}</div>
                         </td>
                         <td className="p-3.5 max-w-md text-slate-200">{fb.comments}</td>
                         <td className="p-3.5 text-slate-400 whitespace-nowrap">{fb.timestampIST || fb.submittedAt}</td>
+                        <td className="p-3.5 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            {duplicateFeedbackAnalysis.duplicateFeedbackIds.has(String(fb.id)) && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold border border-amber-500/40">
+                                DUP
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteFeedback(fb)}
+                              title="Delete this feedback review"
+                              className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 cursor-pointer transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))
                   )}

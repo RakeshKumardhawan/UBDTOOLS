@@ -191,6 +191,15 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   };
 
   // STRICT LOGIN GATE: Nothing in /admin/ or /live-pc-reports renders until verified Admin logs in
+  const handleExitMainTool = () => {
+    if (onExitAdmin) {
+      onExitAdmin();
+    } else {
+      const isGh = typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+      window.location.href = isGh ? '/UBDTOOLS/' : '/';
+    }
+  };
+
   if (!isVerifiedAdmin) {
     return (
       <div className="min-h-screen w-full overflow-x-hidden bg-[#07090F] text-slate-100 flex flex-col items-center justify-center p-4 relative z-10">
@@ -294,16 +303,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               </div>
             </div>
 
-            {onExitAdmin && (
-              <button
-                type="button"
-                onClick={onExitAdmin}
-                className="lg:hidden px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Main Tool</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleExitMainTool}
+              className="lg:hidden px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 flex items-center gap-1.5 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Main Tool</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
@@ -358,16 +365,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               <span>Sign Out</span>
             </button>
 
-            {onExitAdmin && (
-              <button
-                type="button"
-                onClick={onExitAdmin}
-                className="hidden lg:inline-flex px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 whitespace-nowrap items-center gap-1.5 cursor-pointer transition"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                <span>Main Tool</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleExitMainTool}
+              className="hidden lg:inline-flex px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 whitespace-nowrap items-center gap-1.5 cursor-pointer transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span>Main Tool</span>
+            </button>
           </div>
         </div>
       </header>

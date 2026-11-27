@@ -228,3 +228,67 @@ export function findDuplicateReportEvents(reports: ReportEventLike[]): Duplicate
     duplicateCount: duplicateReportIds.size
   };
 }
+
+export interface DuplicateFeedbackAnalysis {
+  duplicateFeedbackIds: Set<string>;
+  duplicateCount: number;
+  uniqueCount: number;
+}
+
+/**
+ * Detects multiple ratings submitted from the same PC or operator.
+ * Groups by PC identifier (pcId) or (operatorName + officeLocation + district).
+ * Keeps the most recent rating/feedback and marks older duplicates for safe cleanup.
+ */
+export function findDuplicateFeedbacks(feedbacks: any[]): DuplicateFeedbackAnalysis {
+  const buckets = new Map<string, any[]>();
+
+  for (const fb of feedbacks || []) {
+    const id = String(fb?.id || '').trim();
+    if (!id) continue;
+
+    const rawPcId = String(fb.pcId || '').trim();
+    const isSpecificPcId =
+      rawPcId &&
+      !rawPcId.toUpperCase().includes('WEB-PORTAL') &&
+      !rawPcId.toUpperCase().includes('DUMMY') &&
+      !rawPcId.toUpperCase().includes('UNKNOWN');
+
+    let key = '';
+    if (isSpecificPcId) {
+      key = `PC:${normalizePcIdentityToken(rawPcId)}`;
+    } else {
+      const op = normalizePcIdentityToken(fb.operatorName);
+      const dist = normalizePcIdentityToken(fb.district);
+      const office = normalizePcIdentityToken(fb.officeLocation);
+      key = `OP:${op}|${dist}|${office}`;
+    }
+
+    const list = buckets.get(key);
+    if (list) list.push(fb);
+    else buckets.set(key, [fb]);
+  }
+
+  const duplicateFeedbackIds = new Set<string>();
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    // Sort descending by timestamp (newest first)
+    const sorted = [...list].sort((a, b) => {
+      const timeA = Date.parse(String(a.timestampIST || a.createdAt || a.timestampUtc || '')) || 0;
+      const timeB = Date.parse(String(b.timestampIST || b.createdAt || b.timestampUtc || '')) || 0;
+      return timeB - timeA;
+    });
+
+    // Keep sorted[0] (latest review); mark older ones as duplicates
+    for (let i = 1; i < sorted.length; i++) {
+      const id = String(sorted[i]?.id || '').trim();
+      if (id) duplicateFeedbackIds.add(id);
+    }
+  }
+
+  return {
+    duplicateFeedbackIds,
+    duplicateCount: duplicateFeedbackIds.size,
+    uniqueCount: (feedbacks?.length || 0) - duplicateFeedbackIds.size
+  };
+}

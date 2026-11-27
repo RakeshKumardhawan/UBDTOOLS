@@ -3207,6 +3207,35 @@ async function startServer() {
     }
   });
 
+  // POST: Delete one or multiple specific feedback reviews by feedbackId
+  app.post('/api/reports/delete-feedback', (req, res) => {
+    try {
+      const rawIds: string[] = Array.isArray(req.body?.feedbackIds)
+        ? req.body.feedbackIds
+        : req.body?.feedbackId || req.body?.id
+          ? [String(req.body.feedbackId || req.body.id)]
+          : [];
+      const targetSet = new Set(rawIds.map((id) => String(id || '').trim()).filter(Boolean));
+      if (targetSet.size === 0) {
+        return res.status(400).json({ success: false, error: 'feedbackId or feedbackIds[] is required' });
+      }
+
+      const all = loadFeedbackVault();
+      const before = all.length;
+      const kept = all.filter((f) => !targetSet.has(String(f?.id || f?.feedbackId || '')));
+      const deletedCount = before - kept.length;
+      saveFeedbackVault(kept);
+
+      return res.json({
+        success: true,
+        deletedCount,
+        message: `Deleted ${deletedCount} feedback review(s).`
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // GET: Export Excel Workbook endpoint
   app.get(['/api/reports/export-excel', '/api/reports/export/excel'], (req, res) => {
     try {
