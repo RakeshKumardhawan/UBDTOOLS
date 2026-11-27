@@ -1038,7 +1038,9 @@ namespace EVedhikaUBDDeploymentTool
                                 SafeInvoke(delegate()
                                 {
                                     lblUpdateStatus.Visible = true;
-                                    lblUpdateStatus.Text = $"Update Available: {updateInfo.LatestVersion}";
+                                    lblUpdateStatus.Text = updateInfo.IsDeltaPatch
+                                        ? $"⚡ Patch Work Available: Build {updateInfo.LatestResourceBuild} ({updateInfo.DownloadSize})"
+                                        : $"Update Available: {updateInfo.LatestVersion}";
                                 });
 
                                 if (updateInfo.IsSilent)

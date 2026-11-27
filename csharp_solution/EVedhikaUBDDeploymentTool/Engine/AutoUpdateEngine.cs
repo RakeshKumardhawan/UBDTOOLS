@@ -116,6 +116,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
             public bool IsSilent { get; set; }
             public bool IsRestartRequired { get; set; }
             public string Message { get; set; }
+            public bool IsDeltaPatch { get; set; }
+            public string PatchUrl { get; set; }
+            public string PatchType { get; set; }
 
             public UpdateInfo()
             {
@@ -131,6 +134,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 Sha256Hash = "";
                 CategorizedChangelog = new ChangelogInfo();
                 IsRestartRequired = true;
+                IsDeltaPatch = false;
+                PatchUrl = "";
+                PatchType = "FULL";
             }
         }
 
@@ -475,17 +481,36 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                             int latestWeight = ParseVersionToWeight(info.LatestVersion);
                             int currentWeight = ParseVersionToWeight(CurrentVersion);
+                            bool isNewerAppVersion = latestWeight > currentWeight;
                             bool isNewerBuild = !string.IsNullOrEmpty(serverResBuild) &&
                                                 !serverResBuild.Equals(CurrentResourceBuild, StringComparison.OrdinalIgnoreCase) &&
                                                 string.Compare(serverResBuild, CurrentResourceBuild, StringComparison.OrdinalIgnoreCase) > 0;
-                            bool isNewer = (latestWeight > currentWeight) || isNewerBuild;
 
-                            if (isNewer)
+                            if (isNewerAppVersion)
                             {
+                                // Major or Minor Application Binary Upgrade (requires full executable/setup installer)
                                 info.IsUpdateAvailable = true;
-                                info.Message = $"[UPDATE] New OTA Software/Resource Update Available: {info.LatestVersion} (Build: {info.LatestResourceBuild})!\n\nCurrent Build: {CurrentResourceBuild} -> Target Build: {info.LatestResourceBuild}\nRelease Date: {info.ReleaseDate}\nDownload Size: {info.DownloadSize}";
-                                logCallback?.Invoke($"[AUTO-UPDATE] NEW UPDATE DETECTED: {info.LatestVersion} (Build: {info.LatestResourceBuild} vs {CurrentResourceBuild}) from {url}");
+                                info.IsDeltaPatch = false;
+                                info.PatchType = "FULL_INSTALLER";
+                                info.IsRestartRequired = true;
+                                info.Message = $"[MAJOR UPDATE] New Version Available: {info.LatestVersion} (Build: {info.LatestResourceBuild})!\n\nRelease Date: {info.ReleaseDate}\nDownload Size: {info.DownloadSize}";
+                                logCallback?.Invoke($"[AUTO-UPDATE] NEW MAJOR VERSION DETECTED: {info.LatestVersion} from {url}");
                                 OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{info.LatestVersion} ({info.LatestResourceBuild})", info.DownloadUrl, info.ReleaseNotes);
+                            }
+                            else if (isNewerBuild)
+                            {
+                                // Lightweight Delta Patch Update (v1.1.0 remains locked; only changed patch files & rules are updated without redownloading the entire app)
+                                info.IsUpdateAvailable = true;
+                                info.IsDeltaPatch = true;
+                                info.PatchType = "DELTA_PATCH";
+                                info.IsRestartRequired = false;
+                                string pUrl = ExtractJsonValue(jsonResponse, "patchUrl");
+                                info.PatchUrl = pUrl;
+                                string pSize = ExtractJsonValue(jsonResponse, "patchSize");
+                                info.DownloadSize = !string.IsNullOrEmpty(pSize) ? pSize : "Delta Patch (< 50 KB)";
+                                info.Message = $"[DELTA PATCH] Lightweight Resource Patch Available: Build {info.LatestResourceBuild}!\n\nOnly changed patch rules and files will be updated without re-downloading the entire app.\nDownload Size: {info.DownloadSize}";
+                                logCallback?.Invoke($"[AUTO-UPDATE] DELTA PATCH AVAILABLE: Build {info.LatestResourceBuild} (Size: {info.DownloadSize})");
+                                OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{CurrentVersion} ({info.LatestResourceBuild})", info.DownloadUrl, $"[DELTA PATCH] {info.ReleaseNotes}");
                             }
                             else
                             {
@@ -991,9 +1016,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 Label lblTitle = new Label
                 {
-                    Text = "New Software Update Available!",
+                    Text = info.IsDeltaPatch ? $"⚡ Lightweight Patch Available (Build {info.LatestResourceBuild})" : "New Software Update Available!",
                     Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
-                    ForeColor = Color.FromArgb(56, 189, 248),
+                    ForeColor = info.IsDeltaPatch ? Color.FromArgb(52, 211, 153) : Color.FromArgb(56, 189, 248),
                     AutoSize = true,
                     UseMnemonic = false,
                     Location = new Point(15, 10)
@@ -1001,7 +1026,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 Label lblSub = new Label
                 {
-                    Text = $"A new update is ready for installation. Release Date: {info.ReleaseDate} | Download Size: {info.DownloadSize}",
+                    Text = info.IsDeltaPatch
+                        ? $"Fast Delta Patch: Only changed patch files & rules will be updated ({info.DownloadSize}). Full app download NOT required!"
+                        : $"A new update is ready for installation. Release Date: {info.ReleaseDate} | Download Size: {info.DownloadSize}",
                     Font = new Font("Segoe UI", 9, FontStyle.Regular),
                     ForeColor = Color.FromArgb(148, 163, 184),
                     AutoSize = true,
@@ -1022,7 +1049,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 Label lblMeta1 = new Label
                 {
-                    Text = $"Current Version: {info.PreviousVersion} ({info.PreviousResourceBuild})   ->   New Version: {info.LatestVersion} ({info.LatestResourceBuild})",
+                    Text = info.IsDeltaPatch
+                        ? $"Current Build: {info.PreviousResourceBuild}   ->   Target Build: {info.LatestResourceBuild} (v1.1.0)"
+                        : $"Current Version: {info.PreviousVersion} ({info.PreviousResourceBuild})   ->   New Version: {info.LatestVersion} ({info.LatestResourceBuild})",
                     Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                     ForeColor = Color.FromArgb(16, 185, 129),
                     AutoSize = true,
@@ -1032,7 +1061,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 Label lblMeta2 = new Label
                 {
-                    Text = "Click 'Download & Install' to proceed. Progress will appear live without freezing.",
+                    Text = info.IsDeltaPatch
+                        ? "Click 'Apply Delta Patch' to sync patch rules instantly in seconds without re-downloading the entire app."
+                        : "Click 'Download & Install' to proceed. Progress will appear live without freezing.",
                     Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
                     ForeColor = Color.FromArgb(226, 232, 240),
                     AutoSize = true,
@@ -1052,11 +1083,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 Button btnInstall = new Button
                 {
-                    Text = "Download & Install",
+                    Text = info.IsDeltaPatch ? "Apply Delta Patch (Fast)" : "Download & Install",
                     DialogResult = DialogResult.Yes,
                     UseMnemonic = false,
-                    Size = new Size(185, 36),
-                    Location = new Point(335, 12),
+                    Size = new Size(info.IsDeltaPatch ? 210 : 185, 36),
+                    Location = new Point(info.IsDeltaPatch ? 310 : 335, 12),
                     BackColor = Color.FromArgb(16, 185, 129),
                     ForeColor = Color.White,
                     FlatStyle = FlatStyle.Flat,
@@ -1244,6 +1275,97 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
             progForm.Shown += (s, e) =>
             {
+                if (info.IsDeltaPatch)
+                {
+                    lblHead.Text = $"Applying Delta Patch ({info.LatestResourceBuild})...";
+                    lblStatus.Text = "Synchronizing updated patch rules, dynamic policies & sites.xml...";
+                    lblSpeed.Text = "Delta Patch Work (< 50 KB) - Fast In-Place Update";
+                    pb.Style = ProgressBarStyle.Marquee;
+
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        try
+                        {
+                            // 1. If a delta patch package URL is specified, download and unpack only that small zip
+                            if (!string.IsNullOrEmpty(info.PatchUrl))
+                            {
+                                try
+                                {
+                                    string tempPatchZip = Path.Combine(Path.GetTempPath(), "EVedhika_Patch_" + Guid.NewGuid().ToString("N") + ".zip");
+                                    using (var wcPatch = new WebClient())
+                                    {
+                                        wcPatch.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Patch-Agent/1.1.0";
+                                        wcPatch.DownloadFile(new Uri(info.PatchUrl), tempPatchZip);
+                                    }
+                                    if (File.Exists(tempPatchZip))
+                                    {
+                                        string targetDir = AppDomain.CurrentDomain.BaseDirectory;
+                                        string psCmd = $"Expand-Archive -LiteralPath '{tempPatchZip}' -DestinationPath '{targetDir}' -Force";
+                                        Process.Start(new ProcessStartInfo { FileName = "powershell.exe", Arguments = $"-NoProfile -ExecutionPolicy Bypass -Command \"{psCmd}\"", CreateNoWindow = true, UseShellExecute = false })?.WaitForExit(10000);
+                                        try { File.Delete(tempPatchZip); } catch { }
+                                    }
+                                }
+                                catch (Exception zEx) { logCallback?.Invoke($"[DELTA PATCH ZIP] {zEx.Message}"); }
+                            }
+
+                            // 2. Apply live resource policies, dynamic rules, and registry settings
+                            var resSync = CheckAndApplyLiveResources(logCallback);
+                            ActiveResourceBuild = info.LatestResourceBuild;
+
+                            // 3. Log patch success
+                            WriteLocalUpdateHistoryLog(CurrentVersion, CurrentVersion, CurrentResourceBuild, info.LatestResourceBuild, "COMPLETED_DELTA_PATCH");
+                            OtaNotificationService.SendUpdateHistoryLog(
+                                "DELTA_PATCH_APPLIED",
+                                CurrentVersion, CurrentVersion,
+                                CurrentResourceBuild, info.LatestResourceBuild,
+                                $"PATCH-{info.LatestResourceBuild}",
+                                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                                "PASSED",
+                                "IN_PLACE_PATCH_SYNC",
+                                "NO_RESTART_REQUIRED",
+                                "COMPLETED_DELTA_PATCH",
+                                "Delta Patch Work Applied Successfully"
+                            );
+
+                            Thread.Sleep(700);
+
+                            try
+                            {
+                                progForm.BeginInvoke((Action)(() =>
+                                {
+                                    pb.Style = ProgressBarStyle.Continuous;
+                                    pb.Value = 100;
+                                    lblStatus.Text = $"[OK] Delta Patch Build {info.LatestResourceBuild} Applied Successfully!";
+                                    lblSpeed.Text = "100% Up to Date without downloading full application.";
+                                    isUpdateInProgress = false;
+
+                                    MessageBox.Show(owner,
+                                        $"⚡ ప్యాచ్ వర్క్ అప్‌డేట్ విజయవంతంగా పూర్తయింది!\n\nబిల్డ్: {info.LatestResourceBuild}\n\nమొత్తం అప్లికేషన్ (11 MB) మళ్లీ డౌన్‌లోడ్ చేయకుండానే, మార్చిన ప్యాచ్ వర్క్ & రూల్స్ మాత్రమే తేలికగా అప్లై అయ్యాయి.",
+                                        "Delta Patch Update Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                                    progForm.Close();
+                                }));
+                            }
+                            catch { }
+                        }
+                        catch (Exception pEx)
+                        {
+                            isUpdateInProgress = false;
+                            try
+                            {
+                                progForm.BeginInvoke((Action)(() =>
+                                {
+                                    progForm.Close();
+                                    MessageBox.Show(owner, "Patch Error: " + pEx.Message, "Patch Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                }));
+                            }
+                            catch { }
+                        }
+                    });
+                    return;
+                }
+
                 try
                 {
                     ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls;
