@@ -185,14 +185,21 @@ namespace EVedhikaUBDDeploymentTool
                 catch { }
 
                 string selectedState = SystemInfoHelper.GetConfiguredState("Telangana");
-                if (!startSilent)
+                bool profileAlreadyConfigured = SystemInfoHelper.IsOfficeProfileConfigured();
+
+                if (!startSilent && !profileAlreadyConfigured)
                 {
-                    // Show State Selection Dialog when manually launched
+                    // Show State Selection Dialog ONLY on first-time setup!
                     using (var stateDialog = new StateSelectionDialog())
                     {
                         if (stateDialog.ShowDialog() == DialogResult.OK)
                         {
                             selectedState = stateDialog.SelectedState;
+                        }
+                        else
+                        {
+                            // User cancelled the initial setup wizard without completing
+                            return;
                         }
                     }
                 }

@@ -58,6 +58,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                             key.SetValue("SelectedOfficeName", _configuredOfficeName);
                             key.SetValue("SelectedOperatorName", _configuredOperatorName);
                             key.SetValue("FormattedOfficeLocation", formattedLoc);
+                            key.SetValue("SetupWizardCompleted", "true");
                         }
                     }
                 }
@@ -74,7 +75,8 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                         "MandalName=" + _configuredMandal,
                         "OfficeName=" + _configuredOfficeName,
                         "OperatorName=" + _configuredOperatorName,
-                        "FormattedLocation=" + formattedLoc
+                        "FormattedLocation=" + formattedLoc,
+                        "SetupWizardCompleted=true"
                     });
                 }
                 catch { }
@@ -146,6 +148,26 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 return string.Format("{0} ({1})", off, st);
             }
             return string.Format("{0} ({1} GP/Mandal Office)", Environment.MachineName ?? "GP-OFFICE-PC", st);
+        }
+
+        public static bool IsOfficeProfileConfigured()
+        {
+            EnsureConfiguredOfficeProfileLoaded();
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\EVedhika"))
+                {
+                    if (key != null)
+                    {
+                        string completed = Convert.ToString(key.GetValue("SetupWizardCompleted", ""));
+                        if (string.Equals(completed, "true", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+
+            return !string.IsNullOrEmpty(_configuredDistrict) && !string.IsNullOrEmpty(_configuredMandal) && !string.IsNullOrEmpty(_configuredOperatorName);
         }
 
         public static string GetConfiguredState(string fallbackState = "Telangana")
