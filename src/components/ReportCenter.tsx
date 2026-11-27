@@ -116,7 +116,7 @@ export const ReportCenter: React.FC = () => {
     runningApps: 0,
     closedApps: 0,
     latestVersion: 'v1.1.0',
-    latestResourceBuild: '2026.11.27.R1',
+    latestResourceBuild: '2026.11.27.R2',
     totalDeployments: 0,
     successfulDeployments: 0,
     failedDeployments: 0,
@@ -155,11 +155,11 @@ export const ReportCenter: React.FC = () => {
   useEffect(() => {
     if (!isLocalDev) return;
     const mockPcs = [
-      { pcId: 'HW-EVD-TS01-A1B2', pcName: 'GP-MNGL-PC-01', userName: 'Ravi Kumar', district: 'Nalgonda', state: 'Telangana', officeLocation: 'Munugode GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R1', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
-      { pcId: 'HW-EVD-AP02-C3D4', pcName: 'GP-KRNL-PC-02', userName: 'Suresh Babu', district: 'Kurnool', state: 'Andhra Pradesh', officeLocation: 'Kurnool GP Office', osVersion: 'Windows 11 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R1', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '15/17 steps passed.', dscStatus: 'Expired', edgeIeMode: 'IE5 Quirks Active', healthScore: 85, lastSeenAt: new Date(Date.now() - 3600000).toLocaleString(), lastSeenEpoch: Date.now() - 3600000, date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-TS01-A1B2', pcName: 'GP-MNGL-PC-01', userName: 'Ravi Kumar', district: 'Nalgonda', state: 'Telangana', officeLocation: 'Munugode GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R2', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-AP02-C3D4', pcName: 'GP-KRNL-PC-02', userName: 'Suresh Babu', district: 'Kurnool', state: 'Andhra Pradesh', officeLocation: 'Kurnool GP Office', osVersion: 'Windows 11 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R2', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '15/17 steps passed.', dscStatus: 'Expired', edgeIeMode: 'IE5 Quirks Active', healthScore: 85, lastSeenAt: new Date(Date.now() - 3600000).toLocaleString(), lastSeenEpoch: Date.now() - 3600000, date: getTodayYmdIST() },
       { pcId: 'HW-EVD-TS03-E5F6', pcName: 'GP-WRNGL-PC-03', userName: 'Lakshmi Devi', district: 'Warangal', state: 'Telangana', officeLocation: 'Warangal GP Office', osVersion: 'Windows 10 Home', appVersion: 'v1.0.8', resourceBuild: '2026.10.15.R10', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 95, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
-      { pcId: 'HW-EVD-TS04-G7H8', pcName: 'GP-HYD-PC-04', userName: 'Venkat Rao', district: 'Hyderabad', state: 'Telangana', officeLocation: 'Hyderabad GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R1', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
-      { pcId: 'HW-EVD-AP05-I9J0', pcName: 'GP-VJW-PC-05', userName: 'Anitha Reddy', district: 'Vijayawada', state: 'Andhra Pradesh', officeLocation: 'Vijayawada GP Office', osVersion: 'Windows 11 Home', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R1', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '16/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'Not Configured', healthScore: 78, lastSeenAt: new Date(Date.now() - 7200000).toLocaleString(), lastSeenEpoch: Date.now() - 7200000, date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-TS04-G7H8', pcName: 'GP-HYD-PC-04', userName: 'Venkat Rao', district: 'Hyderabad', state: 'Telangana', officeLocation: 'Hyderabad GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R2', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
+      { pcId: 'HW-EVD-AP05-I9J0', pcName: 'GP-VJW-PC-05', userName: 'Anitha Reddy', district: 'Vijayawada', state: 'Andhra Pradesh', officeLocation: 'Vijayawada GP Office', osVersion: 'Windows 11 Home', appVersion: 'v1.1.0', resourceBuild: '2026.11.27.R2', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '16/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'Not Configured', healthScore: 78, lastSeenAt: new Date(Date.now() - 7200000).toLocaleString(), lastSeenEpoch: Date.now() - 7200000, date: getTodayYmdIST() },
     ];
     setFsInstalledPcs(mockPcs);
     setSummary({
@@ -169,7 +169,7 @@ export const ReportCenter: React.FC = () => {
       runningApps: 3,
       closedApps: 2,
       latestVersion: 'v1.1.0',
-      latestResourceBuild: '2026.11.27.R1',
+      latestResourceBuild: '2026.11.27.R2',
       totalDeployments: 5,
       successfulDeployments: 4,
       failedDeployments: 1,
@@ -211,7 +211,7 @@ export const ReportCenter: React.FC = () => {
             officeLocation: data.officeLocation || 'Grama Panchayat Office',
             osVersion: data.osVersion || 'Windows 10/11',
             appVersion: data.appVersion || 'v1.1.0',
-            resourceBuild: data.resourceBuild || '2026.11.27.R1',
+            resourceBuild: data.resourceBuild || '2026.11.27.R2',
             appState: isOnline ? (data.appState || 'RUNNING') : 'CLOSED',
             pcConnectivity: isOnline ? 'ONLINE' : 'OFFLINE',
             isOnline,
@@ -254,7 +254,7 @@ export const ReportCenter: React.FC = () => {
               district: data.district || 'District',
               state: data.state || 'Telangana',
               appVersion: data.appVersion || 'v1.1.0',
-              resourceBuild: data.resourceBuild || '2026.11.27.R1',
+              resourceBuild: data.resourceBuild || '2026.11.27.R2',
               status: data.status || 'SUCCESS',
               appState: 'RUNNING',
               timestampIst: new Date(createdMs).toLocaleString(),
@@ -385,7 +385,7 @@ export const ReportCenter: React.FC = () => {
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
           appVersion: r.appVersion || 'v1.1.0',
-          resourceBuild: r.resourceBuild || '2026.11.27.R1',
+          resourceBuild: r.resourceBuild || '2026.11.27.R2',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -570,7 +570,7 @@ export const ReportCenter: React.FC = () => {
               {
                 releaseId: `REL-${vd.latestVersion || 'v1.1.0'}`,
                 version: vd.latestVersion || 'v1.1.0',
-                resourceBuild: vd.latestResourceBuild || '2026.11.27.R1',
+                resourceBuild: vd.latestResourceBuild || '2026.11.27.R2',
                 releaseDate: vd.releaseDate || '2026-11-17',
                 packageSize: vd.downloadSize || '25.0 MB',
                 signatureStatus: 'SHA-256 + Authenticode Signed',
@@ -809,7 +809,7 @@ export const ReportCenter: React.FC = () => {
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
         appVersion: 'v1.1.0',
-        resourceBuild: '2026.11.27.R1'
+        resourceBuild: '2026.11.27.R2'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -860,7 +860,7 @@ export const ReportCenter: React.FC = () => {
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
         const appVersion = (extractField(block, ['Application Version']) || 'v1.1.0').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.11.27.R1').slice(0, 48);
+        const resourceBuild = (extractField(block, ['Build Version']) || '2026.11.27.R2').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
         const isUpgradeBlock =
           block.includes('VERSION UPGRADED') ||
@@ -1078,7 +1078,7 @@ export const ReportCenter: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.0 • Build {summary.latestResourceBuild || '2026.11.27.R1'}
+              v1.1.0 • Build {summary.latestResourceBuild || '2026.11.27.R2'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -1246,7 +1246,7 @@ export const ReportCenter: React.FC = () => {
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow">
           <span className="text-[10px] text-slate-400 block font-bold">LATEST BUILD</span>
-          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.11.27.R1'}</span>
+          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.11.27.R2'}</span>
           <span className="text-[10px] text-slate-500 mt-0.5 block">v1.1.0 Active</span>
         </div>
 
@@ -1309,7 +1309,7 @@ export const ReportCenter: React.FC = () => {
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>5. Release History (2026.11.27.R1)</span>
+          <span>5. Release History (2026.11.27.R2)</span>
         </button>
 
         <button
@@ -2003,7 +2003,7 @@ export const ReportCenter: React.FC = () => {
                         <td className="p-3.5 text-emerald-300">{fb.officeLocation}</td>
                         <td className="p-3.5">
                           <div className="text-white">{fb.pcName}</div>
-                          <div className="text-[10px] text-cyan-400">{fb.resourceBuild || '2026.11.27.R1'}</div>
+                          <div className="text-[10px] text-cyan-400">{fb.resourceBuild || '2026.11.27.R2'}</div>
                         </td>
                         <td className="p-3.5 max-w-md text-slate-200">{fb.comments}</td>
                         <td className="p-3.5 text-slate-400 whitespace-nowrap">{fb.timestampIST || fb.submittedAt}</td>
@@ -2212,7 +2212,7 @@ export const ReportCenter: React.FC = () => {
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.0'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.11.27.R1'})</span></div>
+                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.0'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.11.27.R2'})</span></div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -2312,7 +2312,7 @@ export const ReportCenter: React.FC = () => {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.0 • 2026.11.27.R1)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.0 • 2026.11.27.R2)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.
