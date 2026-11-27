@@ -15,10 +15,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
 {
     public class AutoUpdateEngine
     {
-        public const string CurrentVersion = "v1.1.1";
-        public const int CurrentVersionCode = 10111;
-        public const string CurrentResourceBuild = "2026.11.26.R1";
-        public const string ResourceDate = "2026-11-26";
+        public const string CurrentVersion = "v1.1.0";
+        public const int CurrentVersionCode = 10100;
+        public const string CurrentResourceBuild = "2026.11.27.R1";
+        public const string ResourceDate = "2026-11-27";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
@@ -1249,9 +1249,15 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls;
                     ServicePointManager.DefaultConnectionLimit = 10;
 
-                    string downloadUrl = string.IsNullOrEmpty(info.DownloadUrl)
-                        ? "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.0.exe"
-                        : info.DownloadUrl;
+                    List<string> candidateUrls = new List<string>();
+                    if (!string.IsNullOrEmpty(info.DownloadUrl))
+                    {
+                        candidateUrls.Add(info.DownloadUrl);
+                    }
+                    string fallbackSetup = "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.0.exe";
+                    string fallbackExe = "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhikaUBDDeploymentTool.exe";
+                    if (!candidateUrls.Contains(fallbackSetup)) candidateUrls.Add(fallbackSetup);
+                    if (!candidateUrls.Contains(fallbackExe)) candidateUrls.Add(fallbackExe);
 
                     string tempDir = @"C:\ProgramData\EVedhika\Updates";
                     try { if (!Directory.Exists(tempDir)) Directory.CreateDirectory(tempDir); }
@@ -1261,109 +1267,161 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         if (!Directory.Exists(tempDir)) Directory.CreateDirectory(tempDir);
                     }
 
-                    string fileName = Path.GetFileName(new Uri(downloadUrl).LocalPath);
-                    if (string.IsNullOrEmpty(fileName) || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    int currentUrlIndex = 0;
+                    Action startDownload = null;
+
+                    startDownload = () =>
                     {
-                        fileName = "EVedhika_Update_Latest.exe";
-                    }
-
-                    string newExePath = Path.Combine(tempDir, fileName);
-                    try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
-
-                    activeClient = new WebClient();
-                    activeClient.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.0";
-
-                    activeClient.DownloadProgressChanged += (ws, we) =>
-                    {
-                        if (progForm.IsDisposed || cancelled) return;
-                        try
-                        {
-                            progForm.BeginInvoke((Action)(() =>
-                            {
-                                if (progForm.IsDisposed || cancelled) return;
-                                int pct = Math.Max(0, Math.Min(100, we.ProgressPercentage));
-                                pb.Value = pct;
-                                double dlMb = we.BytesReceived / (1024.0 * 1024.0);
-                                double totMb = we.TotalBytesToReceive > 0 ? we.TotalBytesToReceive / (1024.0 * 1024.0) : 0;
-                                lblStatus.Text = totMb > 0
-                                    ? $"Downloading update: {pct}% ({dlMb:F2} MB / {totMb:F2} MB)"
-                                    : $"Downloading update: {dlMb:F2} MB received...";
-                                lblSpeed.Text = "Non-blocking background stream active";
-                                progressCallback?.Invoke(pct);
-                            }));
-                        }
-                        catch { }
-                    };
-
-                    activeClient.DownloadFileCompleted += (ws, we) =>
-                    {
-                        try { activeClient?.Dispose(); } catch { }
-                        if (cancelled || we.Cancelled)
+                        if (cancelled || progForm.IsDisposed) return;
+                        if (currentUrlIndex >= candidateUrls.Count)
                         {
                             isUpdateInProgress = false;
-                            logCallback?.Invoke("[AUTO-UPDATE] Download cancelled by user.");
-                            try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
-                            try { progForm.BeginInvoke((Action)(() => progForm.Close())); } catch { }
-                            return;
-                        }
-
-                        if (we.Error != null)
-                        {
-                            isUpdateInProgress = false;
-                            string errMsg = we.Error.Message;
-                            logCallback?.Invoke($"[AUTO-UPDATE ERROR] Download failed: {errMsg}");
                             try
                             {
                                 progForm.BeginInvoke((Action)(() =>
                                 {
                                     progForm.Close();
                                     MessageBox.Show(owner,
-                                        $"Update download failed (please check your internet connection and retry):\n\n{errMsg}",
-                                        "Update Download Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                        "GitHub సర్వర్‌లో కొత్త అప్‌డేట్ ఫైల్ ఇంకా అందుబాటులోకి రాలేదు (404 Not Found).\nమీ ఇంటర్నెట్ బాగుంది! ప్రస్తుత వెర్షన్ (" + CurrentVersion + ") 100% నార్మల్ గా రన్ అవుతుంది.",
+                                        "సర్వర్ అప్‌డేట్ సమాచారం (GitHub)", MessageBoxButtons.OK, MessageBoxIcon.Information);
                                 }));
                             }
                             catch { }
                             return;
                         }
 
-                        ThreadPool.QueueUserWorkItem(_ =>
+                        string currentUrl = candidateUrls[currentUrlIndex];
+                        string fileName = Path.GetFileName(new Uri(currentUrl).LocalPath);
+                        if (string.IsNullOrEmpty(fileName) || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                         {
-                            FinalizeDownloadedUpdateAndRestart(newExePath, fileName, info, startTimeStr, logCallback, statusText =>
+                            fileName = "EVedhika_Update_Latest.exe";
+                        }
+
+                        string newExePath = Path.Combine(tempDir, fileName);
+                        try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+
+                        activeClient = new WebClient();
+                        activeClient.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.0";
+
+                        activeClient.DownloadProgressChanged += (ws, we) =>
+                        {
+                            if (progForm.IsDisposed || cancelled) return;
+                            try
                             {
-                                try
+                                progForm.BeginInvoke((Action)(() =>
                                 {
-                                    if (!progForm.IsDisposed)
+                                    if (progForm.IsDisposed || cancelled) return;
+                                    int pct = Math.Max(0, Math.Min(100, we.ProgressPercentage));
+                                    pb.Value = pct;
+                                    double dlMb = we.BytesReceived / (1024.0 * 1024.0);
+                                    double totMb = we.TotalBytesToReceive > 0 ? we.TotalBytesToReceive / (1024.0 * 1024.0) : 0;
+                                    lblStatus.Text = totMb > 0
+                                        ? $"Downloading update: {pct}% ({dlMb:F2} MB / {totMb:F2} MB)"
+                                        : $"Downloading update: {dlMb:F2} MB received...";
+                                    lblSpeed.Text = "Non-blocking background stream active";
+                                    progressCallback?.Invoke(pct);
+                                }));
+                            }
+                            catch { }
+                        };
+
+                        activeClient.DownloadFileCompleted += (ws, we) =>
+                        {
+                            try { activeClient?.Dispose(); } catch { }
+                            if (cancelled || we.Cancelled)
+                            {
+                                isUpdateInProgress = false;
+                                logCallback?.Invoke("[AUTO-UPDATE] Download cancelled by user.");
+                                try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                                try { progForm.BeginInvoke((Action)(() => progForm.Close())); } catch { }
+                                return;
+                            }
+
+                            if (we.Error != null)
+                            {
+                                string errMsg = we.Error.Message;
+                                logCallback?.Invoke($"[AUTO-UPDATE] URL {currentUrl} failed: {errMsg}. Trying fallback...");
+                                currentUrlIndex++;
+                                if (currentUrlIndex < candidateUrls.Count)
+                                {
+                                    try
                                     {
                                         progForm.BeginInvoke((Action)(() =>
                                         {
-                                            if (!progForm.IsDisposed)
+                                            lblStatus.Text = "Connecting to alternate mirror...";
+                                            startDownload();
+                                        }));
+                                    }
+                                    catch { startDownload(); }
+                                    return;
+                                }
+
+                                isUpdateInProgress = false;
+                                logCallback?.Invoke($"[AUTO-UPDATE ERROR] Download failed: {errMsg}");
+                                try
+                                {
+                                    progForm.BeginInvoke((Action)(() =>
+                                    {
+                                        progForm.Close();
+                                        if (errMsg.Contains("404"))
+                                        {
+                                            MessageBox.Show(owner,
+                                                "GitHub సర్వర్‌లో కొత్త అప్‌డేట్ ఫైల్ ఇంకా అందుబాటులోకి రాలేదు (404 Not Found).\nమీ ఇంటర్నెట్ బాగుంది! ప్రస్తుత వెర్షన్ (" + CurrentVersion + ") 100% నార్మల్ గా రన్ అవుతుంది.",
+                                                "సర్వర్ అప్‌డేట్ సమాచారం (GitHub)", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                        }
+                                        else
+                                        {
+                                            MessageBox.Show(owner,
+                                                $"Update download failed:\n\n{errMsg}",
+                                                "Update Download Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                        }
+                                    }));
+                                }
+                                catch { }
+                                return;
+                            }
+
+                            ThreadPool.QueueUserWorkItem(_ =>
+                            {
+                                FinalizeDownloadedUpdateAndRestart(newExePath, fileName, info, startTimeStr, logCallback, statusText =>
+                                {
+                                    try
+                                    {
+                                        if (!progForm.IsDisposed)
+                                        {
+                                            progForm.BeginInvoke((Action)(() =>
                                             {
-                                                lblStatus.Text = statusText;
-                                                pb.Value = 100;
-                                            }
-                                        }));
+                                                if (!progForm.IsDisposed)
+                                                {
+                                                    lblStatus.Text = statusText;
+                                                    pb.Value = 100;
+                                                }
+                                            }));
+                                        }
                                     }
-                                }
-                                catch { }
-                            }, errMsg =>
-                            {
-                                try
+                                    catch { }
+                                }, errMsg =>
                                 {
-                                    if (!progForm.IsDisposed)
+                                    try
                                     {
-                                        progForm.BeginInvoke((Action)(() =>
+                                        if (!progForm.IsDisposed)
                                         {
-                                            progForm.Close();
-                                            MessageBox.Show(owner, errMsg, "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                                        }));
+                                            progForm.BeginInvoke((Action)(() =>
+                                            {
+                                                progForm.Close();
+                                                MessageBox.Show(owner, errMsg, "Update Verification Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                            }));
+                                        }
                                     }
-                                }
-                                catch { }
+                                    catch { }
+                                });
                             });
-                        });
+                        };
+
+                        activeClient.DownloadFileAsync(new Uri(currentUrl), newExePath);
                     };
 
-                    activeClient.DownloadFileAsync(new Uri(downloadUrl), newExePath);
+                    startDownload();
                 }
                 catch (Exception ex)
                 {

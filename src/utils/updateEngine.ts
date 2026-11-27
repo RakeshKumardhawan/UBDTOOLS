@@ -151,12 +151,12 @@ export const VERSION_HISTORY = [
   }
 ];
 
-export const CURRENT_APP_VERSION = 'v1.1.1';
+export const CURRENT_APP_VERSION = 'v1.1.0';
 export const DEFAULT_GITHUB_RAW_URL = 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/tag/latest';
 
 export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
-  manifestVersion: '2026.11.26.R1',
-  appVersion: 'v1.1.1',
+  manifestVersion: '2026.11.27.R1',
+  appVersion: 'v1.1.0',
   lastSyncTimestamp: new Date().toISOString(),
   totalResources: 5,
   outdatedCount: 0,
