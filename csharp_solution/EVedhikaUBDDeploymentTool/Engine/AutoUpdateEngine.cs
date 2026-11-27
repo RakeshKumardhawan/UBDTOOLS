@@ -1341,7 +1341,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     isUpdateInProgress = false;
 
                                     MessageBox.Show(owner,
-                                        $"⚡ ప్యాచ్ వర్క్ అప్‌డేట్ విజయవంతంగా పూర్తయింది!\n\nబిల్డ్: {info.LatestResourceBuild}\n\nమొత్తం అప్లికేషన్ (11 MB) మళ్లీ డౌన్‌లోడ్ చేయకుండానే, మార్చిన ప్యాచ్ వర్క్ & రూల్స్ మాత్రమే తేలికగా అప్లై అయ్యాయి.",
+                                        $"⚡ Delta Patch Update applied successfully!\n\nBuild: {info.LatestResourceBuild}\n\nSecurity updates and new features have been updated smoothly without re-downloading the entire application.",
                                         "Delta Patch Update Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
                                     progForm.Close();
@@ -1404,8 +1404,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 {
                                     progForm.Close();
                                     MessageBox.Show(owner,
-                                        "GitHub సర్వర్‌లో కొత్త అప్‌డేట్ ఫైల్ ఇంకా అందుబాటులోకి రాలేదు (404 Not Found).\nమీ ఇంటర్నెట్ బాగుంది! ప్రస్తుత వెర్షన్ (" + CurrentVersion + ") 100% నార్మల్ గా రన్ అవుతుంది.",
-                                        "సర్వర్ అప్‌డేట్ సమాచారం (GitHub)", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                        "The update file is not yet available on the server (404 Not Found).\nYour internet connection is active! Current version (" + CurrentVersion + ") will continue running normally.",
+                                        "Server Update Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
                                 }));
                             }
                             catch { }
@@ -1488,8 +1488,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                         if (errMsg.Contains("404"))
                                         {
                                             MessageBox.Show(owner,
-                                                "GitHub సర్వర్‌లో కొత్త అప్‌డేట్ ఫైల్ ఇంకా అందుబాటులోకి రాలేదు (404 Not Found).\nమీ ఇంటర్నెట్ బాగుంది! ప్రస్తుత వెర్షన్ (" + CurrentVersion + ") 100% నార్మల్ గా రన్ అవుతుంది.",
-                                                "సర్వర్ అప్‌డేట్ సమాచారం (GitHub)", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                                "The update file is not yet available on the server (404 Not Found).\nYour internet connection is active! Current version (" + CurrentVersion + ") will continue running normally.",
+                                                "Server Update Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
                                         }
                                         else
                                         {

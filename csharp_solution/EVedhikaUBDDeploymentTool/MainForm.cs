@@ -1082,7 +1082,7 @@ namespace EVedhikaUBDDeploymentTool
             {
                 if (_liveLicenseSyncTimer != null) return;
                 _liveLicenseSyncTimer = new System.Windows.Forms.Timer();
-                _liveLicenseSyncTimer.Interval = 3000; // Real-time 3-second live sync with Cloudflare Worker & Admin Panel
+                _liveLicenseSyncTimer.Interval = 1000; // Real-time 1-second live sync with Cloudflare Worker & Admin Panel
                 _liveLicenseSyncTimer.Tick += delegate
                 {
                     if (_liveLicensePollBusy || this.IsDisposed) return;

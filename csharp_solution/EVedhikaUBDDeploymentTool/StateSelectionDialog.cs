@@ -23,8 +23,6 @@ namespace EVedhikaUBDDeploymentTool
 
         // Step 1 Controls
         private RadioButton rbUbdOnly;
-        private RadioButton rbPfms;
-        private RadioButton rbCombo;
         private Panel cardUbdOnly;
         private Panel cardPfms;
         private Panel cardCombo;
@@ -168,13 +166,14 @@ namespace EVedhikaUBDDeploymentTool
             cardPfms.Cursor = Cursors.Hand;
             cardPfms.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
 
-            rbPfms = new RadioButton();
-            rbPfms.Text = "  e-Gramaswaraj PFMS (Central Payment Portal)";
-            rbPfms.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-            rbPfms.ForeColor = Color.FromArgb(251, 191, 36); // Amber
-            rbPfms.Bounds = new Rectangle(14, 12, 460, 26);
-            rbPfms.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
-            cardPfms.Controls.Add(rbPfms);
+            Label lblPfmsTitle = new Label();
+            lblPfmsTitle.Text = "○  e-Gramaswaraj PFMS (Central Payment Portal)";
+            lblPfmsTitle.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            lblPfmsTitle.ForeColor = Color.FromArgb(203, 213, 225);
+            lblPfmsTitle.Bounds = new Rectangle(14, 12, 460, 26);
+            lblPfmsTitle.Cursor = Cursors.Hand;
+            lblPfmsTitle.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
+            cardPfms.Controls.Add(lblPfmsTitle);
 
             Label lblPfmsBadge = new Label();
             lblPfmsBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
@@ -184,7 +183,7 @@ namespace EVedhikaUBDDeploymentTool
             cardPfms.Controls.Add(lblPfmsBadge);
 
             Label lblPfmsDesc = new Label();
-            lblPfmsDesc.Text = "Digital payment gateway & voucher approvals for e-Gramaswaraj PFMS.\n(ప్రస్తుతం ఈ సర్వీస్ అండర్ కన్‌స్ట్రక్షన్ లో ఉంది. త్వరలో విడుదలవుతుంది).";
+            lblPfmsDesc.Text = "Digital payment gateway & voucher approvals for e-Gramaswaraj PFMS.\n(Currently under construction. Will be released in an upcoming update).";
             lblPfmsDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblPfmsDesc.ForeColor = Color.FromArgb(148, 163, 184);
             lblPfmsDesc.Bounds = new Rectangle(36, 62, 440, 42);
@@ -199,15 +198,16 @@ namespace EVedhikaUBDDeploymentTool
             cardCombo.Bounds = new Rectangle(24, cardY, cardW, 115);
             cardCombo.BackColor = Color.FromArgb(30, 41, 59);
             cardCombo.Cursor = Cursors.Hand;
-            cardCombo.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined");
+            cardCombo.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
 
-            rbCombo = new RadioButton();
-            rbCombo.Text = "  UBD & PFMS Combined Suite (All-In-One)";
-            rbCombo.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-            rbCombo.ForeColor = Color.FromArgb(251, 191, 36);
-            rbCombo.Bounds = new Rectangle(14, 12, 460, 26);
-            rbCombo.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined");
-            cardCombo.Controls.Add(rbCombo);
+            Label lblComboTitle = new Label();
+            lblComboTitle.Text = "○  UBD & PFMS Combined Suite (All-In-One)";
+            lblComboTitle.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            lblComboTitle.ForeColor = Color.FromArgb(203, 213, 225);
+            lblComboTitle.Bounds = new Rectangle(14, 12, 460, 26);
+            lblComboTitle.Cursor = Cursors.Hand;
+            lblComboTitle.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
+            cardCombo.Controls.Add(lblComboTitle);
 
             Label lblComboBadge = new Label();
             lblComboBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
@@ -217,11 +217,11 @@ namespace EVedhikaUBDDeploymentTool
             cardCombo.Controls.Add(lblComboBadge);
 
             Label lblComboDesc = new Label();
-            lblComboDesc.Text = "Unified dual suite for both UBD Registrations and PFMS Payments.\n(త్వరలో రాబోతోంది).";
+            lblComboDesc.Text = "Unified dual suite for both UBD Registrations and PFMS Payments.\n(Coming soon in a future release).";
             lblComboDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblComboDesc.ForeColor = Color.FromArgb(148, 163, 184);
             lblComboDesc.Bounds = new Rectangle(36, 62, 440, 42);
-            lblComboDesc.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined");
+            lblComboDesc.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
             cardCombo.Controls.Add(lblComboDesc);
 
             pnlStep1.Controls.Add(cardCombo);
@@ -243,7 +243,7 @@ namespace EVedhikaUBDDeploymentTool
 
         private void SelectService(string serviceName)
         {
-            SelectedService = serviceName;
+            SelectedService = "UBD ONLY";
             rbUbdOnly.Checked = true;
             cardUbdOnly.BackColor = Color.FromArgb(30, 58, 88); // Highlighted active
             cardPfms.BackColor = Color.FromArgb(30, 41, 59);
@@ -252,9 +252,11 @@ namespace EVedhikaUBDDeploymentTool
 
         private void ShowComingSoonNotice(string serviceName)
         {
+            rbUbdOnly.Checked = true;
+
             MessageBox.Show(
-                $"COMING SOON!\n\n'{serviceName}' సర్వీస్ ప్రస్తుతం అండర్ కన్‌స్ట్రక్షన్ లో ఉంది (Coming Soon).\nప్రస్తుతం 'UBD ONLY' సర్వీస్ మాత్రమే అందుబాటులో ఉంది (Currently only 'UBD ONLY' is active).\n\nదయచేసి 'UBD ONLY' తో కొనసాగండి.",
-                "Coming Soon - UBD ONLY Active",
+                $"SERVICE COMING SOON!\n\n'{serviceName}' is currently under development and will be released in an upcoming update.\n\nCurrently, only 'UBD ONLY' is active and ready for configuration.\n\nPlease proceed with 'UBD ONLY'.",
+                "Service Notice - UBD ONLY Active",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
 
@@ -423,9 +425,11 @@ namespace EVedhikaUBDDeploymentTool
             cboDesignation.Bounds = new Rectangle(24, yPos + 20, 492, 26);
             cboDesignation.Items.AddRange(new object[] {
                 "-- Select Designation --",
-                "e-Panchayat Operator (ఈ-పంచాయతీ ఆపరేటర్)",
-                "Panchayat Secretary (పంచాయతీ కార్యదర్శి)",
-                "Others (ఇతరులు)"
+                "e-Panchayat Operator",
+                "Panchayat Secretary",
+                "Digital Assistant",
+                "VRO / Revenue Staff",
+                "Others (Please Specify)"
             });
             cboDesignation.SelectedIndex = 0;
             cboDesignation.SelectedIndexChanged += CboDesignation_SelectedIndexChanged;
@@ -529,7 +533,7 @@ namespace EVedhikaUBDDeploymentTool
         private void CboDesignation_SelectedIndexChanged(object sender, EventArgs e)
         {
             string sel = cboDesignation.SelectedItem != null ? cboDesignation.SelectedItem.ToString() : "";
-            bool isOthers = sel.Contains("Others") || sel.Contains("ఇతరులు");
+            bool isOthers = sel.Contains("Others");
             if (isOthers)
             {
                 lblDesignationOther.Visible = true;
@@ -592,7 +596,7 @@ namespace EVedhikaUBDDeploymentTool
             }
 
             string designation = cboDesignation.SelectedItem.ToString();
-            if (designation.Contains("Others") || designation.Contains("ఇతరులు"))
+            if (designation.Contains("Others"))
             {
                 string otherDesig = txtDesignationOther.Text.Trim();
                 if (string.IsNullOrEmpty(otherDesig))
