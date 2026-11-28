@@ -254,14 +254,6 @@ function MainAppContent() {
             `Update Notice: A newer version (${latestVersion}) is available! Your current version is ${CURRENT_APP_VERSION}.`,
             'Version Update Available'
           );
-
-          const autoInstall = localStorage.getItem('autoInstallOnLaunch');
-          if (autoInstall !== 'false' && remoteData.downloadUrl) {
-            showInfo(`Auto-downloading update ${latestVersion}...`, 'Auto-Update');
-            setTimeout(() => {
-              window.open(remoteData.downloadUrl, '_blank');
-            }, 2000);
-          }
         }
       } catch (err) {
         console.warn('Version check error:', err);
