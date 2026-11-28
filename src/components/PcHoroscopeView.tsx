@@ -26,7 +26,8 @@ import {
   DollarSign,
   Download,
   Eye,
-  Info
+  Info,
+  Filter
 } from 'lucide-react';
 import {
   collection,
