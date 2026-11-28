@@ -209,7 +209,9 @@ export const PcHoroscopeView: React.FC<PcHoroscopeViewProps> = ({
           mandal: p.mandal || p.selectedMandal || '',
           district: p.district || p.selectedDistrict || 'Telangana District',
           state: p.state || p.selectedState || 'Telangana',
-          officeLocation: p.officeLocation || `${p.mandal || ''} Mandal`,
+          officeLocation: (!p.officeLocation || ['SURAT', 'MUMBAI', 'BOMBAY', 'AHMEDABAD', 'PUNE', 'DELHI', 'CHENNAI'].some(b => String(p.officeLocation).toUpperCase().includes(b)))
+            ? (p.mandal ? `${p.mandal} Mandal (${p.district || 'Telangana'})` : `${p.district || 'Telangana'} GP Office`)
+            : p.officeLocation,
           ip: p.ip || p.clientIp || '',
           macAddress: p.macAddress || '',
           osVersion: p.osVersion || 'Windows 10 / 11 64-bit',

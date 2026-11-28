@@ -368,70 +368,14 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 return _cachedLocation;
             }
 
-            // Helper check for ISP BRAS metro gateway locations
-            Func<string, bool> isIspMetroGateway = (val) =>
-            {
-                if (string.IsNullOrEmpty(val)) return false;
-                string v = val.Trim().ToUpperInvariant();
-                return v.Contains("HYDERABAD") || v.Contains("SECUNDERABAD") || v.Contains("CYBERABAD") ||
-                       v.Contains("MADHAPUR") || v.Contains("GACHIBOWLI") || v.Contains("KUKATPALLY") ||
-                       v.Contains("KONDAPUR") || v.Contains("SHAMSHABAD") || v.Contains("HITECH");
-            };
-
-            // 3. Try HTTPS ipapi.co (Ignore generic ISP gateway 'Hyderabad'/'Secunderabad' unless explicitly selected)
-            try
-            {
-                using (System.Net.WebClient client = new TimeoutWebClient(3000))
-                {
-                    client.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-                    client.Encoding = System.Text.Encoding.UTF8;
-                    string response = client.DownloadString("https://ipapi.co/json/");
-                    if (!string.IsNullOrEmpty(response) && !response.Contains("\"error\":true"))
-                    {
-                        var cityM = System.Text.RegularExpressions.Regex.Match(response, "\"city\":\"([^\"]+)\"");
-                        string city = cityM.Success ? cityM.Groups[1].Value.Trim() : "";
-                        if (!string.IsNullOrEmpty(city) && !city.Equals("null", StringComparison.OrdinalIgnoreCase) && !isIspMetroGateway(city))
-                        {
-                            _cachedLocation = city + ", " + targetState;
-                            return _cachedLocation;
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            // 4. Try HTTP ip-api.com (Ignore generic ISP gateway 'Hyderabad'/'Secunderabad')
-            try
-            {
-                using (System.Net.WebClient client = new TimeoutWebClient(3000))
-                {
-                    client.Headers.Add("User-Agent", "Mozilla/5.0");
-                    client.Encoding = System.Text.Encoding.UTF8;
-                    string response = client.DownloadString("http://ip-api.com/json/?fields=status,regionName,city,district");
-                    if (!string.IsNullOrEmpty(response) && response.Contains("\"status\":\"success\""))
-                    {
-                        var cityM = System.Text.RegularExpressions.Regex.Match(response, "\"city\":\"([^\"]+)\"");
-                        var distM = System.Text.RegularExpressions.Regex.Match(response, "\"district\":\"([^\"]+)\"");
-                        string city = cityM.Success ? cityM.Groups[1].Value.Trim() : "";
-                        string dist = distM.Success ? distM.Groups[1].Value.Trim() : "";
-
-                        if (!string.IsNullOrEmpty(city) && !isIspMetroGateway(city) && !isIspMetroGateway(dist))
-                        {
-                            if (!string.IsNullOrEmpty(dist) && !dist.Equals(city, StringComparison.OrdinalIgnoreCase))
-                            {
-                                _cachedLocation = city + " (" + dist + "), " + targetState;
-                                return _cachedLocation;
-                            }
-                            _cachedLocation = city + ", " + targetState;
-                            return _cachedLocation;
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            // 5. Accurate Fallback using Machine Identity (never false 'Hyderabad')
+            // 3. Fallback: Accurate location using Machine Identity & configured District/State (NEVER use IP geolocation which falsely returns ISP gateways like Surat/Mumbai)
             string pcName = Environment.MachineName;
+            if (!string.IsNullOrEmpty(_configuredDistrict))
+            {
+                _cachedLocation = string.Format("{0} ({1} Office, {2})", pcName ?? "GP-PC", _configuredDistrict, targetState);
+                return _cachedLocation;
+            }
+
             if (!string.IsNullOrEmpty(pcName))
             {
                 _cachedLocation = pcName + " (" + targetState + " GP/Mandal Office)";

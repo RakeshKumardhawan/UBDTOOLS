@@ -202,16 +202,25 @@ export const ReportCenter: React.FC = () => {
           const data: any = d.data();
           const updatedMs = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0;
           const isOnline = updatedMs > 0 && (nowMs - updatedMs) <= 180000 && data.appState !== 'CLOSED';
+          const safeDistrict = data.district || 'District';
+          const safeState = data.state || 'Telangana';
+          const badNames = ['SURAT', 'MUMBAI', 'BOMBAY', 'AHMEDABAD', 'PUNE', 'DELHI', 'CHENNAI', 'BENGALURU', 'BANGALORE', 'KOLKATA', 'NOIDA', 'GURGAON'];
+          const locUpper = String(data.officeLocation || '').toUpperCase();
+          const isBadLoc = !data.officeLocation || badNames.some(b => locUpper.includes(b));
+          const cleanLoc = isBadLoc 
+            ? (safeDistrict && !badNames.some(b => safeDistrict.toUpperCase().includes(b)) ? `${safeDistrict} GP/Mandal Office` : `${safeState} GP Office`)
+            : data.officeLocation;
+
           return {
             pcId: data.pcId || d.id,
             pcName: data.pcName || 'GP-OFFICE-PC',
             userName: data.userName || 'Operator',
-            district: data.district || 'District',
-            state: data.state || 'Telangana',
-            officeLocation: data.officeLocation || 'Grama Panchayat Office',
+            district: safeDistrict,
+            state: safeState,
+            officeLocation: cleanLoc,
             osVersion: data.osVersion || 'Windows 10/11',
-            appVersion: data.appVersion || 'v1.1.0',
-            resourceBuild: data.resourceBuild || '2026.11.27.R2',
+            appVersion: data.appVersion || 'v1.1.1',
+            resourceBuild: data.resourceBuild || '2026.11.28.R2',
             appState: isOnline ? (data.appState || 'RUNNING') : 'CLOSED',
             pcConnectivity: isOnline ? 'ONLINE' : 'OFFLINE',
             isOnline,
@@ -250,11 +259,13 @@ export const ReportCenter: React.FC = () => {
               pcId: data.pcId || '',
               pcName: data.pcName || 'GP-OFFICE-PC',
               userName: data.userName || 'Operator',
-              officeLocation: data.officeLocation || 'Grama Panchayat Office',
+              officeLocation: (!data.officeLocation || badNames.some(b => String(data.officeLocation).toUpperCase().includes(b)))
+                ? `${data.district || 'Telangana'} GP Office`
+                : data.officeLocation,
               district: data.district || 'District',
               state: data.state || 'Telangana',
-              appVersion: data.appVersion || 'v1.1.0',
-              resourceBuild: data.resourceBuild || '2026.11.27.R2',
+              appVersion: data.appVersion || 'v1.1.1',
+              resourceBuild: data.resourceBuild || '2026.11.28.R2',
               status: data.status || 'SUCCESS',
               appState: 'RUNNING',
               timestampIst: new Date(createdMs).toLocaleString(),
