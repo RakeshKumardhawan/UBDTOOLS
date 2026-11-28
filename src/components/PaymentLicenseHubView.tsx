@@ -107,6 +107,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const [cfWorkerStatus, setCfWorkerStatus] = useState<'idle' | 'testing' | 'connected' | 'kv-missing' | 'error'>('idle');
   const [cfWorkerMessage, setCfWorkerMessage] = useState<string>('');
   const [cfSyncing, setCfSyncing] = useState<boolean>(false);
+  const [showCfWorkerSettings, setShowCfWorkerSettings] = useState<boolean>(false);
 
   // Live Telegram Bot Token & Username Manager State
   const initialTg = getSavedLocalTelegramConfig();
@@ -114,6 +115,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const [tgBotUsernameInput, setTgBotUsernameInput] = useState<string>(`@${initialTg.botUsername}`);
   const [tgChatIdInput, setTgChatIdInput] = useState<string>(initialTg.chatId);
   const [showTgToken, setShowTgToken] = useState<boolean>(false);
+  const [showTelegramSettings, setShowTelegramSettings] = useState<boolean>(false);
   const [savingTgConfig, setSavingTgConfig] = useState<boolean>(false);
   const [testingTgConfig, setTestingTgConfig] = useState<boolean>(false);
   const [tgStatusBanner, setTgStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -1288,353 +1290,309 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
           )}
 
           {/* Cloudflare Worker (ubdtools) Zero-Quota License Engine */}
-          <div className="bg-slate-900 border border-orange-500/35 rounded-3xl p-5 space-y-3.5 shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-sm font-black text-white uppercase tracking-wide inline-flex items-center gap-2">
-                    <Cloud className="w-5 h-5 text-orange-400 shrink-0" />
-                    <span>Cloudflare Worker (ubdtools) — Zero-Quota License Backend</span>
-                  </h2>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                      cfWorkerStatus === 'connected'
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                        : cfWorkerStatus === 'kv-missing'
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                          : cfWorkerStatus === 'error'
-                            ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                            : 'bg-slate-800 text-slate-300 border-slate-700'
-                    }`}
-                  >
-                    {cfWorkerStatus === 'connected'
-                      ? 'CLOUDFLARE KV ACTIVE (100K FREE/DAY)'
+          <div className="bg-slate-900 border border-orange-500/35 rounded-2xl p-4 space-y-3 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <Cloud className="w-5 h-5 text-orange-400 shrink-0" />
+                <h2 className="text-xs font-black text-white uppercase tracking-wide">
+                  Cloudflare Worker (ubdtools)
+                </h2>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    cfWorkerStatus === 'connected'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                       : cfWorkerStatus === 'kv-missing'
-                        ? 'BIND UBD_LICENSES KV'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                         : cfWorkerStatus === 'error'
-                          ? 'CHECK WORKER URL'
-                          : 'READY TO CONNECT'}
-                  </span>
-                </div>
-                <p className="text-slate-400 text-[11px] font-sans mt-1">
-                  Firebase 429 Quota లిమిట్ రాకుండా మీ <strong className="text-orange-300">ubdtools</strong> Cloudflare Worker + <strong className="text-cyan-300">UBD_LICENSES</strong> KV ద్వారా రోజుకు 1,00,000 ఉచిత లైసెన్స్ చెక్స్ రన్ అవుతాయి.
-                </p>
+                          ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                          : 'bg-slate-800 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {cfWorkerStatus === 'connected'
+                    ? 'KV ACTIVE (100K/DAY)'
+                    : cfWorkerStatus === 'kv-missing'
+                      ? 'BIND KV'
+                      : cfWorkerStatus === 'error'
+                        ? 'ERROR'
+                        : 'READY'}
+                </span>
+                {cfWorkerMessage && (
+                  <span className="text-[11px] text-slate-300 font-sans hidden md:inline truncate max-w-xs">{cfWorkerMessage}</span>
+                )}
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyCloudflareWorkerCode}
-                  className="px-3 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy ubdtools Worker Code</span>
-                </button>
-                <a
-                  href={CLOUDFLARE_WORKER_DASHBOARD_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-orange-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1.5 transition"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open Cloudflare ubdtools</span>
-                </a>
+              <div className="flex items-center gap-2 shrink-0">
                 {activeCfWorkerUrl && isVerifiedAdmin && (
                   <button
                     type="button"
                     disabled={cfSyncing}
                     onClick={() => syncFromCloudflareWorker(activeCfWorkerUrl, true)}
-                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-cyan-700 text-cyan-300 hover:text-white border border-slate-700 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-cyan-700 text-cyan-300 hover:text-white border border-slate-700 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${cfSyncing ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3 h-3 ${cfSyncing ? 'animate-spin' : ''}`} />
                     <span>{cfSyncing ? 'Syncing...' : 'Sync KV'}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setShowCfWorkerSettings((p) => !p)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-orange-300 border border-orange-500/40 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>{showCfWorkerSettings ? 'Close' : 'Worker Settings'}</span>
+                </button>
               </div>
             </div>
 
-            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
-              <label htmlFor="cf-worker-url-input" className="sr-only">
-                Cloudflare Worker Live URL
-              </label>
-              <input
-                id="cf-worker-url-input"
-                type="text"
-                value={cfWorkerUrlInput}
-                onChange={(e) => setCfWorkerUrlInput(e.target.value)}
-                placeholder="https://ubdtools.<your-subdomain>.workers.dev"
-                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-orange-200 font-mono placeholder-slate-500 focus:outline-none focus:border-orange-400"
-              />
-              <button
-                type="button"
-                disabled={cfWorkerStatus === 'testing'}
-                onClick={handleTestAndSaveCloudflareWorker}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition disabled:opacity-50 shrink-0"
-              >
-                {cfWorkerStatus === 'testing' ? 'Testing...' : 'Test & Connect Worker'}
-              </button>
-              {activeCfWorkerUrl && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    saveCloudflareWorkerUrl('');
-                    setActiveCfWorkerUrl('');
-                    setCfWorkerUrlInput('');
-                    setCfWorkerStatus('idle');
-                    setCfWorkerMessage('');
-                    showInfo('Cloudflare Worker URL తొలగించబడింది (Firestore Fallback Active).', 'Worker Cleared');
-                  }}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer shrink-0"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-
-            {cfWorkerMessage && (
-              <div
-                className={`rounded-xl px-3 py-2 text-xs font-sans flex items-center gap-2 border ${
-                  cfWorkerStatus === 'connected'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                    : cfWorkerStatus === 'kv-missing'
-                      ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
-                      : 'bg-rose-500/10 border-rose-500/40 text-rose-200'
-                }`}
-              >
-                {cfWorkerStatus === 'connected' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                )}
-                <span>{cfWorkerMessage}</span>
+            {showCfWorkerSettings && (
+              <div className="pt-3 border-t border-slate-800 space-y-3">
+                <p className="text-slate-400 text-[11px] font-sans">
+                  Firebase 429 Quota లిమిట్ రాకుండా <strong className="text-orange-300">ubdtools</strong> Cloudflare Worker + <strong className="text-cyan-300">UBD_LICENSES</strong> KV ద్వారా రోజుకు 1,00,000 ఉచిత లైసెన్స్ చెక్స్ రన్ అవుతాయి.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyCloudflareWorkerCode}
+                    className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Worker Code</span>
+                  </button>
+                  <a
+                    href={CLOUDFLARE_WORKER_DASHBOARD_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-orange-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1.5 transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Dashboard</span>
+                  </a>
+                </div>
+                <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
+                  <input
+                    type="text"
+                    value={cfWorkerUrlInput}
+                    onChange={(e) => setCfWorkerUrlInput(e.target.value)}
+                    placeholder="https://ubdtools.<your-subdomain>.workers.dev"
+                    className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-orange-200 font-mono placeholder-slate-500 focus:outline-none focus:border-orange-400"
+                  />
+                  <button
+                    type="button"
+                    disabled={cfWorkerStatus === 'testing'}
+                    onClick={handleTestAndSaveCloudflareWorker}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition disabled:opacity-50 shrink-0"
+                  >
+                    {cfWorkerStatus === 'testing' ? 'Testing...' : 'Test & Connect Worker'}
+                  </button>
+                  {activeCfWorkerUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveCloudflareWorkerUrl('');
+                        setActiveCfWorkerUrl('');
+                        setCfWorkerUrlInput('');
+                        setCfWorkerStatus('idle');
+                        setCfWorkerMessage('');
+                        showInfo('Cloudflare Worker URL తొలగించబడింది (Firestore Fallback Active).', 'Worker Cleared');
+                      }}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
 
           {/* Live Telegram Bot Token & Username Configuration Card */}
-          <div id="admin-telegram-bot-settings" className="bg-slate-900 border border-sky-500/35 rounded-3xl p-5 space-y-4 shadow-xl">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-sm font-black text-white uppercase tracking-wide inline-flex items-center gap-2">
-                    <Bot className="w-5 h-5 text-sky-400 shrink-0" />
-                    <span>Telegram Bot Token &amp; Username Live Manager (@{tgBotUsernameInput.replace(/^@/, '') || 'UBD_ins_bot'})</span>
-                  </h2>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                    ACTIVE BOT: @{tgBotUsernameInput.replace(/^@/, '') || 'UBD_ins_bot'}
-                  </span>
-                </div>
-                <p className="text-slate-400 text-[11px] font-sans mt-1">
-                  మీ పాత టెలిగ్రామ్ బాట్ డిలీట్ అయినా లేదా కొత్త బాట్ మార్చాలన్నా ఇక్కడ <strong className="text-sky-300">Bot Token</strong> మరియు <strong className="text-emerald-300">Bot Username</strong> మార్చి సేవ్ చేయండి. ఇది నేరుగా Cloudflare KV, Server మరియు అన్ని C# అప్లికేషన్లకు లైవ్‌లో సింక్ అవుతుంది!
-                </p>
+          <div id="admin-telegram-bot-settings" className="bg-slate-900 border border-sky-500/35 rounded-2xl p-4 space-y-3 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <Bot className="w-5 h-5 text-sky-400 shrink-0" />
+                <h2 className="text-xs font-black text-white uppercase tracking-wide">
+                  Telegram Bot Manager
+                </h2>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                  BOT: @{tgBotUsernameInput.replace(/^@/, '') || 'UBD_ins_bot'}
+                </span>
+                <span className="text-[11px] text-slate-400 font-mono hidden md:inline">Chat: {tgChatIdInput || '431228008'}</span>
               </div>
-
-              {tgStatusBanner && (
-                <div
-                  className={`px-3.5 py-2 rounded-xl text-xs font-sans font-bold flex items-center gap-2 border ${
-                    tgStatusBanner.type === 'success'
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                      : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                  }`}
-                >
-                  {tgStatusBanner.type === 'success' ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                  )}
-                  <span>{tgStatusBanner.text}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
-              <div className="md:col-span-3">
-                <label className="block text-[10px] text-slate-400 font-bold mb-1">
-                  TELEGRAM BOT USERNAME
-                </label>
-                <input
-                  type="text"
-                  value={tgBotUsernameInput}
-                  onChange={(e) => setTgBotUsernameInput(e.target.value)}
-                  placeholder="@UBD_ins_bot"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-sky-300 font-mono focus:outline-none focus:border-sky-400"
-                />
-              </div>
-
-              <div className="md:col-span-5">
-                <label className="block text-[10px] text-slate-400 font-bold mb-1 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1">
-                    <Key className="w-3 h-3 text-sky-400" />
-                    <span>TELEGRAM BOT TOKEN (FROM @BotFather)</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowTgToken((p) => !p)}
-                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 text-[10px] cursor-pointer"
-                  >
-                    {showTgToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                    <span>{showTgToken ? 'Hide' : 'Show'}</span>
-                  </button>
-                </label>
-                <input
-                  type={showTgToken ? 'text' : 'password'}
-                  value={tgBotTokenInput}
-                  onChange={(e) => setTgBotTokenInput(e.target.value)}
-                  placeholder="9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 font-mono focus:outline-none focus:border-sky-400"
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-[10px] text-slate-400 font-bold mb-1">
-                  ADMIN CHAT ID
-                </label>
-                <input
-                  type="text"
-                  value={tgChatIdInput}
-                  onChange={(e) => setTgChatIdInput(e.target.value)}
-                  placeholder="431228008"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-sky-400"
-                />
-              </div>
-
-              <div className="md:col-span-2 flex gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  disabled={savingTgConfig}
+                  disabled={testingTgConfig}
                   onClick={async () => {
                     const cleanTok = tgBotTokenInput.trim();
-                    let cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
+                    const cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
                     const cleanChat = tgChatIdInput.trim() || '431228008';
-                    if (!cleanTok || !cleanTok.includes(':')) {
-                      setTgStatusBanner({ type: 'error', text: 'దయచేసి సరైన Telegram Bot Token ఎంటర్ చేయండి.' });
-                      showError('Invalid Telegram Bot Token format', 'Bot Token Required');
-                      return;
-                    }
-                    setSavingTgConfig(true);
+                    if (!cleanTok) return;
+                    setTestingTgConfig(true);
                     setTgStatusBanner(null);
                     try {
-                      // 1. Live verify with Telegram getMe
-                      const meResp = await fetch(`https://api.telegram.org/bot${cleanTok}/getMe`);
-                      const meData = await meResp.json().catch(() => ({}));
-                      if (!meResp.ok || !meData?.ok) {
-                        setTgStatusBanner({
-                          type: 'error',
-                          text: `Bot Token పనిచేయడం లేదు: ${meData?.description || 'Invalid token'}`
-                        });
-                        showError(meData?.description || 'Invalid Telegram Bot Token', 'Verification Failed');
-                        setSavingTgConfig(false);
-                        return;
-                      }
-                      if (meData?.result?.username) {
-                        cleanUsr = String(meData.result.username).replace(/^@/, '');
-                        setTgBotUsernameInput(`@${cleanUsr}`);
-                      }
-
-                      // 2. Save to local storage & backend API
-                      saveLocalTelegramConfig({ botToken: cleanTok, botUsername: cleanUsr, chatId: cleanChat });
-                      fetch('/api/telegram-config', {
+                      const resp = await fetch(`https://api.telegram.org/bot${cleanTok}/sendMessage`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                          botToken: cleanTok,
-                          botUsername: cleanUsr,
-                          chatId: cleanChat,
-                          autoNotifyOnTelemetry: true
+                          chat_id: cleanChat,
+                          parse_mode: 'HTML',
+                          text: `🤖 <b>E-VEDHIKA TELEGRAM BOT LIVE TEST</b>\n━━━━━━━━━━━━━━━━━━━━━━\n✅ <b>Active Bot:</b> @${cleanUsr}\n🆔 <b>Chat ID:</b> <code>${cleanChat}</code>\n🕒 <b>Time:</b> ${new Date().toLocaleString()}\n━━━━━━━━━━━━━━━━━━━━━━\n<i>అడ్మిన్ ప్యానెల్ నుంచి లైవ్ టెస్ట్ విజయవంతమైంది!</i>`
                         })
-                      }).catch(() => {});
-
-                      // 3. Save to Cloudflare Worker KV if connected
-                      const updatedPolicy: LicensePolicyConfig = {
-                        ...licensePolicy,
-                        telegramBotToken: cleanTok,
-                        telegramBotUsername: cleanUsr,
-                        telegramChatId: cleanChat
-                      };
-                      setLicensePolicy(updatedPolicy);
-                      if (activeCfWorkerUrl && firebaseUser) {
-                        const idToken = await firebaseUser.getIdToken();
-                        await saveWorkerPolicy(activeCfWorkerUrl, idToken, updatedPolicy);
+                      });
+                      const data = await resp.json().catch(() => ({}));
+                      if (resp.ok && data?.ok) {
+                        setTgStatusBanner({ type: 'success', text: `🚀 టెస్ట్ మెసేజ్ @${cleanUsr} కి పంపబడింది!` });
+                        showSuccess(`Test delivered to @${cleanUsr}!`, 'Telegram Test Sent');
+                      } else {
+                        setTgStatusBanner({ type: 'error', text: `విఫలమైంది: ${data?.description || 'Error'}` });
+                        showError(data?.description || 'Failed to send test message', 'Telegram Error');
                       }
-
-                      setTgStatusBanner({
-                        type: 'success',
-                        text: `✅ కొత్త టెలిగ్రామ్ బాట్ (@${cleanUsr}) విజయవంతంగా వెరిఫై అయి సేవ్ చేయబడింది!`
-                      });
-                      showSuccess(`Telegram Bot @${cleanUsr} Saved & Verified!`, 'Telegram Bot Updated');
                     } catch (err: any) {
-                      setTgStatusBanner({
-                        type: 'error',
-                        text: err?.message || 'Failed to save Telegram Bot config'
-                      });
-                      showError(err?.message || 'Failed to save Telegram Bot config', 'Save Error');
+                      setTgStatusBanner({ type: 'error', text: err?.message || 'Network error' });
                     } finally {
-                      setSavingTgConfig(false);
+                      setTestingTgConfig(false);
                     }
                   }}
-                  className="flex-1 bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-2 rounded-xl cursor-pointer transition disabled:opacity-50 text-center"
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-sky-700 text-sky-300 hover:text-white border border-slate-700 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
                 >
-                  {savingTgConfig ? 'Saving...' : '💾 Save Bot'}
+                  <Send className="w-3 h-3" />
+                  <span>{testingTgConfig ? 'Testing...' : 'Test Bot'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTelegramSettings((p) => !p)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>{showTelegramSettings ? 'Close' : 'Bot Settings'}</span>
                 </button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="text-[11px] text-slate-400 font-sans">
-                💡 <strong className="text-slate-200">Tip:</strong> కొత్త బాట్ టోకెన్ పేస్ట్ చేసి <strong className="text-sky-300">💾 Save Bot</strong> నొక్కగానే టెలిగ్రామ్ నుండి ఆటోమేటిక్‌గా బాట్ యూజర్‌నేమ్ వెరిఫై అవుతుంది.
-              </div>
-              <button
-                type="button"
-                disabled={testingTgConfig}
-                onClick={async () => {
-                  const cleanTok = tgBotTokenInput.trim();
-                  const cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
-                  const cleanChat = tgChatIdInput.trim() || '431228008';
-                  if (!cleanTok) return;
-                  setTestingTgConfig(true);
-                  setTgStatusBanner(null);
-                  try {
-                    const resp = await fetch(`https://api.telegram.org/bot${cleanTok}/sendMessage`, {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        chat_id: cleanChat,
-                        parse_mode: 'HTML',
-                        text:
-                          `🤖 <b>E-VEDHIKA TELEGRAM BOT LIVE TEST</b>\n` +
-                          `━━━━━━━━━━━━━━━━━━━━━━\n` +
-                          `✅ <b>Active Bot:</b> @${cleanUsr}\n` +
-                          `🆔 <b>Chat ID:</b> <code>${cleanChat}</code>\n` +
-                          `🕒 <b>Time:</b> ${new Date().toLocaleString()}\n` +
-                          `━━━━━━━━━━━━━━━━━━━━━━\n` +
-                          `<i>మీ కొత్త టెలిగ్రామ్ బాట్ అడ్మిన్ ప్యానెల్ నుండి విజయవంతంగా కనెక్ట్ అయింది!</i>`
-                      })
-                    });
-                    const data = await resp.json().catch(() => ({}));
-                    if (resp.ok && data?.ok) {
-                      setTgStatusBanner({
-                        type: 'success',
-                        text: `🚀 టెస్ట్ మెసేజ్ @${cleanUsr} నుండి మీ టెలిగ్రామ్ (Chat ID: ${cleanChat}) కు పంపబడింది!`
-                      });
-                      showSuccess(`Test message delivered via @${cleanUsr}!`, 'Telegram Test Sent');
-                    } else {
-                      setTgStatusBanner({
-                        type: 'error',
-                        text: `టెస్ట్ మెసేజ్ విఫలమైంది: ${data?.description || 'Please send /start to @' + cleanUsr + ' in Telegram first'}`
-                      });
-                      showError(data?.description || 'Failed to send test message', 'Telegram Test Error');
-                    }
-                  } catch (err: any) {
-                    setTgStatusBanner({ type: 'error', text: err?.message || 'Network error' });
-                  } finally {
-                    setTestingTgConfig(false);
-                  }
-                }}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-sky-700 text-sky-300 hover:text-white border border-slate-700 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
+            {tgStatusBanner && (
+              <div
+                className={`px-3 py-1.5 rounded-xl text-xs font-sans font-bold flex items-center gap-2 border ${
+                  tgStatusBanner.type === 'success'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                    : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                }`}
               >
-                <Send className="w-3.5 h-3.5" />
-                <span>{testingTgConfig ? 'Sending Test...' : '🚀 Send Test Message to Telegram'}</span>
-              </button>
-            </div>
+                {tgStatusBanner.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                )}
+                <span>{tgStatusBanner.text}</span>
+              </div>
+            )}
+
+            {showTelegramSettings && (
+              <div className="pt-3 border-t border-slate-800 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div className="md:col-span-3">
+                    <label className="block text-[10px] text-slate-400 font-bold mb-1">BOT USERNAME</label>
+                    <input
+                      type="text"
+                      value={tgBotUsernameInput}
+                      onChange={(e) => setTgBotUsernameInput(e.target.value)}
+                      placeholder="@UBD_ins_bot"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-sky-300 font-mono focus:outline-none focus:border-sky-400"
+                    />
+                  </div>
+                  <div className="md:col-span-5">
+                    <label className="block text-[10px] text-slate-400 font-bold mb-1 flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1">
+                        <Key className="w-3 h-3 text-sky-400" />
+                        <span>BOT TOKEN</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowTgToken((p) => !p)}
+                        className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 text-[10px] cursor-pointer"
+                      >
+                        {showTgToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        <span>{showTgToken ? 'Hide' : 'Show'}</span>
+                      </button>
+                    </label>
+                    <input
+                      type={showTgToken ? 'text' : 'password'}
+                      value={tgBotTokenInput}
+                      onChange={(e) => setTgBotTokenInput(e.target.value)}
+                      placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 font-mono focus:outline-none focus:border-sky-400"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] text-slate-400 font-bold mb-1">CHAT ID</label>
+                    <input
+                      type="text"
+                      value={tgChatIdInput}
+                      onChange={(e) => setTgChatIdInput(e.target.value)}
+                      placeholder="431228008"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-sky-400"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <button
+                      type="button"
+                      disabled={savingTgConfig}
+                      onClick={async () => {
+                        const cleanTok = tgBotTokenInput.trim();
+                        let cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
+                        const cleanChat = tgChatIdInput.trim() || '431228008';
+                        if (!cleanTok || !cleanTok.includes(':')) {
+                          setTgStatusBanner({ type: 'error', text: 'దయచేసి సరైన Telegram Bot Token ఎంటర్ చేయండి.' });
+                          showError('Invalid Telegram Bot Token format', 'Bot Token Required');
+                          return;
+                        }
+                        setSavingTgConfig(true);
+                        setTgStatusBanner(null);
+                        try {
+                          const meResp = await fetch(`https://api.telegram.org/bot${cleanTok}/getMe`);
+                          const meData = await meResp.json().catch(() => ({}));
+                          if (!meResp.ok || !meData?.ok) {
+                            setTgStatusBanner({ type: 'error', text: `Bot Token పనిచేయడం లేదు: ${meData?.description || 'Invalid token'}` });
+                            showError(meData?.description || 'Invalid Telegram Bot Token', 'Verification Failed');
+                            setSavingTgConfig(false);
+                            return;
+                          }
+                          if (meData?.result?.username) {
+                            cleanUsr = String(meData.result.username).replace(/^@/, '');
+                            setTgBotUsernameInput(`@${cleanUsr}`);
+                          }
+                          saveLocalTelegramConfig({ botToken: cleanTok, botUsername: cleanUsr, chatId: cleanChat });
+                          fetch('/api/telegram-config', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ botToken: cleanTok, botUsername: cleanUsr, chatId: cleanChat, autoNotifyOnTelemetry: true })
+                          }).catch(() => {});
+                          const updatedPolicy: LicensePolicyConfig = {
+                            ...licensePolicy,
+                            telegramBotToken: cleanTok,
+                            telegramBotUsername: cleanUsr,
+                            telegramChatId: cleanChat
+                          };
+                          setLicensePolicy(updatedPolicy);
+                          if (activeCfWorkerUrl && firebaseUser) {
+                            const idToken = await firebaseUser.getIdToken();
+                            await saveWorkerPolicy(activeCfWorkerUrl, idToken, updatedPolicy);
+                          }
+                          setTgStatusBanner({ type: 'success', text: `✅ కొత్త టెలిగ్రామ్ బాట్ (@${cleanUsr}) సేవ్ అయింది!` });
+                          showSuccess(`Telegram Bot @${cleanUsr} Saved!`, 'Telegram Bot Updated');
+                        } catch (err: any) {
+                          setTgStatusBanner({ type: 'error', text: err?.message || 'Failed to save' });
+                          showError(err?.message || 'Failed to save Telegram Bot config', 'Save Error');
+                        } finally {
+                          setSavingTgConfig(false);
+                        }
+                      }}
+                      className="w-full bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-2 rounded-xl cursor-pointer transition disabled:opacity-50 text-center text-xs"
+                    >
+                      {savingTgConfig ? 'Saving...' : '💾 Save Bot'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-xl">
@@ -2103,81 +2061,86 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
-                <div className="flex-1 bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
-                  <div className="text-[11px] font-bold text-cyan-300 shrink-0">
-                    PC ID Control:
-                  </div>
-                  <input
-                    type="text"
-                    aria-label="PC Machine ID"
-                    placeholder="PC Machine ID (ఉదా: EVD-TS-MNCL-01)"
-                    value={bypassPcIdInput}
-                    onChange={(e) => setBypassPcIdInput(e.target.value)}
-                    className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-emerald-300 font-mono"
-                  />
-                  <input
-                    type="text"
-                    aria-label="PC Name or Office Name"
-                    placeholder="PC Name / ఆఫీస్ పేరు (Optional)"
-                    value={bypassPcNameInput}
-                    onChange={(e) => setBypassPcNameInput(e.target.value)}
-                    className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
-                  />
-                  <select
-                    aria-label="Subscription Duration Preset"
-                    value={customActivateDays}
-                    onChange={(e) => setCustomActivateDays(Number(e.target.value) || 30)}
-                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-amber-300 font-bold shrink-0"
-                  >
-                    <option value={30}>+30 Days (1 Mo)</option>
-                    <option value={90}>+90 Days (3 Mo)</option>
-                    <option value={180}>+180 Days (6 Mo)</option>
-                    <option value={365}>+365 Days (1 Yr)</option>
-                  </select>
-                  <button
-                    type="button"
-                    disabled={!bypassPcIdInput.trim() || activatingPcId === resolveExactPcId(bypassPcIdInput)}
-                    onClick={() => handleSetPcFreeBypass(bypassPcIdInput, bypassPcNameInput, true)}
-                    className="bg-violet-600 hover:bg-violet-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
-                  >
-                    Free PC
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!bypassPcIdInput.trim() || activatingPcId === resolveExactPcId(bypassPcIdInput)}
-                    onClick={() => handleActivatePcSubscription({ pcId: bypassPcIdInput, pcName: bypassPcNameInput }, customActivateDays)}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
-                  >
-                    +{customActivateDays}d Paid
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!bypassPcIdInput.trim() || activatingPcId === resolveExactPcId(bypassPcIdInput)}
-                    onClick={() =>
-                      setConfirmResetPc({
-                        pcId: resolveExactPcId(bypassPcIdInput),
-                        pcName: bypassPcNameInput.trim() || resolveExactPcId(bypassPcIdInput)
-                      })
-                    }
-                    className="bg-slate-800 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/40 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0 inline-flex items-center gap-1"
-                    title="Reset Trial / Clear custom license for this PC ID"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset Trial</span>
-                  </button>
+              {/* Row 1: Quick PC License Controls */}
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center gap-2.5">
+                <div className="text-[11px] font-bold text-cyan-300 shrink-0">
+                  PC ID Control:
                 </div>
+                <input
+                  type="text"
+                  aria-label="PC Machine ID"
+                  placeholder="PC Machine ID (e.g. EVD-TS-MNCL-01)"
+                  value={bypassPcIdInput}
+                  onChange={(e) => setBypassPcIdInput(e.target.value)}
+                  className="w-48 sm:w-56 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-emerald-300 font-mono"
+                />
+                <input
+                  type="text"
+                  aria-label="PC Name or Office Name"
+                  placeholder="PC Name / Office Name (Optional)"
+                  value={bypassPcNameInput}
+                  onChange={(e) => setBypassPcNameInput(e.target.value)}
+                  className="w-48 sm:w-56 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                />
+                <select
+                  aria-label="Subscription Duration Preset"
+                  value={customActivateDays}
+                  onChange={(e) => setCustomActivateDays(Number(e.target.value) || 30)}
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-amber-300 font-bold shrink-0"
+                >
+                  <option value={30}>+30 Days (1 Mo)</option>
+                  <option value={90}>+90 Days (3 Mo)</option>
+                  <option value={180}>+180 Days (6 Mo)</option>
+                  <option value={365}>+365 Days (1 Yr)</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={!bypassPcIdInput.trim() || activatingPcId === resolveExactPcId(bypassPcIdInput)}
+                  onClick={() => handleSetPcFreeBypass(bypassPcIdInput, bypassPcNameInput, true)}
+                  className="bg-violet-600 hover:bg-violet-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  Free PC
+                </button>
+                <button
+                  type="button"
+                  disabled={!bypassPcIdInput.trim() || activatingPcId === resolveExactPcId(bypassPcIdInput)}
+                  onClick={() => handleActivatePcSubscription({ pcId: bypassPcIdInput, pcName: bypassPcNameInput }, customActivateDays)}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  +{customActivateDays}d Paid
+                </button>
+                <button
+                  type="button"
+                  disabled={!bypassPcIdInput.trim() || activatingPcId === resolveExactPcId(bypassPcIdInput)}
+                  onClick={() =>
+                    setConfirmResetPc({
+                      pcId: resolveExactPcId(bypassPcIdInput),
+                      pcName: bypassPcNameInput.trim() || resolveExactPcId(bypassPcIdInput)
+                    })
+                  }
+                  className="bg-slate-800 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/40 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0 inline-flex items-center gap-1"
+                  title="Reset Trial / Clear custom license for this PC ID"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Trial</span>
+                </button>
+              </div>
 
-                <div className="relative lg:w-64">
+              {/* Row 2: Search Bar & Count Summary */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+                <div className="relative flex-1 max-w-md">
                   <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     aria-label="Search managed PCs"
                     value={pcSearchFilter}
                     onChange={(e) => setPcSearchFilter(e.target.value)}
-                    placeholder="Search PC Name, ID, District..."
-                    className="w-full h-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                    placeholder="Search PC Name, ID, District, Operator..."
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                   />
+                </div>
+                <div className="text-[11px] text-slate-400 font-sans flex items-center gap-2 shrink-0">
+                  <span>Filtered: <strong className="text-white">{pcSearchFilter.trim() ? 'Searching' : 'All'}</strong></span>
                 </div>
               </div>
             </div>

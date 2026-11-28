@@ -76,11 +76,11 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     >
       {children}
       {/* Toast Notification Floating Container */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+      <div className="fixed top-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-3 p-4 rounded-xl shadow-2xl border transition-all transform translate-y-0 animate-in fade-in slide-in-from-bottom-3 duration-300 ${
+            className={`pointer-events-auto flex items-start gap-3 p-4 rounded-xl shadow-2xl border transition-all transform translate-y-0 animate-in fade-in slide-in-from-top-3 duration-300 ${
               toast.type === 'success'
                 ? 'bg-slate-900/95 border-emerald-500/50 text-white shadow-emerald-950/40'
                 : toast.type === 'error'
