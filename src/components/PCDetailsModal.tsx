@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  X, Laptop, ShieldCheck, RefreshCw, Download, Search
+  X, Laptop, ShieldCheck, RefreshCw, Download, Search, Sparkles
 } from 'lucide-react';
 import { resolvePcModalDisplay, filterPcModalReports } from '../utils/reportHelpers';
 
@@ -121,6 +121,14 @@ export const PCDetailsModal: React.FC<PCDetailsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <a
+              href={`/admin/?section=pc-lookup&pc=${encodeURIComponent(pc.pcId)}`}
+              className="bg-gradient-to-r from-cyan-600 via-sky-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white px-3 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow cursor-pointer font-mono"
+              title="Open Complete 360° PC Horoscope in Admin Panel"
+            >
+              <Sparkles className="w-4 h-4 text-cyan-200" />
+              <span>PC జాతకం</span>
+            </a>
             {!window.location.hostname.endsWith('github.io') && (
               <button
                 type="button"

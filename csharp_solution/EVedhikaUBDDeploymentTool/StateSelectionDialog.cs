@@ -162,14 +162,14 @@ namespace EVedhikaUBDDeploymentTool
             // Card 2: e-Gramaswaraj PFMS (Coming Soon)
             cardPfms = new Panel();
             cardPfms.Bounds = new Rectangle(24, cardY, cardW, 115);
-            cardPfms.BackColor = Color.FromArgb(30, 41, 59);
+            cardPfms.BackColor = Color.FromArgb(20, 27, 45); // Darker locked background
             cardPfms.Cursor = Cursors.Hand;
             cardPfms.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
 
             Label lblPfmsTitle = new Label();
-            lblPfmsTitle.Text = "○  e-Gramaswaraj PFMS (Central Payment Portal)";
-            lblPfmsTitle.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-            lblPfmsTitle.ForeColor = Color.FromArgb(203, 213, 225);
+            lblPfmsTitle.Text = "[ 🔒 LOCKED ]  e-Gramaswaraj PFMS (Central Payment Portal)";
+            lblPfmsTitle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            lblPfmsTitle.ForeColor = Color.FromArgb(148, 163, 184); // Slate 400
             lblPfmsTitle.Bounds = new Rectangle(14, 12, 460, 26);
             lblPfmsTitle.Cursor = Cursors.Hand;
             lblPfmsTitle.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
@@ -179,14 +179,14 @@ namespace EVedhikaUBDDeploymentTool
             lblPfmsBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
             lblPfmsBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
             lblPfmsBadge.ForeColor = Color.FromArgb(251, 191, 36);
-            lblPfmsBadge.Bounds = new Rectangle(36, 42, 280, 18);
+            lblPfmsBadge.Bounds = new Rectangle(14, 42, 320, 18);
             cardPfms.Controls.Add(lblPfmsBadge);
 
             Label lblPfmsDesc = new Label();
             lblPfmsDesc.Text = "Digital payment gateway & voucher approvals for e-Gramaswaraj PFMS.\n(Currently under construction. Will be released in an upcoming update).";
             lblPfmsDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblPfmsDesc.ForeColor = Color.FromArgb(148, 163, 184);
-            lblPfmsDesc.Bounds = new Rectangle(36, 62, 440, 42);
+            lblPfmsDesc.ForeColor = Color.FromArgb(100, 116, 139);
+            lblPfmsDesc.Bounds = new Rectangle(14, 62, 460, 42);
             lblPfmsDesc.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
             cardPfms.Controls.Add(lblPfmsDesc);
 
@@ -196,14 +196,14 @@ namespace EVedhikaUBDDeploymentTool
             // Card 3: UBD & PFMS Combined
             cardCombo = new Panel();
             cardCombo.Bounds = new Rectangle(24, cardY, cardW, 115);
-            cardCombo.BackColor = Color.FromArgb(30, 41, 59);
+            cardCombo.BackColor = Color.FromArgb(20, 27, 45); // Darker locked background
             cardCombo.Cursor = Cursors.Hand;
             cardCombo.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
 
             Label lblComboTitle = new Label();
-            lblComboTitle.Text = "○  UBD & PFMS Combined Suite (All-In-One)";
-            lblComboTitle.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-            lblComboTitle.ForeColor = Color.FromArgb(203, 213, 225);
+            lblComboTitle.Text = "[ 🔒 LOCKED ]  UBD & PFMS Combined Suite (All-In-One)";
+            lblComboTitle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            lblComboTitle.ForeColor = Color.FromArgb(148, 163, 184);
             lblComboTitle.Bounds = new Rectangle(14, 12, 460, 26);
             lblComboTitle.Cursor = Cursors.Hand;
             lblComboTitle.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
@@ -213,14 +213,14 @@ namespace EVedhikaUBDDeploymentTool
             lblComboBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
             lblComboBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
             lblComboBadge.ForeColor = Color.FromArgb(251, 191, 36);
-            lblComboBadge.Bounds = new Rectangle(36, 42, 280, 18);
+            lblComboBadge.Bounds = new Rectangle(14, 42, 320, 18);
             cardCombo.Controls.Add(lblComboBadge);
 
             Label lblComboDesc = new Label();
-            lblComboDesc.Text = "Unified dual suite for both UBD Registrations and PFMS Payments.\n(Coming soon in a future release).";
+            lblComboDesc.Text = "Unified dual suite for both UBD Registrations and PFMS Payments.\n(Currently under construction. Will be released in an upcoming update).";
             lblComboDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblComboDesc.ForeColor = Color.FromArgb(148, 163, 184);
-            lblComboDesc.Bounds = new Rectangle(36, 62, 440, 42);
+            lblComboDesc.ForeColor = Color.FromArgb(100, 116, 139);
+            lblComboDesc.Bounds = new Rectangle(14, 62, 460, 42);
             lblComboDesc.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
             cardCombo.Controls.Add(lblComboDesc);
 

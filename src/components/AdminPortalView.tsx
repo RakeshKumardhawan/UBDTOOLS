@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut } from 'lucide-react';
+import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut, Sparkles } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, googleProvider, signInWithPopup, signOut, ADMIN_EMAIL } from '../firebase';
 import { ReportCenter } from './ReportCenter';
 import { PaymentLicenseHubView } from './PaymentLicenseHubView';
+import { PcHoroscopeView } from './PcHoroscopeView';
 
 interface AdminErrorBoundaryState {
   hasError: boolean;
@@ -48,7 +49,7 @@ class AdminErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 }
 
 interface AdminPortalViewProps {
-  initialSection?: 'reports' | 'payments';
+  initialSection?: 'reports' | 'payments' | 'pc-lookup';
   onExitAdmin?: () => void;
 }
 
@@ -56,10 +57,26 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   initialSection = 'reports',
   onExitAdmin
 }) => {
-  const [section, setSection] = useState<'reports' | 'payments'>(() => {
+  const [targetPcId, setTargetPcId] = useState<string>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('pc') || params.get('pcId') || '';
+    } catch {}
+    return '';
+  });
+
+  const [section, setSection] = useState<'reports' | 'payments' | 'pc-lookup'>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const pathLower = window.location.pathname.toLowerCase();
+      if (
+        params.get('section') === 'pc-lookup' ||
+        params.get('section') === 'horoscope' ||
+        params.get('section') === 'pc-horoscope' ||
+        params.get('pc')
+      ) {
+        return 'pc-lookup';
+      }
       if (
         pathLower.endsWith('/admin/payments') ||
         params.get('pay') === '1' ||
@@ -132,6 +149,18 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   }, []);
 
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const sec = params.get('section');
+      if (sec === 'payments' || sec === 'admin-license' || params.get('pay') === '1') {
+        setSection('payments');
+        return;
+      }
+      if (sec === 'pc-lookup' || sec === 'horoscope' || sec === 'pc-horoscope' || params.get('pc')) {
+        setSection('pc-lookup');
+        return;
+      }
+    } catch {}
     setSection(initialSection);
   }, [initialSection]);
 
@@ -139,23 +168,31 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     const prevTitle = document.title;
     document.title = !isVerifiedAdmin
       ? 'E-Vedhika Admin Portal — Secure Login'
-      : section === 'payments'
-        ? 'E-Vedhika Admin Portal — Payments & License Control'
-        : 'E-Vedhika Admin Portal — Live PC Reports';
+      : section === 'pc-lookup'
+        ? 'E-Vedhika Admin Portal — PC Horoscope (జాతకం)'
+        : section === 'payments'
+          ? 'E-Vedhika Admin Portal — Payments & License Control'
+          : 'E-Vedhika Admin Portal — Live PC Reports';
     return () => {
       document.title = prevTitle;
     };
   }, [section, isVerifiedAdmin]);
 
-  const switchSection = (next: 'reports' | 'payments') => {
+  const switchSection = (next: 'reports' | 'payments' | 'pc-lookup', pcId?: string) => {
     setSection(next);
+    if (pcId) setTargetPcId(pcId);
     try {
       const url = new URL(window.location.href);
       if (next === 'payments') {
         url.searchParams.set('section', 'payments');
+        url.searchParams.delete('pc');
+      } else if (next === 'pc-lookup') {
+        url.searchParams.set('section', 'pc-lookup');
+        if (pcId) url.searchParams.set('pc', pcId);
       } else {
         url.searchParams.delete('section');
         url.searchParams.delete('pay');
+        url.searchParams.delete('pc');
       }
       window.history.replaceState({}, '', url.toString());
     } catch {}
@@ -294,11 +331,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     E-VEDHIKA ADMIN PORTAL
                   </span>
                   <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono font-bold text-emerald-300">
-                    REPORTS &amp; PAYMENTS ONLY
+                    REPORTS • PAYMENTS • PC HOROSCOPE
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Live PC రిపోర్టులు &amp; పేమెంట్లు — Admin: {firebaseUser?.email}
+                  Live PC రిపోర్టులు, పేమెంట్లు &amp; PC జాతకం — Admin: {firebaseUser?.email}
                 </p>
               </div>
             </div>
@@ -342,6 +379,20 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
             <button
               type="button"
+              onClick={() => switchSection('pc-lookup')}
+              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                section === 'pc-lookup'
+                  ? 'bg-gradient-to-r from-cyan-600 via-sky-600 to-emerald-600 text-white shadow-lg ring-2 ring-cyan-400/40'
+                  : 'bg-slate-900 text-cyan-300 hover:text-white border border-cyan-500/30'
+              }`}
+              title="Inspect Complete PC Horoscope & Hardware History"
+            >
+              <Sparkles className="w-4 h-4 shrink-0 text-cyan-300" />
+              <span>PC Horoscope (PC జాతకం)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 switchSection('payments');
                 setTimeout(() => {
@@ -352,7 +403,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               className="px-3 py-1.5 rounded-xl bg-sky-950/80 hover:bg-sky-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-200 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
               title="Change Telegram Bot Token & Username (@UBD_ins_bot)"
             >
-              <span>🤖 Telegram Bot Setup</span>
+              <span>🤖 Telegram Bot</span>
             </button>
 
             <button
@@ -377,13 +428,26 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         </div>
       </header>
 
-      {/* Main Content: ONLY Reports OR Payments */}
+      {/* Main Content: Reports, Payments, OR PC Horoscope */}
       <main className="flex-1 w-full">
         <AdminErrorBoundary>
           {section === 'reports' ? (
             <ReportCenter />
-          ) : (
+          ) : section === 'payments' ? (
             <PaymentLicenseHubView defaultSubTab="admin-controls" />
+          ) : (
+            <PcHoroscopeView
+              initialPcId={targetPcId}
+              onSelectPcId={(id) => {
+                setTargetPcId(id);
+                try {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('pc', id);
+                  window.history.replaceState({}, '', url.toString());
+                } catch {}
+              }}
+              onOpenPayments={() => switchSection('payments')}
+            />
           )}
         </AdminErrorBoundary>
       </main>

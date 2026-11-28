@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { CreditCard, ShieldCheck, LogOut, QrCode, SlidersHorizontal, Copy, Search, Download, Link2, Cloud, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, RotateCcw, Trash2, Bot, Send, Eye, EyeOff, Key } from 'lucide-react';
+import { CreditCard, ShieldCheck, LogOut, QrCode, SlidersHorizontal, Copy, Search, Download, Link2, Cloud, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, RotateCcw, Trash2, Bot, Send, Eye, EyeOff, Key, Sparkles } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { useToast } from './Toast';
 import { PublicPaymentCheckout } from './PublicPaymentCheckout';
@@ -2293,6 +2293,21 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                               <RotateCcw className="w-3 h-3" />
                               <span>Reset Trial</span>
                             </button>
+                            <a
+                              href={`/admin/?section=pc-lookup&pc=${encodeURIComponent(cleanId)}`}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                const url = new URL(window.location.href);
+                                url.searchParams.set('section', 'pc-lookup');
+                                url.searchParams.set('pc', cleanId);
+                                window.location.href = url.toString();
+                              }}
+                              className="bg-sky-950 hover:bg-sky-700 text-sky-300 hover:text-white border border-sky-500/40 px-2.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 transition shadow"
+                              title="View full 360° Horoscope & History for this PC"
+                            >
+                              <Sparkles className="w-3 h-3 text-cyan-300" />
+                              <span>జాతకం</span>
+                            </a>
                           </td>
                         </tr>
                       );

@@ -66,18 +66,45 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
                 try
                 {
+                    using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"Software\EVedhika"))
+                    {
+                        if (key != null)
+                        {
+                            key.SetValue("SelectedState", _configuredState);
+                            key.SetValue("SelectedDistrict", _configuredDistrict);
+                            key.SetValue("SelectedMandalName", _configuredMandal);
+                            key.SetValue("SelectedOfficeName", _configuredOfficeName);
+                            key.SetValue("SelectedOperatorName", _configuredOperatorName);
+                            key.SetValue("FormattedOfficeLocation", formattedLoc);
+                            key.SetValue("SetupWizardCompleted", "true");
+                        }
+                    }
+                }
+                catch { }
+
+                string[] profileLines = new string[] {
+                    "State=" + _configuredState,
+                    "District=" + _configuredDistrict,
+                    "MandalName=" + _configuredMandal,
+                    "OfficeName=" + _configuredOfficeName,
+                    "OperatorName=" + _configuredOperatorName,
+                    "FormattedLocation=" + formattedLoc,
+                    "SetupWizardCompleted=true"
+                };
+
+                try
+                {
+                    string localDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EVedhika");
+                    if (!Directory.Exists(localDir)) Directory.CreateDirectory(localDir);
+                    File.WriteAllLines(Path.Combine(localDir, "office_profile.txt"), profileLines);
+                }
+                catch { }
+
+                try
+                {
                     string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
                     if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                    string profileFile = Path.Combine(dir, "office_profile.txt");
-                    File.WriteAllLines(profileFile, new string[] {
-                        "State=" + _configuredState,
-                        "District=" + _configuredDistrict,
-                        "MandalName=" + _configuredMandal,
-                        "OfficeName=" + _configuredOfficeName,
-                        "OperatorName=" + _configuredOperatorName,
-                        "FormattedLocation=" + formattedLoc,
-                        "SetupWizardCompleted=true"
-                    });
+                    File.WriteAllLines(Path.Combine(dir, "office_profile.txt"), profileLines);
                 }
                 catch { }
             }
@@ -86,7 +113,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
         private static void EnsureConfiguredOfficeProfileLoaded()
         {
-            if (!string.IsNullOrEmpty(_configuredDistrict) || !string.IsNullOrEmpty(_configuredOfficeName))
+            if (!string.IsNullOrEmpty(_configuredDistrict) && !string.IsNullOrEmpty(_configuredMandal))
                 return;
 
             try
@@ -95,35 +122,63 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 {
                     if (key != null)
                     {
-                        _configuredState = Convert.ToString(key.GetValue("SelectedState", ""));
-                        _configuredDistrict = Convert.ToString(key.GetValue("SelectedDistrict", ""));
-                        _configuredMandal = Convert.ToString(key.GetValue("SelectedMandalName", ""));
-                        _configuredOfficeName = Convert.ToString(key.GetValue("SelectedOfficeName", ""));
-                        _configuredOperatorName = Convert.ToString(key.GetValue("SelectedOperatorName", ""));
+                        _configuredState = Convert.ToString(key.GetValue("SelectedState", _configuredState ?? ""));
+                        _configuredDistrict = Convert.ToString(key.GetValue("SelectedDistrict", _configuredDistrict ?? ""));
+                        _configuredMandal = Convert.ToString(key.GetValue("SelectedMandalName", _configuredMandal ?? ""));
+                        _configuredOfficeName = Convert.ToString(key.GetValue("SelectedOfficeName", _configuredOfficeName ?? ""));
+                        _configuredOperatorName = Convert.ToString(key.GetValue("SelectedOperatorName", _configuredOperatorName ?? ""));
                     }
                 }
             }
             catch { }
 
-            if (string.IsNullOrEmpty(_configuredDistrict) && string.IsNullOrEmpty(_configuredOfficeName))
+            if (string.IsNullOrEmpty(_configuredDistrict) || string.IsNullOrEmpty(_configuredMandal))
             {
                 try
                 {
-                    string profileFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "office_profile.txt");
-                    if (File.Exists(profileFile))
+                    using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"Software\EVedhika"))
                     {
-                        string[] lines = File.ReadAllLines(profileFile);
-                        foreach (string line in lines)
+                        if (key != null)
                         {
-                            if (line.StartsWith("State=")) _configuredState = line.Substring("State=".Length).Trim();
-                            else if (line.StartsWith("District=")) _configuredDistrict = line.Substring("District=".Length).Trim();
-                            else if (line.StartsWith("MandalName=")) _configuredMandal = line.Substring("MandalName=".Length).Trim();
-                            else if (line.StartsWith("OfficeName=")) _configuredOfficeName = line.Substring("OfficeName=".Length).Trim();
-                            else if (line.StartsWith("OperatorName=")) _configuredOperatorName = line.Substring("OperatorName=".Length).Trim();
+                            _configuredState = Convert.ToString(key.GetValue("SelectedState", _configuredState ?? ""));
+                            _configuredDistrict = Convert.ToString(key.GetValue("SelectedDistrict", _configuredDistrict ?? ""));
+                            _configuredMandal = Convert.ToString(key.GetValue("SelectedMandalName", _configuredMandal ?? ""));
+                            _configuredOfficeName = Convert.ToString(key.GetValue("SelectedOfficeName", _configuredOfficeName ?? ""));
+                            _configuredOperatorName = Convert.ToString(key.GetValue("SelectedOperatorName", _configuredOperatorName ?? ""));
                         }
                     }
                 }
                 catch { }
+            }
+
+            if (string.IsNullOrEmpty(_configuredDistrict) || string.IsNullOrEmpty(_configuredMandal))
+            {
+                string[] paths = new string[] {
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EVedhika", "office_profile.txt"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "office_profile.txt")
+                };
+
+                foreach (string path in paths)
+                {
+                    try
+                    {
+                        if (File.Exists(path))
+                        {
+                            string[] lines = File.ReadAllLines(path);
+                            foreach (string line in lines)
+                            {
+                                if (line.StartsWith("State=")) _configuredState = line.Substring("State=".Length).Trim();
+                                else if (line.StartsWith("District=")) _configuredDistrict = line.Substring("District=".Length).Trim();
+                                else if (line.StartsWith("MandalName=")) _configuredMandal = line.Substring("MandalName=".Length).Trim();
+                                else if (line.StartsWith("OfficeName=")) _configuredOfficeName = line.Substring("OfficeName=".Length).Trim();
+                                else if (line.StartsWith("OperatorName=")) _configuredOperatorName = line.Substring("OperatorName=".Length).Trim();
+                            }
+                            if (!string.IsNullOrEmpty(_configuredDistrict) && !string.IsNullOrEmpty(_configuredMandal))
+                                break;
+                        }
+                    }
+                    catch { }
+                }
             }
         }
 
@@ -153,6 +208,10 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         public static bool IsOfficeProfileConfigured()
         {
             EnsureConfiguredOfficeProfileLoaded();
+
+            if (!string.IsNullOrEmpty(_configuredDistrict) && !string.IsNullOrEmpty(_configuredMandal))
+                return true;
+
             try
             {
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\EVedhika"))
@@ -162,12 +221,41 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                         string completed = Convert.ToString(key.GetValue("SetupWizardCompleted", ""));
                         if (string.Equals(completed, "true", StringComparison.OrdinalIgnoreCase))
                             return true;
+                        string dist = Convert.ToString(key.GetValue("SelectedDistrict", ""));
+                        if (!string.IsNullOrEmpty(dist))
+                            return true;
                     }
                 }
             }
             catch { }
 
-            return !string.IsNullOrEmpty(_configuredDistrict) && !string.IsNullOrEmpty(_configuredMandal) && !string.IsNullOrEmpty(_configuredOperatorName);
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"Software\EVedhika"))
+                {
+                    if (key != null)
+                    {
+                        string completed = Convert.ToString(key.GetValue("SetupWizardCompleted", ""));
+                        if (string.Equals(completed, "true", StringComparison.OrdinalIgnoreCase))
+                            return true;
+                        string dist = Convert.ToString(key.GetValue("SelectedDistrict", ""));
+                        if (!string.IsNullOrEmpty(dist))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string localProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EVedhika", "office_profile.txt");
+                if (File.Exists(localProfile)) return true;
+                string commonProfile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "office_profile.txt");
+                if (File.Exists(commonProfile)) return true;
+            }
+            catch { }
+
+            return !string.IsNullOrEmpty(_configuredDistrict);
         }
 
         public static string GetConfiguredState(string fallbackState = "Telangana")
