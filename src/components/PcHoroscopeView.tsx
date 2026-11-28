@@ -232,7 +232,7 @@ export const PcHoroscopeView: React.FC<PcHoroscopeViewProps> = ({
     });
 
     // Also include any PC from licenses that might not be in installed_pcs
-    Object.values(pcLicensesMap).forEach((lic) => {
+    Object.values(pcLicensesMap).forEach((lic: any) => {
       const k = String(lic.pcId || '').trim().toUpperCase();
       if (k && !map.has(k)) {
         map.set(k, {
