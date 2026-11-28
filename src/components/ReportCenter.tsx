@@ -1638,6 +1638,14 @@ export const ReportCenter: React.FC = () => {
                             >
                               Inspect ➔
                             </button>
+                            <a
+                              href={`/admin/?section=pc-lookup&pc=${encodeURIComponent(pc.pcId)}`}
+                              className="bg-cyan-500/20 hover:bg-cyan-600 text-cyan-200 hover:text-white border border-cyan-500/40 px-2 py-1 rounded-lg text-[10px] font-bold transition inline-flex items-center gap-1 whitespace-nowrap"
+                              title="View full 360° PC Horoscope & History (PC జాతకం)"
+                            >
+                              <Sparkles className="w-3 h-3 text-cyan-300" />
+                              <span>జాతకం</span>
+                            </a>
                             <button
                               type="button"
                               aria-label={`Delete PC ${pc.pcName || pcIdStr}`}
@@ -1761,6 +1769,14 @@ export const ReportCenter: React.FC = () => {
                           >
                             Inspect ➔
                           </button>
+                          <a
+                            href={`/admin/?section=pc-lookup&pc=${encodeURIComponent(pc.pcId)}`}
+                            className="bg-cyan-500/20 hover:bg-cyan-600 text-cyan-200 hover:text-white border border-cyan-500/40 px-2 py-1 rounded-lg text-[10px] font-bold transition inline-flex items-center gap-1 whitespace-nowrap"
+                            title="View full 360° PC Horoscope & History (PC జాతకం)"
+                          >
+                            <Sparkles className="w-3 h-3 text-cyan-300" />
+                            <span>జాతకం</span>
+                          </a>
                           <button
                             type="button"
                             aria-label={`Delete online PC ${pc.pcName || pc.pcId}`}
