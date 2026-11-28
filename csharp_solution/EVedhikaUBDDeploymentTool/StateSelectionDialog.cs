@@ -355,17 +355,15 @@ namespace EVedhikaUBDDeploymentTool
 
             // 3. Mandal
             Label lblMandal = new Label();
-            lblMandal.Text = "3. Select / Enter Mandal Name *:";
+            lblMandal.Text = "3. Select Mandal *:";
             lblMandal.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblMandal.ForeColor = Color.FromArgb(56, 189, 248);
             lblMandal.Bounds = new Rectangle(24, yPos, 492, 18);
             pnlStep2.Controls.Add(lblMandal);
 
             cboMandal = new ComboBox();
-            cboMandal.DropDownStyle = ComboBoxStyle.DropDown;
-            cboMandal.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
-            cboMandal.AutoCompleteSource = AutoCompleteSource.ListItems;
-            cboMandal.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            cboMandal.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboMandal.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             cboMandal.BackColor = Color.FromArgb(30, 41, 59);
             cboMandal.ForeColor = Color.White;
             cboMandal.Bounds = new Rectangle(24, yPos + 20, 492, 26);
@@ -564,13 +562,14 @@ namespace EVedhikaUBDDeploymentTool
                 return;
             }
 
-            string mandal = cboMandal.Text.Trim();
-            if (string.IsNullOrEmpty(mandal) || mandal.StartsWith("--"))
+            if (cboMandal.SelectedIndex <= 0 || cboMandal.SelectedItem == null || cboMandal.SelectedItem.ToString().StartsWith("--"))
             {
-                MessageBox.Show("Please enter or select your Mandal Name.", "Mandal Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                cboMandal.Focus();
+                MessageBox.Show("Please select your Mandal.", "Mandal Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cboMandal.DroppedDown = true;
                 return;
             }
+
+            string mandal = cboMandal.SelectedItem.ToString().Trim();
 
             string userName = txtUserName.Text.Trim();
             if (string.IsNullOrEmpty(userName))
