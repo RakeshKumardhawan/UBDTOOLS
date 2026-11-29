@@ -66,7 +66,7 @@ function MainAppContent() {
       const resolved = resolveRouteFromLocation(window.location.pathname, window.location.search, window.location.hash);
       if (resolved.tab) return resolved.tab as NavigationTab;
     }
-    return 'dashboard';
+    return 'admin-portal';
   });
   const [adminInitialSection, setAdminInitialSection] = useState<'reports' | 'payments'>(() => {
     if (typeof window !== 'undefined') {
@@ -111,18 +111,29 @@ function MainAppContent() {
   });
 
   // State & Service Setup Wizard Modal
+  // STRICT RULE: Never show automatically on the main admin portal or deployment app!
+  // Dedicated preview link: Only open if explicitly requested via ?preview=setup, ?preview=wizard, ?setup=1, or /preview
   const [showSetupWizard, setShowSetupWizard] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('evedhika_configured_service');
       const params = new URLSearchParams(window.location.search);
-      if (params.get('setup') === '1') return true;
-      return !saved;
+      const isExplicitPreview =
+        params.get('setup') === '1' ||
+        params.get('preview') === 'setup' ||
+        params.get('preview') === 'wizard' ||
+        window.location.pathname.toLowerCase().includes('/preview');
+      return Boolean(isExplicitPreview);
     }
     return false;
   });
 
   const handleWizardComplete = (data: SetupRegistrationData) => {
     setShowSetupWizard(false);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('preview');
+      url.searchParams.delete('setup');
+      window.history.replaceState({}, '', url.toString());
+    } catch {}
     // Sync profile according to chosen state
     const targetProfileId = data.state === 'Andhra Pradesh' ? 'ubd-portal-ap' : 'ubd-portal-ts';
     const found = departmentProfiles.find(p => p.id === targetProfileId);
@@ -131,9 +142,19 @@ function MainAppContent() {
       localStorage.setItem('evedhika_selected_profile_id', found.id);
     }
     showSuccess(
-      `${data.state} (${data.district} • ${data.mandal}) కార్యాలయం రిజిస్టర్ అయింది! ${data.userName} (${data.designation}) లాగిన్ అయ్యారు.`,
-      'కార్యాలయ వివరాలు సేవ్ అయ్యాయి'
+      `${data.state} (${data.district} • ${data.mandal}) office configured! ${data.userName} (${data.designation}) is ready.`,
+      'Office Profile Configured'
     );
+  };
+
+  const handleWizardClose = () => {
+    setShowSetupWizard(false);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('preview');
+      url.searchParams.delete('setup');
+      window.history.replaceState({}, '', url.toString());
+    } catch {}
   };
 
   useEffect(() => {
@@ -771,10 +792,18 @@ Report Timestamp: ${reportDate}
 
   if (activeTab === 'admin-portal') {
     return (
-      <AdminPortalView
-        initialSection={adminInitialSection}
-        onExitAdmin={() => changeTab('dashboard')}
-      />
+      <>
+        <AdminPortalView
+          initialSection={adminInitialSection}
+          onExitAdmin={() => changeTab('dashboard')}
+        />
+        {showSetupWizard && (
+          <ServiceStateWizard
+            onComplete={handleWizardComplete}
+            onClose={handleWizardClose}
+          />
+        )}
+      </>
     );
   }
 
@@ -1010,11 +1039,11 @@ Report Timestamp: ${reportDate}
 
       <Footer onToggleConsole={() => setIsSystemPanelOpen(prev => !prev)} />
 
-      {/* Service & State Registration Wizard Modal */}
+      {/* Service & State Registration Wizard Modal (Preview Link Only) */}
       {showSetupWizard && (
         <ServiceStateWizard
           onComplete={handleWizardComplete}
-          onSkip={() => setShowSetupWizard(false)}
+          onClose={handleWizardClose}
         />
       )}
     </div>

@@ -576,6 +576,9 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       upiId: cleanUpi,
       paymentLinkUrl: cleanLink,
       paymentNote: cleanNote || DEFAULT_LICENSE_POLICY.paymentNote,
+      telegramBotToken: cleanTgToken,
+      telegramBotUsername: cleanTgUser,
+      telegramChatId: cleanTgChat,
       updatedAt: serverTimestamp()
     };
 
@@ -1547,24 +1550,53 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                         setSavingTgConfig(true);
                         setTgStatusBanner(null);
                         try {
-                          const meResp = await fetch(`https://api.telegram.org/bot${cleanTok}/getMe`);
-                          const meData = await meResp.json().catch(() => ({}));
-                          if (!meResp.ok || !meData?.ok) {
-                            setTgStatusBanner({ type: 'error', text: `Bot Token పనిచేయడం లేదు: ${meData?.description || 'Invalid token'}` });
-                            showError(meData?.description || 'Invalid Telegram Bot Token', 'Verification Failed');
-                            setSavingTgConfig(false);
-                            return;
+                          // Best-effort live verify with Telegram Bot API (catches CORS / ISP blocks gracefully)
+                          try {
+                            const meResp = await fetch(`https://api.telegram.org/bot${cleanTok}/getMe`);
+                            if (meResp.ok) {
+                              const meData = await meResp.json().catch(() => ({}));
+                              if (meData?.ok && meData?.result?.username) {
+                                cleanUsr = String(meData.result.username).replace(/^@/, '');
+                                setTgBotUsernameInput(`@${cleanUsr}`);
+                              }
+                            }
+                          } catch (tgNetErr) {
+                            console.warn('Direct Telegram getMe note (CORS / Indian ISP block):', tgNetErr);
                           }
-                          if (meData?.result?.username) {
-                            cleanUsr = String(meData.result.username).replace(/^@/, '');
-                            setTgBotUsernameInput(`@${cleanUsr}`);
-                          }
+
+                          // 1. Save to LocalStorage immediately
                           saveLocalTelegramConfig({ botToken: cleanTok, botUsername: cleanUsr, chatId: cleanChat });
+
+                          // 2. Mirror to Local Express server if available
                           fetch('/api/telegram-config', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ botToken: cleanTok, botUsername: cleanUsr, chatId: cleanChat, autoNotifyOnTelemetry: true })
                           }).catch(() => {});
+
+                          // 3. Save to Firestore app_settings (telegram & licensing)
+                          try {
+                            await setDoc(doc(db, 'app_settings', 'telegram'), {
+                              botToken: cleanTok,
+                              botUsername: cleanUsr,
+                              chatId: cleanChat,
+                              updatedAt: serverTimestamp()
+                            }, { merge: true });
+                          } catch (fsErr) {
+                            console.warn('Firestore telegram save note:', fsErr);
+                          }
+
+                          try {
+                            await setDoc(doc(db, 'app_settings', 'licensing'), {
+                              telegramBotToken: cleanTok,
+                              telegramBotUsername: cleanUsr,
+                              telegramChatId: cleanChat,
+                              updatedAt: serverTimestamp()
+                            }, { merge: true });
+                          } catch (fsErr) {
+                            console.warn('Firestore licensing telegram save note:', fsErr);
+                          }
+
                           const updatedPolicy: LicensePolicyConfig = {
                             ...licensePolicy,
                             telegramBotToken: cleanTok,
@@ -1572,11 +1604,15 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                             telegramChatId: cleanChat
                           };
                           setLicensePolicy(updatedPolicy);
+
                           if (activeCfWorkerUrl && firebaseUser) {
-                            const idToken = await firebaseUser.getIdToken();
-                            await saveWorkerPolicy(activeCfWorkerUrl, idToken, updatedPolicy);
+                            try {
+                              const idToken = await firebaseUser.getIdToken();
+                              await saveWorkerPolicy(activeCfWorkerUrl, idToken, updatedPolicy);
+                            } catch {}
                           }
-                          setTgStatusBanner({ type: 'success', text: `✅ కొత్త టెలిగ్రామ్ బాట్ (@${cleanUsr}) సేవ్ అయింది!` });
+
+                          setTgStatusBanner({ type: 'success', text: `✅ కొత్త టెలిగ్రామ్ బాట్ (@${cleanUsr}) టోకెన్ విజయవంతంగా సేవ్ అయింది!` });
                           showSuccess(`Telegram Bot @${cleanUsr} Saved!`, 'Telegram Bot Updated');
                         } catch (err: any) {
                           setTgStatusBanner({ type: 'error', text: err?.message || 'Failed to save' });

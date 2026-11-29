@@ -14,7 +14,8 @@ import {
   FileCheck2,
   AlertTriangle,
   Lock,
-  BadgeAlert
+  BadgeAlert,
+  X
 } from 'lucide-react';
 import { EVedhikaLogo } from './EVedhikaLogo';
 import { TS_MANDALS_BY_DISTRICT, AP_MANDALS_BY_DISTRICT } from '../data/mandalCatalog';
@@ -34,6 +35,7 @@ export interface SetupRegistrationData {
 
 interface ServiceStateWizardProps {
   onComplete: (data: SetupRegistrationData) => void;
+  onClose?: () => void;
 }
 
 const TELANGANA_DISTRICTS = [
@@ -55,7 +57,7 @@ const ANDHRA_DISTRICTS = [
   "Alluri Sitharama Raju", "Parvathipuram Manyam"
 ];
 
-export const ServiceStateWizard: React.FC<ServiceStateWizardProps> = ({ onComplete }) => {
+export const ServiceStateWizard: React.FC<ServiceStateWizardProps> = ({ onComplete, onClose }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   const [selectedService, setSelectedService] = useState<ServiceRequirement>('UBD_ONLY');
@@ -182,9 +184,22 @@ export const ServiceStateWizard: React.FC<ServiceStateWizardProps> = ({ onComple
             </div>
           </div>
 
-          <div className="hidden sm:flex items-center gap-1 text-[11px] font-mono text-slate-400 bg-slate-900/90 px-3 py-1.5 rounded-xl border border-slate-800">
-            <Lock className="w-3.5 h-3.5 text-cyan-400" />
-            <span>MANDATORY ONBOARDING</span>
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1 text-[11px] font-mono text-cyan-300 bg-cyan-950/80 px-3 py-1.5 rounded-xl border border-cyan-800/80">
+              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+              <span>PREVIEW MODE</span>
+            </div>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 transition-colors cursor-pointer"
+                title="Close Setup Wizard Preview"
+                aria-label="Close Setup Wizard Preview"
+              >
+                <X size={18} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -459,14 +474,22 @@ export const ServiceStateWizard: React.FC<ServiceStateWizardProps> = ({ onComple
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-white font-medium outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/40 transition-all cursor-pointer"
                 >
                   <option value="💻 e-Panchayath Operator">💻 e-Panchayath Operator</option>
-                  <option value="🏛️ Panchayat Secretary">🏛️ Panchayat Secretary</option>
+                  <option value="🏛️ Panchayat Secretary">🏛️ Panchayat Secretary (PS)</option>
                 </select>
               </div>
 
-              {/* Operator Name */}
+              {/* Dynamic Name Field: Depends on Designation (Operator vs Panchayat Secretary / PS) */}
               <div>
-                <label className="block text-slate-300 font-bold mb-1.5">
-                  4. Operator / User Name <span className="text-rose-400">*</span>
+                <label className="block text-slate-300 font-bold mb-1.5 transition-all">
+                  {designation.includes('Secretary') ? (
+                    <>
+                      4. Panchayat Secretary (PS) Name <span className="text-rose-400">*</span>
+                    </>
+                  ) : (
+                    <>
+                      4. Operator Name <span className="text-rose-400">*</span>
+                    </>
+                  )}
                 </label>
                 <input
                   type="text"
@@ -475,7 +498,11 @@ export const ServiceStateWizard: React.FC<ServiceStateWizardProps> = ({ onComple
                     setUserName(e.target.value);
                     setValidationError('');
                   }}
-                  placeholder="e.g. Ramesh Kumar"
+                  placeholder={
+                    designation.includes('Secretary')
+                      ? 'e.g. Suresh Rao (Panchayat Secretary)'
+                      : 'e.g. Ramesh Kumar (Operator)'
+                  }
                   className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border ${
                     touched.userName && !isUserNameValid ? 'border-rose-500' : 'border-slate-700/80'
                   } text-white font-medium outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/40 transition-all`}

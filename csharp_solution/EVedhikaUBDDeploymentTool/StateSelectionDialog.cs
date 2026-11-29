@@ -33,6 +33,7 @@ namespace EVedhikaUBDDeploymentTool
         private ComboBox cboState;
         private ComboBox cboDistrict;
         private ComboBox cboMandal;
+        private Label lblUserName;
         private TextBox txtUserName;
         private TextBox txtWhatsApp;
         private ComboBox cboDesignation;
@@ -373,9 +374,9 @@ namespace EVedhikaUBDDeploymentTool
 
             yPos += rowH;
 
-            // 4. User Name
-            Label lblUserName = new Label();
-            lblUserName.Text = "4. User Name * (Enter your full name):";
+            // 4. User Name (Dynamic based on Designation)
+            lblUserName = new Label();
+            lblUserName.Text = "4. Operator Name * (Enter Operator Full Name):";
             lblUserName.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             lblUserName.ForeColor = Color.White;
             lblUserName.Bounds = new Rectangle(24, yPos, 492, 18);
@@ -531,6 +532,29 @@ namespace EVedhikaUBDDeploymentTool
         private void CboDesignation_SelectedIndexChanged(object sender, EventArgs e)
         {
             string sel = cboDesignation.SelectedItem != null ? cboDesignation.SelectedItem.ToString() : "";
+            
+            // Dynamic field 4 label based on Designation
+            if (sel.Contains("Secretary"))
+            {
+                lblUserName.Text = "4. Panchayat Secretary (PS) Name * (Enter PS Full Name):";
+            }
+            else if (sel.Contains("Operator"))
+            {
+                lblUserName.Text = "4. Operator Name * (Enter Operator Full Name):";
+            }
+            else if (sel.Contains("Digital Assistant"))
+            {
+                lblUserName.Text = "4. Digital Assistant Name * (Enter Full Name):";
+            }
+            else if (sel.Contains("VRO") || sel.Contains("Revenue"))
+            {
+                lblUserName.Text = "4. VRO / Revenue Staff Name * (Enter Full Name):";
+            }
+            else
+            {
+                lblUserName.Text = "4. User Name * (Enter your full name):";
+            }
+
             bool isOthers = sel.Contains("Others");
             if (isOthers)
             {

@@ -143,20 +143,15 @@ export function TelegramNotificationCard() {
     const cleanChat = inputChatId.trim() || config.chatId || '431228008';
 
     try {
-      // Verify token with Telegram Bot API getMe if online
+      // Verify token with Telegram Bot API getMe if online (best effort)
       try {
         const meResp = await fetch(`https://api.telegram.org/bot${cleanToken}/getMe`);
-        const meData = await meResp.json();
-        if (meResp.ok && meData?.ok && meData?.result?.username) {
-          cleanUser = String(meData.result.username).replace(/^@/, '');
-          setInputBotUsername(`@${cleanUser}`);
-        } else if (!meResp.ok) {
-          setStatusMsg({
-            type: 'error',
-            text: `❌ Telegram Bot Token Invalid: ${meData?.description || 'Check token from @BotFather'}`
-          });
-          setIsSaving(false);
-          return;
+        if (meResp.ok) {
+          const meData = await meResp.json().catch(() => ({}));
+          if (meData?.ok && meData?.result?.username) {
+            cleanUser = String(meData.result.username).replace(/^@/, '');
+            setInputBotUsername(`@${cleanUser}`);
+          }
         }
       } catch {}
 
@@ -173,6 +168,17 @@ export function TelegramNotificationCard() {
             autoNotifyOnTelemetry: autoNotify
           })
         });
+      } catch {}
+
+      try {
+        const { db } = await import('../firebase');
+        const { doc, setDoc, serverTimestamp } = await import('firebase/firestore');
+        await setDoc(doc(db, 'app_settings', 'telegram'), {
+          botToken: cleanToken,
+          botUsername: cleanUser,
+          chatId: cleanChat,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
       } catch {}
 
       setConfig({

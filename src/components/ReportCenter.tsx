@@ -36,6 +36,8 @@ import {
   isTrialOrDummyPc
 } from '../utils/pcCleanupHelpers';
 
+const BAD_LOCATIONS = ['SURAT', 'MUMBAI', 'BOMBAY', 'AHMEDABAD', 'PUNE', 'DELHI', 'CHENNAI', 'BENGALURU', 'BANGALORE', 'KOLKATA', 'NOIDA', 'GURGAON'];
+
 interface ReportEvent {
   eventId: string;
   reportId: string;
@@ -204,11 +206,10 @@ export const ReportCenter: React.FC = () => {
           const isOnline = updatedMs > 0 && (nowMs - updatedMs) <= 180000 && data.appState !== 'CLOSED';
           const safeDistrict = data.district || 'District';
           const safeState = data.state || 'Telangana';
-          const badNames = ['SURAT', 'MUMBAI', 'BOMBAY', 'AHMEDABAD', 'PUNE', 'DELHI', 'CHENNAI', 'BENGALURU', 'BANGALORE', 'KOLKATA', 'NOIDA', 'GURGAON'];
           const locUpper = String(data.officeLocation || '').toUpperCase();
-          const isBadLoc = !data.officeLocation || badNames.some(b => locUpper.includes(b));
+          const isBadLoc = !data.officeLocation || BAD_LOCATIONS.some(b => locUpper.includes(b));
           const cleanLoc = isBadLoc 
-            ? (safeDistrict && !badNames.some(b => safeDistrict.toUpperCase().includes(b)) ? `${safeDistrict} GP/Mandal Office` : `${safeState} GP Office`)
+            ? (safeDistrict && !BAD_LOCATIONS.some(b => safeDistrict.toUpperCase().includes(b)) ? `${safeDistrict} GP/Mandal Office` : `${safeState} GP Office`)
             : data.officeLocation;
 
           return {
@@ -259,7 +260,7 @@ export const ReportCenter: React.FC = () => {
               pcId: data.pcId || '',
               pcName: data.pcName || 'GP-OFFICE-PC',
               userName: data.userName || 'Operator',
-              officeLocation: (!data.officeLocation || badNames.some(b => String(data.officeLocation).toUpperCase().includes(b)))
+              officeLocation: (!data.officeLocation || BAD_LOCATIONS.some(b => String(data.officeLocation).toUpperCase().includes(b)))
                 ? `${data.district || 'Telangana'} GP Office`
                 : data.officeLocation,
               district: data.district || 'District',

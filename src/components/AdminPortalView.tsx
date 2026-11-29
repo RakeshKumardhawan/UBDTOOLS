@@ -183,6 +183,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     if (pcId) setTargetPcId(pcId);
     try {
       const url = new URL(window.location.href);
+      const lowerP = url.pathname.toLowerCase();
+      const basePrefix = lowerP.startsWith('/ubdtools') ? '/UBDTOOLS' : '';
+      url.pathname = `${basePrefix}/admin/`;
+
       if (next === 'payments') {
         url.searchParams.set('section', 'payments');
         url.searchParams.delete('pc');

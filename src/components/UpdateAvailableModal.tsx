@@ -50,11 +50,12 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
       setIsInstalling(false);
       setInstalledSuccess(true);
 
-      // Trigger installer download
+      // Trigger installer download without opening popup window (prevents Chrome popup blocker)
+      const targetUrl = downloadUrl || 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.0.exe';
       const link = document.createElement('a');
-      link.href = downloadUrl || 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.0.exe';
-      link.target = '_blank';
+      link.href = targetUrl;
       link.download = `EVedhika_Setup_${latestVersion}.exe`;
+      link.rel = 'noopener noreferrer';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

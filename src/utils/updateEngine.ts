@@ -43,13 +43,15 @@ export interface ResourceManifest {
 
 export const VERSION_HISTORY = [
   {
-    version: 'v1.1.0 (Resource Build 2026.11.20.R15)',
+    version: 'v1.1.0 (Resource Build 2026.11.29.R1)',
     date: 'November 2026',
     changes: [
+      'Enhanced Setup Wizard with 100% English UI, Strict DropDownList Mandal selection, and dynamic Designation-based name mapping (Operator / PS)',
+      'Added PC Horoscope 360 view in Admin Portal for deep PC telemetry analysis',
+      'Telegram Bot configuration persistence fix with CORS/ISP-resilient verification',
+      'Pop-up blocker-free direct setup installer download',
       'Security Patch Update: Latest security hardening, stability improvements, and system protection updates applied',
-      'Added global window.onerror & unhandledrejection listener specifically capturing runtime errors on Windows 7, 8, 10 & 11 and sending diagnostic reports to central telemetry logs',
-      'Converted all C# WinForms dialogs, Selection labels, Status screens, Metric cards & Release Notes into clean English (eliminates box glyphs on Windows 7/8/10/11)',
-      'Background async OTA update download with live progress bar (prevents UI freeze / Not Responding)',
+      'SignatureDemoLib v2.0.3.0 Universal CNG+CSP Engine (Native Win32 CryptSignMessage fixes Read Token, MeeSeva Approvals, Bulk Signing & Anti-Tamper)',
       'Real-Time Central Cloud Admin & PC Monitoring Hub backed by Google Cloud Firestore'
     ]
   },

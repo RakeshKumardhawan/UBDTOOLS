@@ -16,7 +16,7 @@ test('resolvePcModalDisplay avoids hardcoded fake hardware metrics when optional
     officeLocation: 'Naspoor GP (Telangana)',
     osVersion: 'Microsoft Windows 11 Pro (Build 22631)',
     appVersion: 'v1.1.0',
-    resourceBuild: '2026.11.20.R15',
+    resourceBuild: '2026.11.29.R1',
     pcConnectivity: 'ONLINE',
     appState: 'RUNNING',
     healthScore: 97,
@@ -34,7 +34,7 @@ test('resolvePcModalDisplay avoids hardcoded fake hardware metrics when optional
   assert.notEqual(normalized.macAddress, '48:2A:E3:10:BF:C9');
 
   const fallback = resolvePcModalDisplay('EVD-TS-HYD-99', { pcName: 'GP-TEST' });
-  assert.equal(fallback.resourceBuild, '2026.11.20.R15');
+  assert.equal(fallback.resourceBuild, '2026.11.29.R1');
 });
 
 test('extractTelegramField accurately parses updated System Resources and Workstation Health report output', () => {
