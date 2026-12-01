@@ -10,10 +10,12 @@ import {
   ExternalLink,
   ShieldCheck,
   BookOpen,
-  Trash2
+  Trash2,
+  Zap
 } from 'lucide-react';
 import { DepartmentProfile } from '../types';
 import { AntivirusBypassCard } from './AntivirusBypassCard';
+import { downloadRequiredPatchesOnly } from '../utils/updateEngine';
 
 interface DownloadsViewProps {
   selectedProfile: DepartmentProfile;
@@ -153,19 +155,30 @@ Write-Host "========================================================" -Foregroun
           <a
             id="btn-download-full-exe"
             href="/EVedhikaUBDDeploymentTool.exe"
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-indigo-200 transition-all cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-indigo-200 transition-all cursor-pointer"
           >
             <Archive className="w-4 h-4" />
-            <span>Download Full Windows Bundle (.exe)</span>
+            <span>Download Full Bundle (.exe)</span>
           </a>
+
+          {/* Download Required Patches Only Button */}
+          <button
+            id="btn-download-required-patches"
+            onClick={() => downloadRequiredPatchesOnly()}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+            title="Download only required component patches (~18 KB) without downloading the full app"
+          >
+            <Zap className="w-4 h-4 text-emerald-200" />
+            <span>Download Required Patches Only (.ps1)</span>
+          </button>
 
           <button
             id="btn-download-offline-ps1"
             onClick={downloadPs1}
-            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer shrink-0"
+            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs flex items-center gap-2 border border-slate-700 shadow-sm transition-all cursor-pointer shrink-0"
           >
             <Download className="w-4 h-4" />
-            <span>{activeScriptTab === 'deploy' ? 'Download PowerShell Installer (.ps1)' : 'Download Uninstall Script (.ps1)'}</span>
+            <span>{activeScriptTab === 'deploy' ? 'PowerShell Installer' : 'Uninstall Script'}</span>
           </button>
         </div>
       </div>
@@ -228,7 +241,7 @@ Write-Host "========================================================" -Foregroun
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <BookOpen className="w-4 h-4 text-emerald-600" />
-            <h3 className="text-sm font-bold text-slate-900">Offline Deployment Manual (తెలుగులో మార్గదర్శకాలు)</h3>
+            <h3 className="text-sm font-bold text-slate-900">Offline Deployment Manual (Field Engineer & Operator Guide)</h3>
           </div>
 
           <div className="space-y-3 text-xs leading-relaxed text-slate-700">

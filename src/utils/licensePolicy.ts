@@ -39,9 +39,9 @@ export const DEFAULT_LICENSE_POLICY: LicensePolicyConfig = {
   upiId: '',
   paymentLinkUrl: '',
   paymentNote:
-    'ప్రస్తుతం అందరికీ 100% ఉచితం (Free Early Access). భవిష్యత్తులో Admin PAID_MONTHLY ఆన్ చేసినప్పుడు నెలకు ₹10 (30 రోజులు) ప్లాన్ వర్తిస్తుంది.',
+    'Currently 100% Free early access for all GP offices. In the future, ₹10/month (30 days) plan applies when PAID_MONTHLY mode is enabled.',
   autoUnlockOnQrPayment: true,
-  telegramBotToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
+  telegramBotToken: '',
   telegramBotUsername: 'UBD_ins_bot',
   telegramChatId: '431228008'
 };

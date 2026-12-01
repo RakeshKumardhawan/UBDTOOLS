@@ -32,6 +32,59 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         private static string _configuredMandal = null;
         private static string _configuredOfficeName = null;
         private static string _configuredOperatorName = null;
+        private static string _configuredServiceMode = null;
+
+        public static void SaveConfiguredServiceMode(string serviceMode)
+        {
+            string mode = string.IsNullOrEmpty(serviceMode) ? "UBD ONLY" : serviceMode.Trim();
+            _configuredServiceMode = mode;
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(@"Software\EVedhika"))
+                {
+                    if (key != null) key.SetValue("SelectedServiceMode", mode);
+                }
+            }
+            catch { }
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.CreateSubKey(@"Software\EVedhika"))
+                {
+                    if (key != null) key.SetValue("SelectedServiceMode", mode);
+                }
+            }
+            catch { }
+        }
+
+        public static string GetConfiguredServiceMode(string defaultMode = "UBD ONLY")
+        {
+            if (!string.IsNullOrEmpty(_configuredServiceMode)) return _configuredServiceMode;
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\EVedhika"))
+                {
+                    if (key != null)
+                    {
+                        string val = key.GetValue("SelectedServiceMode") as string;
+                        if (!string.IsNullOrEmpty(val)) { _configuredServiceMode = val; return val; }
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"Software\EVedhika"))
+                {
+                    if (key != null)
+                    {
+                        string val = key.GetValue("SelectedServiceMode") as string;
+                        if (!string.IsNullOrEmpty(val)) { _configuredServiceMode = val; return val; }
+                    }
+                }
+            }
+            catch { }
+            return defaultMode;
+        }
 
         public static void SaveConfiguredOfficeProfile(string state, string district, string officeName, string operatorName, string mandalName = "")
         {

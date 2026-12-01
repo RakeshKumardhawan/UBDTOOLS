@@ -899,7 +899,7 @@ async function startServer() {
   const TELEGRAM_CONFIG_PATH = path.join(process.cwd(), 'telegram_config.json');
 
   let telegramConfig = {
-    botToken: process.env.TELEGRAM_BOT_TOKEN || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
+    botToken: process.env.TELEGRAM_BOT_TOKEN || '',
     chatId: process.env.TELEGRAM_CHAT_ID || '431228008',
     autoNotifyOnTelemetry: true,
     botUsername: 'UBD_ins_bot'
@@ -916,10 +916,18 @@ async function startServer() {
     try {
       const jsonStr = JSON.stringify(telegramConfig, null, 2);
       fs.writeFileSync(TELEGRAM_CONFIG_PATH, jsonStr, 'utf8');
+      
+      // Sanitized public config with ZERO token exposure
+      const publicSafeTg = JSON.stringify({
+        hasBotToken: Boolean(telegramConfig.botToken),
+        chatId: telegramConfig.chatId,
+        autoNotifyOnTelemetry: telegramConfig.autoNotifyOnTelemetry,
+        botUsername: telegramConfig.botUsername
+      }, null, 2);
       const pubTgPath = path.join(process.cwd(), 'public', 'telegram_config.json');
       const pubAdminTgPath = path.join(process.cwd(), 'public', 'admin', 'telegram_config.json');
-      try { fs.writeFileSync(pubTgPath, jsonStr, 'utf8'); } catch {}
-      try { fs.writeFileSync(pubAdminTgPath, jsonStr, 'utf8'); } catch {}
+      try { fs.writeFileSync(pubTgPath, publicSafeTg, 'utf8'); } catch {}
+      try { fs.writeFileSync(pubAdminTgPath, publicSafeTg, 'utf8'); } catch {}
     } catch (e) {
       console.error('Failed to save telegram config:', e);
     }
@@ -1198,7 +1206,7 @@ async function startServer() {
     const failedCount = newRecord.failedCount || '0';
     const warningCount = newRecord.warningCount || '0';
 
-    return `📋 <b>E-Vedhika UBD Deployment Tool v1.1.0 Live PC Audit Report</b>\n` +
+    return `📋 <b>E-Vedhika UBD Deployment Tool v1.1.1 Live PC Audit Report</b>\n` +
       `━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
       `🖥️ <b>Machine & Office Details</b>\n` +
       `<b>Report ID:</b> <code>${reportId}</code>\n` +
@@ -1222,7 +1230,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.0 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.11.29.R1'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.11.30.R1'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -1320,7 +1328,7 @@ async function startServer() {
       return { success: false, message: 'PC is blocked from Telegram alerts.' };
     }
 
-    const token = customToken || telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    const token = customToken || telegramConfig.botToken;
     const chatId = customChatId || telegramConfig.chatId || '431228008';
     if (!token || !chatId) {
       return { success: false, message: 'Telegram Bot Token or Chat ID not configured.' };
@@ -2084,7 +2092,7 @@ async function startServer() {
         downloadUrl: '/api/reports/download-excel',
         channelDelivery: {
           websiteDashboard: { status: 'VERIFIED', activePcs: excelInfo.totalPcs, timestamp: excelInfo.timestampIST },
-          telegramBot: { status: telegramSent ? 'VERIFIED' : 'SENT', chatId: telegramConfig.chatId, botToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y' },
+          telegramBot: { status: telegramSent ? 'VERIFIED' : 'SENT', chatId: telegramConfig.chatId, botToken: '••••••••••••••••' },
           registeredEmail: { status: emailSent ? 'VERIFIED' : 'ARCHIVED_AND_READY', recipientEmail: targetEmail }
         },
         message: emailSent 
@@ -2377,24 +2385,24 @@ async function startServer() {
   let currentVersionConfig = {
     name: 'E-VEDHIKA All Problems One Solution & UBD Deployment Tool',
     appName: 'E-VEDHIKA All Problems One Solution & UBD Deployment Tool',
-    executableName: 'EVedhika_Setup_v1.1.0.exe',
-    currentVersion: 'v1.1.0',
-    latestVersion: 'v1.1.0',
-    versionCode: 10100,
-    releaseDate: '2026-11-29',
-    downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.0.exe',
+    executableName: 'EVedhika_Setup_v1.1.1.exe',
+    currentVersion: 'v1.1.1',
+    latestVersion: 'v1.1.1',
+    versionCode: 10101,
+    releaseDate: '2026-11-30',
+    downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.1.exe',
     githubRepo: 'https://github.com/RakeshKumardhawan/UBDTOOLS',
     updateRequired: false,
     silent: false,
     downloadSize: '8.5 MB',
     sha256: '',
-    releaseNotes: 'v1.1.0 Resource Update (2026.11.29.R1):\n- Enhanced Setup Wizard with 100% English UI, Strict DropDownList Mandal selection, and dynamic Designation-based name mapping (Operator / PS)\n- Added PC Horoscope 360 view in Admin Portal for deep PC telemetry analysis\n- Telegram Bot configuration persistence fix with CORS/ISP-resilient verification\n- Pop-up blocker-free direct setup installer download\n- SignatureDemoLib v2.0.3.0 Universal CNG+CSP Engine (Native Win32 CryptSignMessage fixes Read Token, MeeSeva Approvals, Bulk Signing & Anti-Tamper)\n- Windows 7 Deactivation fix, Old DSC Cert Cleaner, and State-Isolated UBD sites.xml',
+    releaseNotes: 'v1.1.1 Smart Selective Patch & Build Update (2026.11.30.R1):\n- Smart Selective Patch Engine: Automatically detects and downloads ONLY required patches instead of re-downloading the entire 8.5 MB installer\n- 100% English UI across Admin Portal, PC Horoscope, Licensing & Setup Wizard\n- Strict Mandal Selection & Designation-based dynamic name mapping (Operator / Panchayat Secretary)\n- Resilient Telegram Bot configuration & auto-healing token monitor\n- Security hardening & updated Zone 2 ActiveX policy rules',
     publisher: 'E-Vedhika.in (Rakesh Dhawan)',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.11.29.R1',
-    resourceBuildDate: '2026-11-29',
-    resourceBuild: '2026.11.29.R1',
-    manifestVersion: '2026.11.29.R1',
+    latestResourceBuild: '2026.11.30.R1',
+    resourceBuildDate: '2026-11-30',
+    resourceBuild: '2026.11.30.R1',
+    manifestVersion: '2026.11.30.R1',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2434,12 +2442,12 @@ async function startServer() {
       if (response.ok) {
         const data = await response.json();
         if (data) {
-          let highestVer = 'v1.1.0';
-          let highestWeight = 10100;
-          let highestDownloadUrl = 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.0.exe';
-          let highestExeName = 'EVedhika_Setup_v1.1.0.exe';
+          let highestVer = currentVersionConfig.latestVersion || 'v1.1.1';
+          let highestWeight = currentVersionConfig.versionCode || 10101;
+          let highestDownloadUrl = currentVersionConfig.downloadUrl || 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/v1.1.1/EVedhika_Setup_v1.1.1.exe';
+          let highestExeName = currentVersionConfig.executableName || 'EVedhika_Setup_v1.1.1.exe';
 
-          // Scan all assets to find highest versioned installer (e.g. EVedhika_Setup_v1.1.0.exe)
+          // Scan all assets to find highest versioned installer (e.g. EVedhika_Setup_v1.1.1.exe)
           if (data.assets && Array.isArray(data.assets)) {
             for (const asset of data.assets) {
               if (asset.name && asset.name.endsWith('.exe')) {
@@ -2447,7 +2455,7 @@ async function startServer() {
                 if (match) {
                   const parts = match[1].split('.').map((p: string) => parseInt(p, 10) || 0);
                   const weight = parts[0] * 10000 + parts[1] * 100 + parts[2];
-                  if (weight >= highestWeight) {
+                  if (weight > highestWeight) {
                     highestWeight = weight;
                     highestVer = 'v' + match[1];
                     highestDownloadUrl = asset.browser_download_url;
@@ -2458,32 +2466,26 @@ async function startServer() {
             }
           }
 
-          currentVersionConfig.latestVersion = highestVer;
-          currentVersionConfig.currentVersion = highestVer;
-          currentVersionConfig.versionCode = highestWeight;
-          currentVersionConfig.downloadUrl = highestDownloadUrl;
-          currentVersionConfig.executableName = highestExeName;
-          currentVersionConfig.latestResourceBuild = '2026.11.29.R1';
-          currentVersionConfig.resourceBuildDate = '2026-11-29';
-          currentVersionConfig.resourceBuild = '2026.11.29.R1';
-          currentVersionConfig.manifestVersion = '2026.11.29.R1';
-          currentVersionConfig.releaseDate = '2026-11-29';
-          currentVersionConfig.releaseNotes = 'v1.1.0 Resource Update (2026.11.29.R1):\n- Enhanced Setup Wizard with 100% English UI, Strict DropDownList Mandal selection, and dynamic Designation-based name mapping (Operator / PS)\n- Added PC Horoscope 360 view in Admin Portal for deep PC telemetry analysis\n- Telegram Bot configuration persistence fix with CORS/ISP-resilient verification\n- Pop-up blocker-free direct setup installer download\n- SignatureDemoLib v2.0.3.0 Universal CNG+CSP Engine (Native Win32 CryptSignMessage fixes Read Token, MeeSeva Approvals, Bulk Signing & Anti-Tamper)\n- Windows 7 Deactivation fix, Old DSC Cert Cleaner, and State-Isolated UBD sites.xml';
-          (currentVersionConfig as any).adminDashboardUrl = 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/';
-          (currentVersionConfig as any).cloudflareWorkerUrl = (currentVersionConfig as any).cloudflareWorkerUrl || 'https://ubdtools.rakeshkumardhawan123.workers.dev';
-          (currentVersionConfig as any).paymentMode = (currentVersionConfig as any).paymentMode || '';
-          (currentVersionConfig as any).paymentPolicyUpdatedAt = (currentVersionConfig as any).paymentPolicyUpdatedAt || '2026-11-20T19:55:00Z';
-          (currentVersionConfig as any).monthlyPriceInr = (currentVersionConfig as any).monthlyPriceInr ?? 10;
-          (currentVersionConfig as any).durationDays = (currentVersionConfig as any).durationDays ?? 30;
-          (currentVersionConfig as any).upiId = (currentVersionConfig as any).upiId || 'e-vedhika.ubd@ybl';
-          
-          try {
-            fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
-            const apiVersionDir = path.join(process.cwd(), 'public', 'api');
-            if (!fs.existsSync(apiVersionDir)) fs.mkdirSync(apiVersionDir, { recursive: true });
-            fs.writeFileSync(path.join(apiVersionDir, 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
-          } catch (err) {}
-          console.log(`[GITHUB 5-MIN SYNC] Auto-synced highest release version: ${highestVer} (Resource Build: 2026.11.29.R1)`);
+          if (highestWeight > (currentVersionConfig.versionCode || 10101)) {
+            currentVersionConfig.latestVersion = highestVer;
+            currentVersionConfig.currentVersion = highestVer;
+            currentVersionConfig.versionCode = highestWeight;
+            currentVersionConfig.downloadUrl = highestDownloadUrl;
+            currentVersionConfig.executableName = highestExeName;
+            currentVersionConfig.latestResourceBuild = '2026.11.30.R1';
+            currentVersionConfig.resourceBuildDate = '2026-11-30';
+            currentVersionConfig.resourceBuild = '2026.11.30.R1';
+            currentVersionConfig.manifestVersion = '2026.11.30.R1';
+            currentVersionConfig.releaseDate = '2026-11-30';
+            
+            try {
+              fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
+              const apiVersionDir = path.join(process.cwd(), 'public', 'api');
+              if (!fs.existsSync(apiVersionDir)) fs.mkdirSync(apiVersionDir, { recursive: true });
+              fs.writeFileSync(path.join(apiVersionDir, 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
+            } catch (err) {}
+            console.log(`[GITHUB 5-MIN SYNC] Auto-synced higher release version: ${highestVer}`);
+          }
         }
       }
     } catch (e: any) {
@@ -2512,6 +2514,58 @@ async function startServer() {
   app.get('/api/version', handleGetVersion);
   app.get('/exe/api/version', handleGetVersion);
   app.get('/version.json', handleGetVersion);
+
+  // API Route: Live NIC & Government Portal Connectivity Monitor (Supports custom editable targets)
+  app.all('/api/server-ping', async (req: any, res: any) => {
+    const defaultTargets = [
+      { id: 'ts-ubd', name: 'Telangana UBD Portal', url: 'https://ubd.telangana.gov.in' },
+      { id: 'ap-ubd', name: 'Andhra Pradesh UBD Portal', url: 'https://ubd.ap.gov.in' },
+      { id: 'ts-meeseva', name: 'TS MeeSeva Portal', url: 'https://ts.meeseva.telangana.gov.in' },
+      { id: 'egramswaraj', name: 'eGramSwaraj Portal', url: 'https://egramswaraj.gov.in' }
+    ];
+    const reqTargets = Array.isArray(req.body?.targets) && req.body.targets.length > 0
+      ? req.body.targets
+          .filter((t: any) => t && typeof t.url === 'string' && /^https?:\/\//i.test(t.url.trim()))
+          .slice(0, 20)
+          .map((t: any, idx: number) => ({
+            id: String(t.id || `custom-${idx}`),
+            name: String(t.name || t.url).trim().slice(0, 80),
+            url: String(t.url).trim().slice(0, 300)
+          }))
+      : defaultTargets;
+    const targets = reqTargets.length > 0 ? reqTargets : defaultTargets;
+    const results = await Promise.all(
+      targets.map(async (t) => {
+        const start = Date.now();
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 5000);
+          const resp = await fetch(t.url, { method: 'HEAD', signal: controller.signal });
+          clearTimeout(timer);
+          const latencyMs = Date.now() - start;
+          return {
+            id: t.id,
+            name: t.name,
+            url: t.url,
+            online: resp.status < 500,
+            status: resp.status,
+            latencyMs
+          };
+        } catch (err: any) {
+          return {
+            id: t.id,
+            name: t.name,
+            url: t.url,
+            online: false,
+            status: 0,
+            latencyMs: Date.now() - start,
+            error: err?.name === 'AbortError' ? 'Timeout (>5s)' : 'Unreachable'
+          };
+        }
+      })
+    );
+    return res.json({ success: true, checkedAt: new Date().toISOString(), results });
+  });
 
   // ====================================================================
   // CENTRAL APPLICATION-TO-WEBSITE REPORTING & SYNCHRONIZATION API SUITE
@@ -2749,8 +2803,9 @@ async function startServer() {
   let lastTelegramUpdateOffsetMain = 0;
   let lastTelegramUpdateOffsetSecondary = 0;
   const pollTelegramForwardedReports = async () => {
+    if (!telegramConfig.botToken) return;
     const bots = [
-      { token: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y', getOffset: () => lastTelegramUpdateOffsetMain, setOffset: (v: number) => { lastTelegramUpdateOffsetMain = v; } },
+      { token: telegramConfig.botToken, getOffset: () => lastTelegramUpdateOffsetMain, setOffset: (v: number) => { lastTelegramUpdateOffsetMain = v; } },
       { token: '8822107822:AAG9TIOX1lnRXpUuKCbs7ppM3r1TPTnNYrE', getOffset: () => lastTelegramUpdateOffsetSecondary, setOffset: (v: number) => { lastTelegramUpdateOffsetSecondary = v; } }
     ];
 
@@ -3416,18 +3471,18 @@ async function startServer() {
   app.get('/api/reports/update-history', (req, res) => {
     return res.json({
       success: true,
-      currentVersion: 'v1.1.0',
-      currentResourceBuild: '2026.11.29.R1',
+      currentVersion: 'v1.1.1',
+      currentResourceBuild: '2026.11.30.R1',
       releases: [
         {
-          version: 'v1.1.0',
-          resourceBuild: '2026.11.29.R1',
-          releaseId: 'REL-2026-11-17-R10',
-          releaseDate: '2026-11-17',
-          packageSize: '8.8 MB',
+          version: 'v1.1.1',
+          resourceBuild: '2026.11.30.R1',
+          releaseId: 'REL-2026-11-30-R1',
+          releaseDate: '2026-11-30',
+          packageSize: '8.5 MB',
           sha256: '4d54ba00f532b15793a70e0d4c03ca03d81b1cc23f0e6a1fa0cba4860f0720c9',
           signatureStatus: 'Verified (E-Vedhika Authenticode)',
-          downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.0.exe',
+          downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.1.exe',
           newFeatures: [
             'Dedicated Cloud Telemetry & Single Admin Live Hub (/live-pc-reports) backed by Google Cloud Firestore',
             'Interactive ★ 1-5 Star Operator Rating & Feedback Collection Dialog + Dedicated Admin Ratings Tab',
@@ -3540,7 +3595,7 @@ async function startServer() {
 
       console.log(`[OTA EVENT RECEIVED] ${eventType} for ${pcName} (${pcId}): ${oldVersion} -> ${newVersion}`);
 
-      const botToken = telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+      const botToken = telegramConfig.botToken;
       const chatId = telegramConfig.chatId || '431228008';
 
       let eventIcon = '🔄';
@@ -4496,7 +4551,7 @@ async function startServer() {
       }
 
       // Auto-forward Telemetry Report to Telegram ONLY when not already dispatched by C# and debounced
-      const activeBotToken = body.botToken || body.telegramBotToken || telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+      const activeBotToken = body.botToken || body.telegramBotToken || telegramConfig.botToken;
       const activeChatId = body.chatId || body.telegramChatId || telegramConfig.chatId || '431228008';
 
       if (activeBotToken && activeChatId && shouldServerDispatchTelegram(newRecord, body)) {
@@ -4798,7 +4853,8 @@ async function startServer() {
 
   // BIDIRECTIONAL NOTIFICATIONS: Website <-> Telegram
   app.get('/api/telegram/status', async (req, res) => {
-    const token = telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    const token = telegramConfig.botToken;
+    if (!token) return res.json({ connected: false, message: 'No Bot Token configured' });
     try {
       const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`);
       const data: any = await resp.json();
@@ -5309,7 +5365,7 @@ async function startServer() {
           `📊 <b>Total Fleet Received:</b> <b>${fleetReceiverStore.size} Computers</b>\n` +
           `🌐 <b>Receiver Gateway:</b> https://www.e-vedhika.in/api/reporting/receiver`;
 
-        const activeBotToken = telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+        const activeBotToken = telegramConfig.botToken;
         const activeChatId = telegramConfig.chatId || '431228008';
         sendTelegramMessage(tgMsg, activeBotToken, activeChatId).catch(() => {});
         dispatchMultiChannelReport(record);
@@ -5946,20 +6002,19 @@ ${aiAnalysis || 'Analysis in progress.'}
     }
   });
 
-  // API Route: Get Telegram Notification Config
+  // API Route: Get Telegram Notification Config (SECURE: Zero raw token exposure)
   app.get('/api/telegram-config', (req, res) => {
     return res.json({
       success: true,
       hasBotToken: !!telegramConfig.botToken,
-      botToken: telegramConfig.botToken || '',
-      botTokenMasked: telegramConfig.botToken ? `${telegramConfig.botToken.slice(0, 5)}...${telegramConfig.botToken.slice(-4)}` : '',
+      botTokenMasked: telegramConfig.botToken ? '••••••••••••••••' : '',
       botUsername: telegramConfig.botUsername || 'UBD_ins_bot',
       chatId: telegramConfig.chatId || '',
       autoNotifyOnTelemetry: telegramConfig.autoNotifyOnTelemetry
     });
   });
 
-  // API Route: Update Telegram Notification Config
+  // API Route: Update Telegram Notification Config (SECURE: Zero raw token in response)
   app.post('/api/telegram-config', (req, res) => {
     try {
       const { botToken, botUsername, chatId, autoNotifyOnTelemetry } = req.body || {};
@@ -5981,8 +6036,7 @@ ${aiAnalysis || 'Analysis in progress.'}
         message: 'Telegram configuration saved successfully!',
         config: {
           hasBotToken: !!telegramConfig.botToken,
-          botToken: telegramConfig.botToken,
-          botTokenMasked: telegramConfig.botToken ? `${telegramConfig.botToken.slice(0, 5)}...${telegramConfig.botToken.slice(-4)}` : '',
+          botTokenMasked: telegramConfig.botToken ? '••••••••••••••••' : '',
           botUsername: telegramConfig.botUsername,
           chatId: telegramConfig.chatId,
           autoNotifyOnTelemetry: telegramConfig.autoNotifyOnTelemetry
@@ -6033,7 +6087,7 @@ ${aiAnalysis || 'Analysis in progress.'}
 
   // Dynamic Custom Social Media Channels (Add, Edit, Update, Delete Links/Contacts)
   let customSocialChannels: Array<{ id: string; name: string; type: string; value: string; enabled: boolean; description?: string }> = [
-    { id: 'ch-1', name: 'Official Telegram Alert Bot', type: 'telegram', value: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y', enabled: true, description: 'Telegram Bot Token for PC telemetry alerts' },
+    { id: 'ch-1', name: 'Official Telegram Alert Bot', type: 'telegram', value: '••••••••••••••••', enabled: true, description: 'Telegram Bot Token for PC telemetry alerts' },
     { id: 'ch-2', name: 'Admin WhatsApp Hotline', type: 'whatsapp', value: '+91 99890 00000', enabled: true, description: 'WhatsApp contact for Panchayat operators' },
     { id: 'ch-3', name: 'E-Vedhika YouTube Channel', type: 'youtube', value: 'https://youtube.com/@e-vedhika', enabled: true, description: 'Video tutorials and installation guides' },
     { id: 'ch-4', name: 'Support Helpdesk Email', type: 'email', value: 'Rakeshkumardhawan123@gmail.com', enabled: true, description: 'Direct admin email for issue resolution' },
@@ -6652,7 +6706,7 @@ Be crisp, authoritative, professional, and directly tailored to Enterprise porta
       try { processConsolidatedTelemetry(body); } catch (e) {}
 
       // Auto-forward Telemetry Report to Telegram ONLY when not already dispatched by C# and debounced
-      const activeBotTokenLive = body.botToken || body.telegramBotToken || telegramConfig.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+      const activeBotTokenLive = body.botToken || body.telegramBotToken || telegramConfig.botToken;
       const activeChatIdLive = body.chatId || body.telegramChatId || telegramConfig.chatId || '431228008';
 
       if (activeBotTokenLive && activeChatIdLive && shouldServerDispatchTelegram(newRecord, body)) {

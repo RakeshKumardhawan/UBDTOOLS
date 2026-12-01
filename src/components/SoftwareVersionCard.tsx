@@ -11,7 +11,7 @@ import {
   Info,
   Clock
 } from 'lucide-react';
-import { checkForUpdates, CURRENT_APP_VERSION, UpdateCheckResult } from '../utils/updateEngine';
+import { checkForUpdates, CURRENT_APP_VERSION, UpdateCheckResult, downloadRequiredPatchesOnly, getLocalResourceManifest } from '../utils/updateEngine';
 import { UpdateAvailableModal } from './UpdateAvailableModal';
 import { useToast } from './Toast';
 
@@ -110,6 +110,18 @@ export const SoftwareVersionCard: React.FC<SoftwareVersionCardProps> = ({
     executeUpdateCheck(false);
   }, []);
 
+  const handleDownloadSelectivePatches = () => {
+    const result = downloadRequiredPatchesOnly();
+    showSuccess(result.message, 'Selective Patches Downloaded');
+    if (onLogUpdateAction) {
+      onLogUpdateAction(
+        'Update Engine',
+        `Selective patch download triggered directly: Downloaded only required patches. Zero app re-download.`,
+        'success'
+      );
+    }
+  };
+
   const handleOpenDemoModal = () => {
     if (onLogUpdateAction) {
       onLogUpdateAction(
@@ -196,6 +208,15 @@ export const SoftwareVersionCard: React.FC<SoftwareVersionCardProps> = ({
           >
             <RefreshCw className={`w-4 h-4 ${isChecking ? 'animate-spin' : ''}`} />
             <span>{isChecking ? 'Checking for updates...' : 'Check for Updates'}</span>
+          </button>
+
+          <button
+            onClick={handleDownloadSelectivePatches}
+            className="py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-2 cursor-pointer transition-all"
+            title="Download only required component patches (~18 KB) without downloading the full app"
+          >
+            <Download className="w-4 h-4 text-emerald-200" />
+            <span>Download Required Patches Only</span>
           </button>
 
           {hasUpdate ? (

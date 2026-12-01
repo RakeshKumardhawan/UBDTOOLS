@@ -46,7 +46,7 @@ export const ReleaseNotes: React.FC = () => {
 
       if (versionData) {
         setData({
-          latestVersion: versionData.latestVersion || versionData.currentVersion || 'v1.1.0',
+          latestVersion: versionData.latestVersion || versionData.currentVersion || 'v1.1.1',
           releaseDate: versionData.releaseDate || new Date().toLocaleDateString(),
           releaseNotes: versionData.releaseNotes || 'Includes latest UBD Telangana & AP live policies, Edge IE Mode shims, and DSC token drivers.',
           githubRepo: versionData.githubRepo || 'https://github.com/RakeshKumardhawan/UBDTOOLS',
@@ -55,7 +55,7 @@ export const ReleaseNotes: React.FC = () => {
       } else {
         // Safe default fallback
         setData({
-          latestVersion: 'v1.1.0',
+          latestVersion: 'v1.1.1',
           releaseDate: new Date().toLocaleDateString(),
           releaseNotes: 'Official Enterprise Release for Telangana & Andhra Pradesh Grama Panchayat Digital Workstations.',
           githubRepo: 'https://github.com/RakeshKumardhawan/UBDTOOLS',

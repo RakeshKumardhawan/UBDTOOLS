@@ -293,7 +293,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 using (var wc = new TimeoutWebClient(8000))
                 {
                     wc.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json";
-                    wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.0";
+                    wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.1";
                     wc.Encoding = Encoding.UTF8;
                     wc.Proxy = System.Net.WebRequest.GetSystemWebProxy();
                     if (wc.Proxy != null) wc.Proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
@@ -334,7 +334,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 using (var wc = new TimeoutWebClient(8000))
                 {
                     wc.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json";
-                    wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.0";
+                    wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.1";
                     wc.Encoding = Encoding.UTF8;
                     wc.Proxy = System.Net.WebRequest.GetSystemWebProxy();
                     if (wc.Proxy != null) wc.Proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
@@ -366,7 +366,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                         using (var wc = new TimeoutWebClient(6000))
                         {
                             wc.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json";
-                            wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.0";
+                            wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.1";
                             wc.Encoding = Encoding.UTF8;
                             wc.Proxy = System.Net.WebRequest.GetSystemWebProxy();
                             if (wc.Proxy != null) wc.Proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
@@ -418,8 +418,8 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     $"\"state\":\"{EscapeJson(cfgState)}\"," +
                     $"\"district\":\"{EscapeJson(cfgDistrict)}\"," +
                     $"\"officeLocation\":\"{EscapeJson(officeLoc)}\"," +
-                    $"\"version\":\"v1.1.0\"," +
-                    $"\"appVersion\":\"v1.1.0\"," +
+                    $"\"version\":\"v1.1.1\"," +
+                    $"\"appVersion\":\"v1.1.1\"," +
                     $"\"buildVersion\":\"{EscapeJson(Engine.AutoUpdateEngine.CurrentResourceBuild)}\"," +
                     $"\"resourceBuild\":\"{EscapeJson(Engine.AutoUpdateEngine.CurrentResourceBuild)}\"," +
                     "\"livePresence\":\"ONLINE\"," +
@@ -464,7 +464,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                         { "state", cfgState },
                         { "district", cfgDistrict },
                         { "officeLocation", officeLoc },
-                        { "version", "v1.1.0" },
+                        { "version", "v1.1.1" },
                         { "resourceBuild", Engine.AutoUpdateEngine.CurrentResourceBuild },
                         { "buildVersion", Engine.AutoUpdateEngine.CurrentResourceBuild },
                         { "livePresence", "ONLINE" },
@@ -498,8 +498,8 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     $"\"state\":\"{EscapeJson(cfgState)}\"," +
                     $"\"district\":\"{EscapeJson(cfgDistrict)}\"," +
                     $"\"officeLocation\":\"{EscapeJson(officeLoc)}\"," +
-                    $"\"version\":\"v1.1.0\"," +
-                    $"\"appVersion\":\"v1.1.0\"," +
+                    $"\"version\":\"v1.1.1\"," +
+                    $"\"appVersion\":\"v1.1.1\"," +
                     $"\"buildVersion\":\"{EscapeJson(Engine.AutoUpdateEngine.CurrentResourceBuild)}\"," +
                     $"\"resourceBuild\":\"{EscapeJson(Engine.AutoUpdateEngine.CurrentResourceBuild)}\"," +
                     "\"livePresence\":\"OFFLINE\"," +
@@ -744,7 +744,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             if (!data.ContainsKey("time")) data["time"] = DateTime.Now.ToString("HH:mm:ss");
 
             if (!data.ContainsKey("reportId")) data["reportId"] = "RPT-" + DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6).ToUpper();
-            if (!data.ContainsKey("version")) data["version"] = "v1.1.0";
+            if (!data.ContainsKey("version")) data["version"] = "v1.1.1";
             if (!data.ContainsKey("buildVersion")) data["buildVersion"] = Engine.AutoUpdateEngine.CurrentResourceBuild;
             if (!data.ContainsKey("resourceBuild")) data["resourceBuild"] = Engine.AutoUpdateEngine.CurrentResourceBuild;
             if (!data.ContainsKey("winEdition")) data["winEdition"] = SystemInfoHelper.GetWindowsVersion();
@@ -1081,13 +1081,13 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
             string eventType = data.ContainsKey("eventType") ? data["eventType"] : "";
             bool isUpgrade = string.Equals(eventType, "VERSION_UPGRADE", StringComparison.OrdinalIgnoreCase)
-                || (data.ContainsKey("oldVersion") && !string.IsNullOrEmpty(data["oldVersion"]) && !string.Equals(data["oldVersion"], "v1.1.0", StringComparison.OrdinalIgnoreCase));
+                || (data.ContainsKey("oldVersion") && !string.IsNullOrEmpty(data["oldVersion"]) && !string.Equals(data["oldVersion"], "v1.1.1", StringComparison.OrdinalIgnoreCase));
 
             var sb = new System.Text.StringBuilder();
             if (isUpgrade)
             {
                 string prevV = data.ContainsKey("oldVersion") ? data["oldVersion"] : "Previous Version";
-                sb.AppendLine($"🔄 <b>E-VEDHIKA VERSION UPGRADED ({EscapeTelegramHtml(prevV)} ➔ v1.1.0)</b>");
+                sb.AppendLine($"🔄 <b>E-VEDHIKA VERSION UPGRADED ({EscapeTelegramHtml(prevV)} ➔ v1.1.1)</b>");
             }
             else if (isInstall)
             {
@@ -1123,7 +1123,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             sb.AppendLine($"<b>Deployment Result:</b> <b>{overallStatus}</b> ({pCount}/{tCount} Steps Passed)");
             sb.AppendLine($"<b>PC Health Score:</b> <b>{health}/100</b> ({EscapeTelegramHtml(healthStatus)})");
             sb.AppendLine($"<b>Readiness Check:</b> {EscapeTelegramHtml(healthDiagnosis)}");
-            sb.AppendLine("<b>Application Version:</b> v1.1.0");
+            sb.AppendLine("<b>Application Version:</b> v1.1.1");
             sb.AppendLine($"<b>Build Version:</b> {Engine.AutoUpdateEngine.CurrentResourceBuild}");
             sb.AppendLine($"<b>Step Counts:</b> Passed: {pCount} | Failed: {failedCount} | Warnings: {warningCount}");
             sb.AppendLine($"<b>Summary:</b> {EscapeTelegramHtml(verif)}");
@@ -1219,7 +1219,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                         { "installType", isExisting ? "EXISTING_PC_UPDATED" : "FRESH_INSTALL" },
                         { "initialInstallDate", initialInstallDate },
                         { "updateReceivedDate", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") },
-                        { "version", "v1.1.0" },
+                        { "version", "v1.1.1" },
                         { "updateBuild", Engine.AutoUpdateEngine.CurrentResourceBuild },
                         { "buildVersion", Engine.AutoUpdateEngine.CurrentResourceBuild },
                         { "resourceBuild", Engine.AutoUpdateEngine.CurrentResourceBuild },
@@ -1311,13 +1311,13 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 if (!data.ContainsKey("winEdition")) data["winEdition"] = SystemInfoHelper.GetWindowsEdition();
                 if (!data.ContainsKey("winBuild")) data["winBuild"] = SystemInfoHelper.GetWindowsBuildNumber();
                 if (!data.ContainsKey("architecture")) data["architecture"] = SystemInfoHelper.GetSystemArchitecture();
-                if (!data.ContainsKey("version")) data["version"] = "v1.1.0";
+                if (!data.ContainsKey("version")) data["version"] = "v1.1.1";
                 if (!data.ContainsKey("buildVersion")) data["buildVersion"] = Engine.AutoUpdateEngine.CurrentResourceBuild;
                 if (!data.ContainsKey("resourceBuild")) data["resourceBuild"] = Engine.AutoUpdateEngine.CurrentResourceBuild;
                 if (!data.ContainsKey("status")) data["status"] = "SUCCESS";
                 if (!data.ContainsKey("overallStatus")) data["overallStatus"] = "HEALTHY";
-                if (!data.ContainsKey("verification")) data["verification"] = $"17/17 Complete (v1.1.0 Build {Engine.AutoUpdateEngine.CurrentResourceBuild})";
-                if (!data.ContainsKey("remarks")) data["remarks"] = "EVedhika_Setup_v1.1.0.exe installed and registered successfully.";
+                if (!data.ContainsKey("verification")) data["verification"] = $"17/17 Complete (v1.1.1 Build {Engine.AutoUpdateEngine.CurrentResourceBuild})";
+                if (!data.ContainsKey("remarks")) data["remarks"] = "EVedhika_Setup_v1.1.1.exe installed and registered successfully.";
                 if (!data.ContainsKey("date")) data["date"] = DateTime.Now.ToString("yyyy-MM-dd");
                 if (!data.ContainsKey("time")) data["time"] = DateTime.Now.ToString("HH:mm:ss");
                 if (!data.ContainsKey("macAddress")) data["macAddress"] = SystemInfoHelper.GetPrimaryMacAddress();

@@ -103,8 +103,8 @@ export const PublicPaymentCheckout: React.FC = () => {
             if (showFeedback) {
               showInfo(
                 workerRes.pcLicense
-                  ? `PC (${cleanPcId}) లైసెన్స్ స్టేటస్ అప్డేట్ అయింది (Cloudflare).`
-                  : `PC (${cleanPcId}) కు ఇంకా యాక్టివ్ పెయిడ్ లైసెన్స్ రికార్డ్ లేదు.`,
+                  ? `PC (${cleanPcId}) license status updated (Cloudflare).`
+                  : `PC (${cleanPcId}) does not have an active paid license record yet.`,
                 'Status Refreshed'
               );
             }
@@ -129,13 +129,13 @@ export const PublicPaymentCheckout: React.FC = () => {
         };
         setPcLicense(rec);
         if (showFeedback) {
-          showInfo(`PC (${cleanPcId}) లైసెన్స్ స్టేటస్ అప్డేట్ అయింది.`, 'Status Refreshed');
+          showInfo(`PC (${cleanPcId}) license status updated.`, 'Status Refreshed');
         }
         return rec;
       }
       setPcLicense(null);
       if (showFeedback) {
-        showInfo(`PC (${cleanPcId}) కు ఇంకా యాక్టివ్ పెయిడ్ లైసెన్స్ రికార్డ్ లేదు.`, 'Status Refreshed');
+        showInfo(`PC (${cleanPcId}) does not have an active paid license record yet.`, 'Status Refreshed');
       }
       return null;
     } catch {
@@ -170,7 +170,7 @@ export const PublicPaymentCheckout: React.FC = () => {
         (rec.status === 'ACTIVE' && !Number.isNaN(expiryMs) && expiryMs > Date.now() && matchesUtr);
       if (isActiveNow) {
         setSubmittedUtrTracking((prev) => (prev ? { ...prev, approved: true } : prev));
-        showSuccess('Admin గారు మీ UTR ను అప్రూవ్ చేశారు! మీ PC లైసెన్స్ ఇప్పుడు యాక్టివ్ అయింది.', 'Subscription Activated');
+        showSuccess('Admin has approved your UTR! Your PC license is now active.', 'Subscription Activated');
       }
     }, 12000);
     return () => window.clearInterval(interval);
@@ -199,7 +199,7 @@ export const PublicPaymentCheckout: React.FC = () => {
     if (!claimId) {
       setSubmitState({
         type: 'error',
-        text: 'సరైన 12-అంకెల UPI UTR / Ref Number (కనీసం 8–36 అక్షరాలు/అంకెలు) ఎంటర్ చేయండి.'
+        text: 'Please enter a valid 12-digit UPI UTR / Ref Number (at least 8-36 characters/digits).'
       });
       return;
     }
@@ -208,7 +208,7 @@ export const PublicPaymentCheckout: React.FC = () => {
       .replace(/[^a-zA-Z0-9_-]/g, '-')
       .slice(0, 120);
     if (!safePcId) {
-      setSubmitState({ type: 'error', text: 'మీ PC Machine ID తప్పనిసరిగా ఇవ్వండి.' });
+      setSubmitState({ type: 'error', text: 'Please enter your PC Machine ID.' });
       return;
     }
 
@@ -234,7 +234,7 @@ export const PublicPaymentCheckout: React.FC = () => {
         if (workerSubmit.duplicate) {
           setSubmitState({
             type: 'error',
-            text: `Duplicate / Already Used UTR! ఈ UTR (${cleanUtr}) ఇప్పటికే వేరే/పాత క్లెయిమ్‌లో వాడబడింది. ప్రతి చెల్లింపునకు కొత్త 12-అంకెల UTR మాత్రమే ఇవ్వండి.`
+            text: `Duplicate / Already Used UTR! This UTR (${cleanUtr}) has already been used in an existing claim. Please provide a new 12-digit UTR.`
           });
           showError('Duplicate UTR rejected!', 'Duplicate UTR Blocked');
           return;
@@ -259,7 +259,7 @@ export const PublicPaymentCheckout: React.FC = () => {
           setSubmittedUtrTracking({ utr: cleanUtr, pcId: safePcId, approved: false });
           setSubmitState({
             type: 'success',
-            text: `UTR (${cleanUtr}) Admin క్యూకు చేరింది (Cloudflare)! ఈ పేజీ మరియు మీ డెస్క్‌టాప్ యాప్ ప్రతి 10–12 సెకన్లకు ఆటో-చెక్ చేస్తాయి.`
+            text: `UTR (${cleanUtr}) submitted to Admin queue (Cloudflare)! This page and your desktop app will auto-check every 10–12 seconds.`
           });
           showSuccess(`UTR ${cleanUtr} submitted for verification!`, 'UTR Submitted');
           setUtrInput('');
@@ -284,14 +284,14 @@ export const PublicPaymentCheckout: React.FC = () => {
       setSubmittedUtrTracking({ utr: cleanUtr, pcId: safePcId, approved: false });
       setSubmitState({
         type: 'success',
-        text: `UTR (${cleanUtr}) Admin క్యూకు చేరింది! ఈ పేజీ మరియు మీ డెస్క్‌టాప్ యాప్ ప్రతి 10–12 సెకన్లకు ఆటో-చెక్ చేస్తాయి.`
+        text: `UTR (${cleanUtr}) submitted to Admin queue! This page and your desktop app will auto-check every 10–12 seconds.`
       });
       showSuccess(`UTR ${cleanUtr} submitted for verification!`, 'UTR Submitted');
       setUtrInput('');
 
       try {
         const savedTg = getSavedLocalTelegramConfig();
-        const activeBotToken = (policy.telegramBotToken || savedTg.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y').trim();
+        const activeBotToken = (policy.telegramBotToken || savedTg.botToken || '').trim();
         const activeChatId = (policy.telegramChatId || savedTg.chatId || '431228008').trim();
         const tgMsg = `💳 <b>NEW UTR PAYMENT CLAIM</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -301,38 +301,32 @@ export const PublicPaymentCheckout: React.FC = () => {
           `📍 <b>District:</b> ${cleanDistrict} (${stateInput})\n` +
           `💰 <b>Amount:</b> ₹${policy.monthlyPriceInr || 10} / ${policy.durationDays || 30}d\n` +
           `━━━━━━━━━━━━━━━━━━━━━━`;
-        await fetch(`https://api.telegram.org/bot${activeBotToken}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: activeChatId,
-            text: tgMsg,
-            parse_mode: 'HTML',
-            reply_markup: {
-              inline_keyboard: [
-                [
-                  {
-                    text: `✅ Open Admin Hub & Review ${cleanUtr}`,
-                    url: `https://rakeshkumardhawan.github.io/UBDTOOLS/admin/?section=payments&utr=${cleanUtr}`
-                  }
-                ]
-              ]
-            }
-          })
-        });
+        
+        // Dispatch via server proxy so Bot Token is never exposed to public users
+        try {
+          await fetch('/api/telegram-notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: tgMsg,
+              chatId: activeChatId,
+              botToken: activeBotToken
+            })
+          });
+        } catch {}
       } catch {}
     } catch (err: any) {
       const code = String(err?.code || err?.message || '').toLowerCase();
       if (code.includes('permission') || code.includes('already-exists')) {
         setSubmitState({
           type: 'error',
-          text: `Duplicate / Already Used UTR! ఈ UTR (${cleanUtr}) ఇప్పటికే వేరే/పాత క్లెయిమ్‌లో వాడబడింది. ప్రతి చెల్లింపునకు కొత్త 12-అంకెల UTR మాత్రమే ఇవ్వండి.`
+          text: `Duplicate / Already Used UTR! This UTR (${cleanUtr}) has already been used in an existing claim. Please provide a new 12-digit UTR.`
         });
         showError('Duplicate UTR rejected!', 'Duplicate UTR Blocked');
       } else {
         setSubmitState({
           type: 'error',
-          text: `సమర్పించడంలో లోపం: ${err?.message || 'Unknown error'}`
+          text: `Submission error: ${err?.message || 'Unknown error'}`
         });
       }
     } finally {
@@ -354,7 +348,7 @@ export const PublicPaymentCheckout: React.FC = () => {
               <span>E-Vedhika Subscription Checkout — ₹{policy.monthlyPriceInr} / {policy.durationDays} Days</span>
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              ఫోన్ కాల్స్ లేకుండా PhonePe / GPay / Paytm తో QR స్కాన్ చేసి ₹{policy.monthlyPriceInr} చెల్లించండి — 12-అంకెల UTR ఇక్కడ సమర్పించండి.
+              Scan QR code with PhonePe / GPay / Paytm to pay ₹{policy.monthlyPriceInr} — Submit 12-digit UTR below.
             </p>
           </div>
           <span
@@ -427,17 +421,17 @@ export const PublicPaymentCheckout: React.FC = () => {
               <div>
                 <div className="font-bold text-white">
                   {isExemptPc
-                    ? `ఈ PC (${pcIdInput}) కి Admin గారు Payment Mode OFF చేశారు (100% Free Access)!`
+                    ? `Payment Mode is OFF for PC (${pcIdInput}) (100% Free Access)!`
                     : isActivePaidPc
-                      ? `యాక్టివ్ సబ్‌స్క్రిప్షన్ ఉంది — ${activeDaysLeft} రోజులు మిగిలి ఉన్నాయి (Valid until ${new Date(pcLicense!.validUntilIso).toLocaleDateString()})`
+                      ? `Active Subscription — ${activeDaysLeft} Days Remaining (Valid until ${new Date(pcLicense!.validUntilIso).toLocaleDateString()})`
                       : pcLicense?.status === 'REVOKED'
-                        ? `ఈ PC (${pcIdInput}) లైసెన్స్ నిలిపివేయబడింది (Revoked). పునరుద్ధరణకు క్రింద చెల్లించండి.`
-                        : `PC (${pcIdInput}) స్టేటస్: ${policy.mode === 'FREE_FOR_ALL' ? 'Free Access Active' : 'Payment / Admin Activation Pending'}`}
+                        ? `PC (${pcIdInput}) license is Revoked. Pay below to restore.`
+                        : `PC (${pcIdInput}) Status: ${policy.mode === 'FREE_FOR_ALL' ? 'Free Access Active' : 'Payment / Admin Activation Pending'}`}
                 </div>
                 <div className="text-[11px] opacity-80 mt-0.5">
                   {isExemptPc || isActivePaidPc
-                    ? 'మీ డెస్క్‌టాప్ యాప్ ఆటోమేటిక్‌గా అన్‌లాక్ అవుతుంది లేదా "Re-Check License Now" క్లిక్ చేయండి.'
-                    : 'చెల్లింపు చేసి 12-అంకెల UTR సమర్పించిన తర్వాత Admin అప్రూవ్ చేసిన వెంటనే యాక్టివేట్ అవుతుంది.'}
+                    ? 'Your desktop application will unlock automatically, or click "Check Status".'
+                    : 'Once you pay and submit the 12-digit UTR, license activates upon Admin approval.'}
                 </div>
               </div>
             </div>
@@ -472,13 +466,13 @@ export const PublicPaymentCheckout: React.FC = () => {
               <div>
                 <div className="font-bold text-white">
                   {submittedUtrTracking.approved
-                    ? `UTR ${submittedUtrTracking.utr} Approved! మీ PC లైసెన్స్ యాక్టివేట్ అయింది.`
+                    ? `UTR ${submittedUtrTracking.utr} Approved! Your PC license is now active.`
                     : `Live Verification Tracker — UTR ${submittedUtrTracking.utr} (Admin Approval Pending)`}
                 </div>
                 <div className="text-[11px] opacity-85 mt-0.5">
                   {submittedUtrTracking.approved
-                    ? 'మీ డెస్క్‌టాప్ అప్లికేషన్ ఇప్పుడు పూర్తిగా అన్‌లాక్ అయింది. మీరు UBD డిప్లాయ్‌మెంట్ కొనసాగించవచ్చు.'
-                    : 'ఈ పేజీ ప్రతి 12 సెకన్లకు ఆటోమేటిక్‌గా మీ PC లైసెన్స్ స్టేటస్ చెక్ చేస్తోంది. Admin అప్రూవ్ చేసిన వెంటనే ఇక్కడ గ్రీన్ అవుతుంది.'}
+                    ? 'Your desktop application is now unlocked. You can proceed with UBD Deployment.'
+                    : 'This page is auto-checking your PC license status every 12 seconds. It turns green once approved.'}
                 </div>
               </div>
             </div>
@@ -511,7 +505,7 @@ export const PublicPaymentCheckout: React.FC = () => {
               </div>
             ) : (
               <div className="w-48 h-48 rounded-2xl border border-dashed border-slate-700 flex items-center justify-center p-4 text-xs text-slate-400">
-                Admin గారు License Control లో Merchant / Alias UPI ID లేదా Payment Link సెట్ చేసిన వెంటనే QR ఇక్కడ వస్తుంది.
+                QR code will appear here once Admin configures a Merchant / Alias UPI ID or Payment Link.
               </div>
             )}
 
@@ -531,7 +525,7 @@ export const PublicPaymentCheckout: React.FC = () => {
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(policy.upiId);
-                      showInfo('UPI ID కాపీ అయింది!', 'Copied');
+                      showInfo('UPI ID copied!', 'Copied');
                     }}
                     className="p-1 hover:text-white cursor-pointer"
                     aria-label="Copy UPI ID"
@@ -578,7 +572,7 @@ export const PublicPaymentCheckout: React.FC = () => {
                   id="checkout-pc-id"
                   type="text"
                   required
-                  placeholder="ఉదా: EVD-TS-MNCL-01"
+                  placeholder="e.g. EVD-TS-MNCL-01"
                   value={pcIdInput}
                   onChange={(e) => setPcIdInput(e.target.value)}
                   className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 font-mono"
@@ -589,7 +583,7 @@ export const PublicPaymentCheckout: React.FC = () => {
                     aria-label="Copy PC Machine ID"
                     onClick={() => {
                       navigator.clipboard.writeText(pcIdInput.trim());
-                      showInfo('PC Machine ID కాపీ అయింది!', 'Copied');
+                      showInfo('PC Machine ID copied!', 'Copied');
                     }}
                     className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
                   >
@@ -626,7 +620,7 @@ export const PublicPaymentCheckout: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="checkout-state" className="block text-[11px] font-bold text-slate-300 mb-1">STATE (రాష్ట్రం)</label>
+                <label htmlFor="checkout-state" className="block text-[11px] font-bold text-slate-300 mb-1">STATE</label>
                 <select
                   id="checkout-state"
                   value={stateInput}
@@ -642,7 +636,7 @@ export const PublicPaymentCheckout: React.FC = () => {
                 <input
                   id="checkout-operator"
                   type="text"
-                  placeholder="మీ పేరు"
+                  placeholder="Your Name"
                   value={operatorInput}
                   onChange={(e) => setOperatorInput(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
@@ -656,7 +650,7 @@ export const PublicPaymentCheckout: React.FC = () => {
                 id="checkout-utr"
                 type="text"
                 required
-                placeholder="ఉదా: 432198765432"
+                placeholder="e.g. 432198765432"
                 value={utrInput}
                 onChange={(e) => setUtrInput(e.target.value)}
                 className={`w-full bg-slate-900 border rounded-xl px-3 py-2.5 text-sm font-mono font-bold text-white ${
@@ -713,25 +707,25 @@ export const PublicPaymentCheckout: React.FC = () => {
         {/* Clear Payment & Anti-Duplicate UTR Instructions */}
         <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-3 text-xs text-slate-300">
           <div className="text-xs font-black text-emerald-300 uppercase tracking-wider">
-            పేమెంట్ &amp; UTR సూచనలు (Important Payment Instructions)
+            Important Payment &amp; UTR Instructions
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 leading-relaxed">
             <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
-              <div className="font-bold text-white">1. 12-Digit UTR ఎక్కడ ఉంటుంది?</div>
+              <div className="font-bold text-white">1. Where to locate 12-Digit UTR?</div>
               <p className="text-[11px] text-slate-400">
-                PhonePe / GPay / Paytm లో చెల్లింపు పూర్తయ్యాక "View Details" లో <strong>UTR / UPI Ref. ID</strong> (12 అంకెలు) కనిపిస్తుంది. దానిని పైన ఎంటర్ చేయండి.
+                After completing payment on PhonePe / GPay / Paytm, tap "View Details" to find the 12-digit <strong>UTR / UPI Ref. ID</strong>. Paste it in the box above.
               </p>
             </div>
             <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
-              <div className="font-bold text-amber-300">2. Duplicate UTR అంగీకరించబడదు</div>
+              <div className="font-bold text-amber-300">2. Duplicate UTR Rejected</div>
               <p className="text-[11px] text-slate-400">
-                ఒకసారి వాడిన UTR మళ్ళీ పంపితే సిస్టమ్ ఆటోమేటిక్‌గా బ్లాక్ చేస్తుంది. పొరపాటున 2 సార్లు కడితే 2వ కొత్త UTR తో 30+30 = 60 రోజులు యాడ్ అవుతాయి.
+                Submitting a previously used UTR is automatically blocked. Submitting a new payment UTR extends validity by 30 days.
               </p>
             </div>
             <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
-              <div className="font-bold text-cyan-300">3. వెరిఫికేషన్ తర్వాత ఏం చేయాలి?</div>
+              <div className="font-bold text-cyan-300">3. Instant Unlock After Approval</div>
               <p className="text-[11px] text-slate-400">
-                UTR పంపిన తర్వాత ఫోన్ కాల్స్ చేయవలసిన అవసరం లేదు. Admin అప్రూవ్ చేసిన వెంటనే మీ డెస్క్‌టాప్ యాప్ 10 సెకన్లలో ఆటోమేటిక్‌గా అన్‌లాక్ అవుతుంది.
+                No phone calls necessary. Once Admin approves your UTR, your desktop application unlocks automatically within seconds.
               </p>
             </div>
           </div>

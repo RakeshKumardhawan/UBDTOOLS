@@ -277,8 +277,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       operatorName: 'Web Portal Operator',
       category: 'Web App / Portal Integration',
       primaryUrl: selectedProfile?.primaryUrl || 'https://ubd.telangana.gov.in',
-      appVersion: 'v1.1.0',
-      resourceBuild: '2026.11.29.R1',
+      appVersion: 'v1.1.1',
+      resourceBuild: '2026.11.30.R1',
       source: 'E-Vedhika Web App Settings'
     };
 
@@ -404,7 +404,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <span className="text-[10px] font-mono text-slate-400 block uppercase font-bold">App Version</span>
-            <span className="text-xs font-bold font-mono text-slate-900">v1.1.0</span>
+            <span className="text-xs font-bold font-mono text-slate-900">v1.1.1</span>
           </div>
 
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">

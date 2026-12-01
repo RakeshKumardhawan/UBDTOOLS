@@ -17,8 +17,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.11.29.R1";
-        public const string ResourceDate = "2026-11-29";
+        public const string CurrentResourceBuild = "2026.11.30.R1";
+        public const string ResourceDate = "2026-11-30";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
@@ -472,7 +472,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             info.LatestVersion = latestVer;
                             info.ReleaseNotes = string.IsNullOrEmpty(releaseNotes) ? "Official E-Vedhika Portal & UBD Deployment Suite Release." : releaseNotes;
                             info.CategorizedChangelog = ParseCategorizedChangelog(info.ReleaseNotes);
-                            info.DownloadUrl = string.IsNullOrEmpty(downloadUrl) ? "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.0.exe" : downloadUrl;
+                            info.DownloadUrl = string.IsNullOrEmpty(downloadUrl) ? "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe" : downloadUrl;
                             info.ReleaseDate = string.IsNullOrEmpty(relDate) ? ResourceDate : relDate;
                             info.DownloadSize = string.IsNullOrEmpty(dSize) ? "8.5 MB" : dSize;
                             info.Sha256Hash = sha256;
@@ -1083,11 +1083,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 Button btnInstall = new Button
                 {
-                    Text = info.IsDeltaPatch ? "Apply Delta Patch (Fast)" : "Download & Install",
+                    Text = info.IsDeltaPatch ? "Download Required Patches Only (Fast)" : "Download & Install",
                     DialogResult = DialogResult.Yes,
                     UseMnemonic = false,
-                    Size = new Size(info.IsDeltaPatch ? 210 : 185, 36),
-                    Location = new Point(info.IsDeltaPatch ? 310 : 335, 12),
+                    Size = new Size(info.IsDeltaPatch ? 250 : 185, 36),
+                    Location = new Point(info.IsDeltaPatch ? 270 : 335, 12),
                     BackColor = Color.FromArgb(16, 185, 129),
                     ForeColor = Color.White,
                     FlatStyle = FlatStyle.Flat,
@@ -1376,7 +1376,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     {
                         candidateUrls.Add(info.DownloadUrl);
                     }
-                    string fallbackSetup = "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.0.exe";
+                    string fallbackSetup = "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe";
                     string fallbackExe = "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhikaUBDDeploymentTool.exe";
                     if (!candidateUrls.Contains(fallbackSetup)) candidateUrls.Add(fallbackSetup);
                     if (!candidateUrls.Contains(fallbackExe)) candidateUrls.Add(fallbackExe);
@@ -2054,7 +2054,7 @@ del ""%~f0"" >nul 2>&1
             {
                 if (string.IsNullOrEmpty(downloadUrl))
                 {
-                    downloadUrl = "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.0.exe";
+                    downloadUrl = "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe";
                 }
 
                 if (!downloadUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))

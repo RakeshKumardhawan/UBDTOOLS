@@ -284,7 +284,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 AutoRepairEngine.Stop24x7BackgroundGuardian();
 
                 int currentPid = Process.GetCurrentProcess().Id;
-                string[] processNames = new string[] { "EVedhikaUBDDeploymentTool", "EVedhika_Setup_v1.1.0", "EVedhika_Setup_v1.0.9", "EVedhika_Setup_v1.0.8", "EVedhika_Setup_v1.0.7", "EVedhika_Setup" };
+                string[] processNames = new string[] { "EVedhikaUBDDeploymentTool", "EVedhika_Setup_v1.1.1", "EVedhika_Setup_v1.0.9", "EVedhika_Setup_v1.0.8", "EVedhika_Setup_v1.0.7", "EVedhika_Setup" };
 
                 foreach (var pName in processNames)
                 {

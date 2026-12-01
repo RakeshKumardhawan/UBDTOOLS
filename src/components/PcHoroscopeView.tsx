@@ -402,7 +402,7 @@ export const PcHoroscopeView: React.FC<PcHoroscopeViewProps> = ({
   const copyCompleteHoroscopeSummary = () => {
     if (!activePc) return;
     const text = `
-🔮 **E-VEDHIKA PC COMPLETE HOROSCOPE (సంపూర్ణ జాతకం)**
+🔮 **E-VEDHIKA PC COMPLETE 360° HOROSCOPE**
 ═══════════════════════════════════════
 💻 **MACHINE & IDENTITY:**
 • PC ID: ${activePc.pcId}
@@ -521,14 +521,14 @@ Admin: ${ADMIN_EMAIL}
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-base sm:text-lg font-black tracking-tight text-white uppercase">
-                  PC Horoscope &amp; Machine 360° Explorer (PC జాతకం)
+                  PC Horoscope &amp; Machine 360° Explorer
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] font-mono font-bold text-cyan-300">
                   {allKnownPcs.length} Known PCs Synced
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                ఏదైనా PC ID, Hardware ID, లేదా Operator వివరాలు ఎంటర్ చేయగానే దాని పూర్తి జాతకం (Location, Activation, UTRs, Specs) ఇక్కడ చూడవచ్చు.
+                Inspect complete 360° history for any PC ID, Hardware ID, or Office location (Geography, Operator, Licenses, Diagnostics).
               </p>
             </div>
           </div>
@@ -714,7 +714,7 @@ Admin: ${ADMIN_EMAIL}
 
           {/* Grid of 4 Detailed Horoscope Sections */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* CARD 1: 📍 Location & Office Horoscope (ఎక్కడ PC ఉంది) */}
+            {/* CARD 1: 📍 Location & Office Horoscope */}
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3.5">
               <div className="flex items-center gap-2.5 border-b border-slate-800 pb-3">
                 <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
@@ -722,10 +722,10 @@ Admin: ${ADMIN_EMAIL}
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider">
-                    1. Geographic Location &amp; Office (ఎక్కడ PC ఉంది)
+                    1. Geographic Location &amp; Office
                   </h3>
                   <p className="text-[11px] text-slate-400 font-sans">
-                    రాష్ట్రం, జిల్లా, మండలం మరియు గ్రామ పంచాయతీ / ఆఫీస్ వివరాలు
+                    State, District, Mandal, and Grama Panchayat / Office details
                   </p>
                 </div>
               </div>
@@ -773,7 +773,7 @@ Admin: ${ADMIN_EMAIL}
               </div>
             </div>
 
-            {/* CARD 2: 👤 Operator Profile & Direct Contact (ఆపరేటర్ వివరాలు) */}
+            {/* CARD 2: 👤 Operator Profile & Direct Contact */}
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3.5">
               <div className="flex items-center gap-2.5 border-b border-slate-800 pb-3">
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
@@ -781,10 +781,10 @@ Admin: ${ADMIN_EMAIL}
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider">
-                    2. Operator Details &amp; Contact (ఆపరేటర్ వివరాలు)
+                    2. Operator Details &amp; Contact
                   </h3>
                   <p className="text-[11px] text-slate-400 font-sans">
-                    ఆపరేటర్ పూర్తి పేరు, హోదా (Designation) మరియు డైరెక్ట్ WhatsApp
+                    Operator full name, official designation, and direct WhatsApp
                   </p>
                 </div>
               </div>
@@ -813,7 +813,7 @@ Admin: ${ADMIN_EMAIL}
               {activePc.whatsappNumber ? (
                 <div className="flex items-center gap-2">
                   <a
-                    href={`https://wa.me/91${activePc.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`నమస్కారం ${activePc.userName} గారు, E-Vedhika UBD Tool అడ్మిన్ టీమ్ నుండి మాట్లాడుతున్నాము. మీ PC ID: ${activePc.pcId} (${activePc.officeLocation}).`)}`}
+                    href={`https://wa.me/91${activePc.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello ${activePc.userName}, this is E-Vedhika Admin regarding PC ${activePc.pcId} (${activePc.officeLocation}).`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl transition text-center text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
@@ -830,12 +830,12 @@ Admin: ${ADMIN_EMAIL}
                 </div>
               ) : (
                 <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-2.5 text-center text-xs text-slate-400">
-                  ఫోన్ నంబర్ రిజిస్టర్ కాలేదు.
+                  Mobile number not registered.
                 </div>
               )}
             </div>
 
-            {/* CARD 3: 💻 Hardware, Machine & OS Specs (హార్డ్‌వేర్ & సిస్టమ్ వివరాలు) */}
+            {/* CARD 3: 💻 Hardware, Machine & OS Specs */}
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3.5">
               <div className="flex items-center gap-2.5 border-b border-slate-800 pb-3">
                 <div className="w-9 h-9 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400">
@@ -843,10 +843,10 @@ Admin: ${ADMIN_EMAIL}
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider">
-                    3. Hardware, Machine &amp; Specs (హార్డ్‌వేర్ సంగతి)
+                    3. Hardware, Machine &amp; Specs
                   </h3>
                   <p className="text-[11px] text-slate-400 font-sans">
-                    Windows వెర్షన్, మెషిన్ హోస్ట్‌నేమ్, డ్రైవర్లు &amp; సెక్యూరిటీ
+                    Windows version, machine hostname, drivers, and security status
                   </p>
                 </div>
               </div>
@@ -896,7 +896,7 @@ Admin: ${ADMIN_EMAIL}
               </div>
             </div>
 
-            {/* CARD 4: 💳 License, Activation & Controls (ఎలా ఎప్పుడు ఆక్టివేట్ అయింది) */}
+            {/* CARD 4: 💳 License, Activation & Controls */}
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-3.5">
               <div className="flex items-center gap-2.5 border-b border-slate-800 pb-3">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
@@ -904,10 +904,10 @@ Admin: ${ADMIN_EMAIL}
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider">
-                    4. License, Activation &amp; Controls (ఎప్పుడు ఎలా ఆక్టివేట్ అయింది)
+                    4. License, Activation &amp; Controls
                   </h3>
                   <p className="text-[11px] text-slate-400 font-sans">
-                    ప్లాన్ వివరాలు, లైసెన్స్ ముగిసే తేదీ మరియు 1-క్లిక్ అడ్మిన్ యాక్షన్స్
+                    Plan details, validity expiry date, and 1-click admin actions
                   </p>
                 </div>
               </div>
@@ -1017,7 +1017,7 @@ Admin: ${ADMIN_EMAIL}
 
             {pcClaims.length === 0 ? (
               <div className="p-6 bg-slate-950/60 rounded-2xl text-center text-xs text-slate-400 font-sans">
-                ఈ PC నుండి ఇప్పటివరకు ఎటువంటి UTR పేమెంట్ క్లెయిమ్‌లు రాలేదు. (No UTR claims submitted yet).
+                No payment claims recorded for this PC yet.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1074,13 +1074,13 @@ Admin: ${ADMIN_EMAIL}
             <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
               <Activity className="w-5 h-5 text-cyan-400" />
               <h3 className="text-sm font-black text-white uppercase tracking-wider">
-                5. System Audits &amp; Activity Timeline (ఈ PC జాతకం లాగ్స్)
+                5. System Audits &amp; Activity Timeline
               </h3>
             </div>
 
             {pcAuditHistory.length === 0 ? (
               <div className="p-6 bg-slate-950/60 rounded-2xl text-center text-xs text-slate-400 font-sans">
-                ఈ PC కోసం సేవారికార్డులు లేదా సెల్ఫ్-హీలింగ్ లాగ్స్ రిపోర్ట్ సెంటర్‌లో భద్రపరచబడ్డాయి. (Active Telemetry Heartbeats Synced).
+                Telemetry heartbeats and self-healing audit history synchronized for this workstation.
               </div>
             ) : (
               <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
@@ -1109,9 +1109,9 @@ Admin: ${ADMIN_EMAIL}
       ) : (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-12 text-center space-y-3">
           <Laptop className="w-12 h-12 text-slate-600 mx-auto" />
-          <h3 className="text-base font-bold text-white">ఏ PC సెలెక్ట్ కాలేదు</h3>
+          <h3 className="text-base font-bold text-white">No Workstation Selected</h3>
           <p className="text-xs text-slate-400 font-sans max-w-md mx-auto">
-            దయచేసి పైన ఉన్న సెర్చ్ బార్‌లో ఏదైనా PC ID లేదా ఆఫీస్ పేరు ఎంటర్ చేసి PC ని సెలెక్ట్ చేసుకోండి.
+            Please select a PC from the quick picker above or search by PC ID or Office Name.
           </p>
         </div>
       )}

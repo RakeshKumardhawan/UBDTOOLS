@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut, Sparkles } from 'lucide-react';
+import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut, Sparkles, Wrench } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, googleProvider, signInWithPopup, signOut, ADMIN_EMAIL } from '../firebase';
 import { ReportCenter } from './ReportCenter';
 import { PaymentLicenseHubView } from './PaymentLicenseHubView';
 import { PcHoroscopeView } from './PcHoroscopeView';
+import { OperatorQuickToolsCard } from './OperatorQuickToolsCard';
 
 interface AdminErrorBoundaryState {
   hasError: boolean;
@@ -65,10 +66,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     return '';
   });
 
-  const [section, setSection] = useState<'reports' | 'payments' | 'pc-lookup'>(() => {
+  const [section, setSection] = useState<'reports' | 'payments' | 'pc-lookup' | 'quick-tools'>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const pathLower = window.location.pathname.toLowerCase();
+      if (params.get('section') === 'quick-tools') {
+        return 'quick-tools';
+      }
       if (
         params.get('section') === 'pc-lookup' ||
         params.get('section') === 'horoscope' ||
@@ -95,8 +99,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [authError, setAuthError] = useState<string>('');
   const [signingIn, setSigningIn] = useState<boolean>(false);
 
-  // 🛠️ DEV MODE: localhost lo auth bypass — production lo disable avutundi
-  const isLocalDev = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  // 🛠️ DEV MODE: localhost & 127.0.0.1 lo auth bypass — production lo disable avutundi
+  const isLocalDev = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
   const isVerifiedAdmin = isLocalDev || Boolean(
     authReady &&
@@ -139,7 +143,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       setAuthReady(true);
       if (u && u.email?.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
         setAuthError(
-          `ఈ అకౌంట్ (${u.email}) కు అడ్మిన్ అనుమతి లేదు. దయచేసి ${ADMIN_EMAIL} తో లాగిన్ అవ్వండి.`
+          `This account (${u.email}) is not authorized. Please sign in with ${ADMIN_EMAIL}.`
         );
       } else {
         setAuthError('');
@@ -168,17 +172,19 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     const prevTitle = document.title;
     document.title = !isVerifiedAdmin
       ? 'E-Vedhika Admin Portal — Secure Login'
-      : section === 'pc-lookup'
-        ? 'E-Vedhika Admin Portal — PC Horoscope (జాతకం)'
-        : section === 'payments'
-          ? 'E-Vedhika Admin Portal — Payments & License Control'
-          : 'E-Vedhika Admin Portal — Live PC Reports';
+      : section === 'quick-tools'
+        ? 'E-Vedhika Admin Portal — Quick Tools & Server Ping'
+        : section === 'pc-lookup'
+          ? 'E-Vedhika Admin Portal — PC Horoscope'
+          : section === 'payments'
+            ? 'E-Vedhika Admin Portal — Payments & License Control'
+            : 'E-Vedhika Admin Portal — Live PC Reports';
     return () => {
       document.title = prevTitle;
     };
   }, [section, isVerifiedAdmin]);
 
-  const switchSection = (next: 'reports' | 'payments' | 'pc-lookup', pcId?: string) => {
+  const switchSection = (next: 'reports' | 'payments' | 'pc-lookup' | 'quick-tools', pcId?: string) => {
     setSection(next);
     if (pcId) setTargetPcId(pcId);
     try {
@@ -193,6 +199,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       } else if (next === 'pc-lookup') {
         url.searchParams.set('section', 'pc-lookup');
         if (pcId) url.searchParams.set('pc', pcId);
+      } else if (next === 'quick-tools') {
+        url.searchParams.set('section', 'quick-tools');
+        url.searchParams.delete('pc');
       } else {
         url.searchParams.delete('section');
         url.searchParams.delete('pay');
@@ -209,17 +218,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       const res = await signInWithPopup(auth, googleProvider);
       if (res.user?.email?.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
         setAuthError(
-          `Access Denied: ${res.user?.email || 'Unknown user'} కు అడ్మిన్ యాక్సెస్ లేదు. దయచేసి ${ADMIN_EMAIL} తో లాగిన్ అవ్వండి.`
+          `Access Denied: ${res.user?.email || 'Unknown user'} does not have Admin access. Please sign in with ${ADMIN_EMAIL}.`
         );
       }
     } catch (e: any) {
       if (String(e?.code || e?.message || '').includes('unauthorized-domain')) {
         const host = window.location.hostname;
         setAuthError(
-          `Firebase Authorized Domains లో "${host}" ను యాడ్ చేయండి (Firebase Console -> Authentication -> Settings -> Authorized domains).`
+          `Add "${host}" to Firebase Authorized Domains (Firebase Console -> Authentication -> Settings -> Authorized domains).`
         );
       } else {
-        setAuthError(e?.message || 'Google Admin Sign-In విఫలమైంది. దయచేసి మళ్లీ ప్రయత్నించండి.');
+        setAuthError(e?.message || 'Google Admin Sign-In failed. Please try again.');
       }
     } finally {
       setSigningIn(false);
@@ -261,10 +270,10 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-300 leading-relaxed space-y-1.5">
             <p className="font-semibold text-white">
-              🔒 అడ్మిన్ లాగిన్ తప్పనిసరి (Admin Login Required)
+              🔒 Admin Login Required
             </p>
             <p>
-              Live PC రిపోర్టులు (<span className="font-mono text-cyan-300">/live-pc-reports</span>) మరియు పేమెంట్లు / లైసెన్సులు చూడాలంటే కేవలం అడ్మినిస్ట్రేటర్ Google అకౌంట్ తో లాగిన్ అవ్వాలి.
+              Access to live PC reports (<span className="font-mono text-cyan-300">/live-pc-reports</span>) and payments/licensing requires authentication with an authorized Administrator Google account.
             </p>
           </div>
 
@@ -339,7 +348,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Live PC రిపోర్టులు, పేమెంట్లు &amp; PC జాతకం — Admin: {firebaseUser?.email}
+                  Live PC Reports, Payments &amp; PC Horoscope — Admin: {firebaseUser?.email}
                 </p>
               </div>
             </div>
@@ -392,7 +401,21 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               title="Inspect Complete PC Horoscope & Hardware History"
             >
               <Sparkles className="w-4 h-4 shrink-0 text-cyan-300" />
-              <span>PC Horoscope (PC జాతకం)</span>
+              <span>PC Horoscope</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchSection('quick-tools')}
+              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                section === 'quick-tools'
+                  ? 'bg-indigo-600 text-white shadow-lg ring-2 ring-indigo-400/40'
+                  : 'bg-slate-900 text-indigo-300 hover:text-white border border-indigo-500/30'
+              }`}
+              title="Operator Quick Tools & NIC Server Live Ping Monitor"
+            >
+              <Wrench className="w-4 h-4 shrink-0 text-indigo-300" />
+              <span>Quick Tools &amp; Ping</span>
             </button>
 
             <button
@@ -432,13 +455,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         </div>
       </header>
 
-      {/* Main Content: Reports, Payments, OR PC Horoscope */}
+      {/* Main Content: Reports, Payments, PC Horoscope, OR Quick Tools */}
       <main className="flex-1 w-full">
         <AdminErrorBoundary>
           {section === 'reports' ? (
             <ReportCenter />
           ) : section === 'payments' ? (
             <PaymentLicenseHubView defaultSubTab="admin-controls" />
+          ) : section === 'quick-tools' ? (
+            <div className="max-w-7xl mx-auto p-4 sm:p-6">
+              <OperatorQuickToolsCard />
+            </div>
           ) : (
             <PcHoroscopeView
               initialPcId={targetPcId}

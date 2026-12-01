@@ -26,7 +26,7 @@ export const AboutView: React.FC = () => {
             <EVedhikaLogo size={56} className="w-14 h-14 drop-shadow-md" />
             <div>
               <h1 className="text-2xl font-extrabold text-white tracking-tight">E-Vedhika UBD Deployment Tool</h1>
-              <p className="text-sm text-sky-300 font-medium mt-0.5">Enterprise v1.1.0 • Free Early Access Active (Future Plan: ₹10 / Month)</p>
+              <p className="text-sm text-sky-300 font-medium mt-0.5">Enterprise v1.1.1 • Free Early Access Active (Future Plan: ₹10 / Month)</p>
             </div>
           </div>
 

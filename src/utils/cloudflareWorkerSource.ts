@@ -22,7 +22,7 @@ const DEFAULT_POLICY = {
   paymentLinkUrl: '',
   paymentNote: 'Currently Free for all Operators (Future Plan: Rs.10/Month).',
   autoUnlockOnQrPayment: true,
-  telegramBotToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
+  telegramBotToken: '',
   telegramBotUsername: 'UBD_ins_bot',
   telegramChatId: '431228008',
   updatedAt: ''
@@ -362,7 +362,7 @@ function computeRenewalExpiryIso(existingValidUntilIso, durationDays) {
 
 async function notifyTelegramClaim(env, claim, durationDays, autoUnlocked = false, policy = null) {
   try {
-    const botToken = (policy && policy.telegramBotToken) || (env && env.TELEGRAM_BOT_TOKEN) || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    const botToken = (policy && policy.telegramBotToken) || (env && env.TELEGRAM_BOT_TOKEN) || '';
     const chatId = (policy && policy.telegramChatId) || (env && env.TELEGRAM_CHAT_ID) || '431228008';
     const header = autoUnlocked
       ? \`⚡ <b>DIRECT QR PAYMENT UNLOCKED (AUTO-ACTIVATED)</b>\`

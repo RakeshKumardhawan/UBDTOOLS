@@ -22,7 +22,7 @@ namespace EVedhikaUBDDeploymentTool
             // Immediate startup log to verify process launch on Win 7/8/10/11 (Admin & Standard User safe)
             try {
                 string startupLog = OSCompatibilityEngine.GetSafeLogFilePath("startup.log");
-                string logMsg = string.Format("[{0}] Process started (MIT Free License | v1.1.0)\nOS: {1}\nRuntime: {2}\nDir: {3}\n-------------------\n", 
+                string logMsg = string.Format("[{0}] Process started (MIT Free License | v1.1.1)\nOS: {1}\nRuntime: {2}\nDir: {3}\n-------------------\n", 
                     DateTime.Now, Environment.OSVersion, Environment.Version, AppDomain.CurrentDomain.BaseDirectory);
                 File.AppendAllText(startupLog, logMsg);
             } catch { }
@@ -300,18 +300,18 @@ namespace EVedhikaUBDDeploymentTool
                     out postHScore, out postHStatus, out postHDiag);
 
                 string verifSummary = isUpgrade
-                    ? $"Upgraded {prevVer} -> v1.1.0 ({AutoUpdateEngine.CurrentResourceBuild})"
-                    : "v1.1.0 Setup Completed (17/17 Pre-configured)";
+                    ? $"Upgraded {prevVer} -> v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild})"
+                    : "v1.1.1 Setup Completed (17/17 Pre-configured)";
                 string remarksSummary = isUpgrade
-                    ? $"EVedhika_Setup_v1.1.0.exe upgraded PC from {prevVer} ({prevBuild}) -> v1.1.0 ({AutoUpdateEngine.CurrentResourceBuild})."
-                    : $"EVedhika_Setup_v1.1.0.exe (Build {AutoUpdateEngine.CurrentResourceBuild}) installed and registered successfully.";
+                    ? $"EVedhika_Setup_v1.1.1.exe upgraded PC from {prevVer} ({prevBuild}) -> v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild})."
+                    : $"EVedhika_Setup_v1.1.1.exe (Build {AutoUpdateEngine.CurrentResourceBuild}) installed and registered successfully.";
 
                 var data = new System.Collections.Generic.Dictionary<string, string>
                 {
                     { "reportId", (isUpgrade ? "UPG-" : "RPT-") + DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6).ToUpper() },
                     { "eventType", isUpgrade ? "VERSION_UPGRADE" : "INSTALLATION" },
                     { "oldVersion", isUpgrade ? prevVer : "" },
-                    { "newVersion", "v1.1.0" },
+                    { "newVersion", "v1.1.1" },
                     { "pcId", Logger.GetUniqueMachineId() },
                     { "pcName", Environment.MachineName ?? "GP-OFFICE-PC" },
                     { "userName", SystemInfoHelper.GetConfiguredOperatorName() },
@@ -323,7 +323,7 @@ namespace EVedhikaUBDDeploymentTool
                     { "winEdition", SystemInfoHelper.GetWindowsVersion() },
                     { "winBuild", SystemInfoHelper.GetWindowsBuildNumber() },
                     { "architecture", SystemInfoHelper.GetSystemArchitecture() },
-                    { "version", "v1.1.0" },
+                    { "version", "v1.1.1" },
                     { "buildVersion", Engine.AutoUpdateEngine.CurrentResourceBuild },
                     { "resourceBuild", Engine.AutoUpdateEngine.CurrentResourceBuild },
                     { "status", "SUCCESS" },

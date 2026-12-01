@@ -114,7 +114,6 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const [tgBotTokenInput, setTgBotTokenInput] = useState<string>(initialTg.botToken);
   const [tgBotUsernameInput, setTgBotUsernameInput] = useState<string>(`@${initialTg.botUsername}`);
   const [tgChatIdInput, setTgChatIdInput] = useState<string>(initialTg.chatId);
-  const [showTgToken, setShowTgToken] = useState<boolean>(false);
   const [showTelegramSettings, setShowTelegramSettings] = useState<boolean>(false);
   const [savingTgConfig, setSavingTgConfig] = useState<boolean>(false);
   const [testingTgConfig, setTestingTgConfig] = useState<boolean>(false);
@@ -142,8 +141,8 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     return () => unsub();
   }, []);
 
-  // 🛠️ DEV MODE: localhost lo auth bypass — production lo disable avutundi
-  const isLocalDev = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  // 🛠️ DEV MODE: localhost & 127.0.0.1 lo auth bypass — production lo disable avutundi
+  const isLocalDev = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
   const isVerifiedAdmin = isLocalDev || Boolean(
     authReady &&
@@ -252,14 +251,14 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         setCfWorkerStatus('connected');
         setCfWorkerMessage(`Cloudflare Worker Connected (Synced ${new Date().toLocaleTimeString()})`);
         if (showToastOnSuccess) {
-          showSuccess('Cloudflare Worker (ubdtools) KV నుండి లైవ్ డేటా సింక్ అయింది!', 'Cloudflare Synced');
+          showSuccess('Cloudflare Worker (ubdtools) KV synced live data successfully!', 'Cloudflare Synced');
         }
         return true;
       } catch (err: any) {
         const msg = String(err?.message || 'Worker sync failed');
         if (msg.includes('KV_NOT_BOUND')) {
           setCfWorkerStatus('kv-missing');
-          setCfWorkerMessage('Worker Live, కానీ UBD_LICENSES KV Namespace ఇంకా Bind చేయలేదు.');
+          setCfWorkerMessage('Worker Live, but UBD_LICENSES KV Namespace is not bound yet.');
         } else {
           setCfWorkerStatus('error');
           setCfWorkerMessage(msg);
@@ -287,7 +286,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         setCfWorkerMessage('Cloudflare Worker (ubdtools) + UBD_LICENSES KV Active (100,000 free reads/day)');
       } else if (health.ok && !health.kvBound) {
         setCfWorkerStatus('kv-missing');
-        setCfWorkerMessage('Worker Online — Settings -> Bindings లో "UBD_LICENSES" KV Namespace Bind చేయండి.');
+        setCfWorkerMessage('Worker Online — Please bind "UBD_LICENSES" KV Namespace under Settings -> Bindings.');
       } else {
         setCfWorkerStatus('error');
         setCfWorkerMessage(health.error || 'Worker connection failed');
@@ -311,23 +310,23 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const handleTestAndSaveCloudflareWorker = async () => {
     if (isDashboardLinkNotWorkerUrl(cfWorkerUrlInput)) {
       setCfWorkerStatus('error');
-      setCfWorkerMessage('అది Cloudflare Dashboard లింక్! Worker deploy చేసిన తర్వాత వచ్చే https://ubdtools.<subdomain>.workers.dev URL ఇక్కడ పేస్ట్ చేయండి.');
-      showError('Dashboard లింక్ కాదు — మీ live https://ubdtools.<subdomain>.workers.dev URL ఇవ్వండి.', 'Use workers.dev URL');
+      setCfWorkerMessage('That is a Cloudflare Dashboard link! Please paste the live https://ubdtools.<subdomain>.workers.dev URL here.');
+      showError('Not a dashboard link — please provide your live https://ubdtools.<subdomain>.workers.dev URL.', 'Use workers.dev URL');
       return;
     }
     const normalized = normalizeCloudflareWorkerUrl(cfWorkerUrlInput);
     if (!normalized) {
       setCfWorkerStatus('error');
-      setCfWorkerMessage('సరైన Worker URL ఇవ్వండి (ఉదా: https://ubdtools.<your-subdomain>.workers.dev)');
-      showError('సరైన Cloudflare Worker URL ఎంటర్ చేయండి.', 'Invalid Worker URL');
+      setCfWorkerMessage('Please enter a valid Worker URL (e.g., https://ubdtools.<your-subdomain>.workers.dev)');
+      showError('Please enter a valid Cloudflare Worker URL.', 'Invalid Worker URL');
       return;
     }
     setCfWorkerStatus('testing');
-    setCfWorkerMessage('Cloudflare Worker health చెక్ చేస్తున్నాం...');
+    setCfWorkerMessage('Checking Cloudflare Worker health...');
     const health = await checkCloudflareWorkerHealth(normalized);
     if (!health.ok) {
       setCfWorkerStatus('error');
-      setCfWorkerMessage(health.error || 'Cloudflare Worker రెస్పాండ్ అవ్వలేదు.');
+      setCfWorkerMessage(health.error || 'Cloudflare Worker did not respond.');
       showError(health.error || 'Failed to connect to Worker', 'Worker Check Failed');
       return;
     }
@@ -336,13 +335,13 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     setActiveCfWorkerUrl(normalized);
     if (!health.kvBound) {
       setCfWorkerStatus('kv-missing');
-      setCfWorkerMessage('Worker URL సేవ్ అయింది! కానీ UBD_LICENSES KV Bind చేయలేదు — Cloudflare Worker -> Settings -> Bindings లో Add చేయండి.');
-      showInfo('Worker కనెక్ట్ అయింది, కానీ UBD_LICENSES KV Bind చేయాలి.', 'Bind KV Namespace');
+      setCfWorkerMessage('Worker URL saved! But UBD_LICENSES KV is not bound — Add it in Cloudflare Worker -> Settings -> Bindings.');
+      showInfo('Worker connected, but UBD_LICENSES KV must be bound.', 'Bind KV Namespace');
       return;
     }
     setCfWorkerStatus('connected');
     setCfWorkerMessage('Cloudflare Worker (ubdtools) + UBD_LICENSES KV Connected (Zero Firebase Quota Issues!)');
-    showSuccess('Cloudflare Worker కనెక్ట్ అయింది! ఇక Firebase 429 Quota సమస్య రాదు.', 'Cloudflare Worker Connected');
+    showSuccess('Cloudflare Worker connected! Firebase 429 Quota issues resolved.', 'Cloudflare Worker Connected');
     if (isVerifiedAdmin) {
       await syncFromCloudflareWorker(normalized, false);
     }
@@ -351,7 +350,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const handleCopyCloudflareWorkerCode = async () => {
     try {
       await navigator.clipboard.writeText(CLOUDFLARE_WORKER_SOURCE);
-      showSuccess('ubdtools Cloudflare Worker కోడ్ కాపీ అయింది! Cloudflare Dashboard లో పేస్ట్ చేసి Deploy నొక్కండి.', 'Worker Code Copied');
+      showSuccess('ubdtools Cloudflare Worker code copied! Paste it in Cloudflare Dashboard and click Deploy.', 'Worker Code Copied');
     } catch {
       showError('Clipboard copy failed. Please retry.', 'Copy Failed');
     }
@@ -389,10 +388,9 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
   // Admin-only listeners: installed_pcs directory (best-effort) + Firestore fallback only when Cloudflare Worker is not active
   useEffect(() => {
-    if (!isVerifiedAdmin) {
-      setPaymentClaims([]);
-      setPcLicensesMap({});
-      setInstalledPcs([]);
+    // Only connect direct Firestore listeners if user is authenticated with Firebase Auth
+    // Prevents unauthenticated 'Missing or insufficient permissions' errors on local dev
+    if (!firebaseUser || !isVerifiedAdmin || isLocalDev) {
       return;
     }
 
@@ -414,7 +412,8 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         setInstalledPcs(rows);
       },
       (error) => {
-        if (!activeCfWorkerUrl) {
+        console.warn('Firestore installed_pcs listener notice:', error.message);
+        if (!activeCfWorkerUrl && firebaseUser && !error.message.includes('permission')) {
           setAuthNotice('Firestore Read Error (installed_pcs): ' + error.message);
           showError(error.message || 'Failed to load installed PCs', 'Firestore Read Error');
           handleFirestoreError(error, OperationType.LIST, 'installed_pcs');
@@ -443,7 +442,8 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         setPcLicensesMap((prev) => ({ ...nextMap, ...prev }));
       },
       (error) => {
-        if (!activeCfWorkerUrl) {
+        console.warn('Firestore pc_licenses listener notice:', error.message);
+        if (!activeCfWorkerUrl && firebaseUser && !error.message.includes('permission')) {
           setAuthNotice('Firestore Read Error (pc_licenses): ' + error.message);
           showError(error.message || 'Failed to load PC licenses', 'Firestore Read Error');
           handleFirestoreError(error, OperationType.LIST, 'pc_licenses');
@@ -482,7 +482,8 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         });
       },
       (error) => {
-        if (!activeCfWorkerUrl) {
+        console.warn('Firestore payment_claims listener notice:', error.message);
+        if (!activeCfWorkerUrl && firebaseUser && !error.message.includes('permission')) {
           setAuthNotice('Firestore Read Error (payment_claims): ' + error.message);
           showError(error.message || 'Failed to load payment claims', 'Firestore Read Error');
           handleFirestoreError(error, OperationType.LIST, 'payment_claims');
@@ -495,20 +496,20 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       unsubLicenses();
       unsubClaims();
     };
-  }, [isVerifiedAdmin, activeCfWorkerUrl, showError]);
+  }, [firebaseUser, isVerifiedAdmin, isLocalDev, activeCfWorkerUrl, showError]);
 
   const handleAdminGoogleSignIn = async () => {
     try {
       const res = await signInWithPopup(auth, googleProvider);
       if (res.user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
-        showSuccess('Firebase Cloud Admin లాగిన్ విజయవంతమైంది!', 'Admin Authenticated');
+        showSuccess('Firebase Cloud Admin authenticated successfully!', 'Admin Authenticated');
       } else {
         showInfo(`Signed in as ${res.user?.email}. Admin controls require ${ADMIN_EMAIL}.`, 'Access Notice');
       }
     } catch (e: any) {
       if (String(e?.code || e?.message || '').includes('unauthorized-domain')) {
         const host = window.location.hostname;
-        setAuthNotice(`Firebase Auth Notice: "${host}" ను Authorized domains లో యాడ్ చేయండి.`);
+        setAuthNotice(`Firebase Auth Notice: Add "${host}" to Authorized domains in Firebase Console.`);
         showError(`Add "${host}" to Firebase Authorized Domains in Firebase Console`, 'Domain Not Authorized');
         return;
       }
@@ -518,7 +519,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
   const handleAdminSignOut = async () => {
     await signOut(auth);
-    showInfo('Admin Cloud Session లాగౌట్ చేయబడింది.', 'Signed Out');
+    showInfo('Admin Cloud Session signed out.', 'Signed Out');
   };
 
   const resolveExactPcId = (pcIdRaw: string): string => {
@@ -550,7 +551,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     }
     const cleanNote = String(licensePolicy.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote).trim().slice(0, 400);
 
-    const cleanTgToken = String(tgBotTokenInput || licensePolicy.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y').trim().slice(0, 160);
+    const cleanTgToken = String(tgBotTokenInput || licensePolicy.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || '').trim().slice(0, 160);
     const cleanTgUser = String(tgBotUsernameInput || licensePolicy.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').trim().replace(/^@/, '').slice(0, 100);
     const cleanTgChat = String(tgChatIdInput || licensePolicy.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008').trim().slice(0, 80);
 
@@ -601,14 +602,14 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       setLicensePolicy(nextPolicyPayload);
       if (nextMode === 'PAID_MONTHLY' && !cleanUpi && !cleanLink) {
         showInfo(
-          'PAID_MONTHLY ఆన్ అయింది! దయచేసి Alias UPI ID లేదా Payment Gateway Link కూడా సేవ్ చేయండి (అప్పుడే యూజర్లకు QR కోడ్ కనిపిస్తుంది).',
+          'PAID_MONTHLY activated! Please configure an Alias UPI ID or Gateway Link so users can view the QR code.',
           'Add UPI ID / Link'
         );
       } else {
         showSuccess(
           nextMode === 'FREE_FOR_ALL'
-            ? `🟢 FREE_FOR_ALL ఆన్ అయింది${savedViaWorker ? ' (Cloudflare KV)' : ''} — అందరికీ పూర్తిగా ఉచితం!`
-            : `💳 PAID_MONTHLY (₹${safePrice} / ${safeDays} రోజులు) ఆన్ చేయబడింది${savedViaWorker ? ' (Cloudflare KV)' : ''}!`,
+            ? `🟢 FREE_FOR_ALL activated${savedViaWorker ? ' (Cloudflare KV)' : ''} — 100% free for all workstations!`
+            : `💳 PAID_MONTHLY (₹${safePrice} / ${safeDays} Days) activated${savedViaWorker ? ' (Cloudflare KV)' : ''}!`,
           'License Mode Saved'
         );
       }
@@ -630,7 +631,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     }
     const rawId = resolveExactPcId(pc.pcId || '');
     if (!rawId) {
-      showError('దయచేసి సరైన PC Machine ID (ఉదా: EVD-TS-MNCL-01) ఇవ్వండి.', 'PC ID Required');
+      showError('Please enter a valid PC Machine ID (e.g. EVD-TS-MNCL-01).', 'PC ID Required');
       return;
     }
     const grantDays = Math.max(1, Math.min(3650, Math.floor(overrideDays || customActivateDays || licensePolicy.durationDays || 30)));
@@ -667,7 +668,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       setBypassPcIdInput('');
       setBypassPcNameInput('');
-      showSuccess(`${pc.pcName || rawId} (${rawId}) కు +${grantDays} రోజుల లైసెన్స్ యాక్టివేట్ అయింది${savedViaWorker ? ' (Cloudflare KV)' : ''}!`, 'License Activated');
+      showSuccess(`${pc.pcName || rawId} (${rawId}) activated with +${grantDays} days license${savedViaWorker ? ' (Cloudflare KV)' : ''}!`, 'License Activated');
     } catch (err: any) {
       setAuthNotice('License Activate Error: ' + (err?.message || 'Permission denied'));
       showError(err?.message || 'Failed to activate PC license', 'Activation Failed');
@@ -712,7 +713,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         await setDoc(doc(db, 'pc_licenses', rawId), { ...nextRec, updatedAt: serverTimestamp() });
       }
       if (!savedViaWorker) setPcLicensesMap((prev) => ({ ...prev, [rawId.toUpperCase()]: nextRec }));
-      showInfo(`${pc.pcName || rawId} (${rawId}) సబ్‌స్క్రిప్షన్ నిలిపివేయబడింది.`, 'License Revoked');
+      showInfo(`${pc.pcName || rawId} (${rawId}) subscription has been revoked.`, 'License Revoked');
     } catch (err: any) {
       setAuthNotice('Revoke License Error: ' + (err?.message || 'Permission denied'));
       showError(err?.message || 'Failed to revoke license', 'Revoke Failed');
@@ -731,7 +732,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     }
     const rawId = resolveExactPcId(pcIdRaw);
     if (!rawId) {
-      showError('దయచేసి సరైన PC Machine ID (ఉదా: EVD-TS-MNCL-01) ఇవ్వండి.', 'PC ID Required');
+      showError('Please enter a valid PC Machine ID (e.g. EVD-TS-MNCL-01).', 'PC ID Required');
       return;
     }
     const safeName = String(pcNameRaw || rawId || 'GP-OFFICE-PC').trim().slice(0, 128);
@@ -774,12 +775,12 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       if (enableFree) {
         showSuccess(
-          `🔓 ${safeName} (${rawId}) కు Payment Mode OFF చేయబడింది${savedViaWorker ? ' (Cloudflare KV)' : ''}!`,
+          `🔓 Payment Mode turned OFF for ${safeName} (${rawId})${savedViaWorker ? ' (Cloudflare KV)' : ''} — Free PC granted!`,
           'PC Payment Mode OFF'
         );
       } else {
         showInfo(
-          `💳 ${safeName} (${rawId}) కు మళ్ళీ సాధారణ Payment Mode (₹${licensePolicy.monthlyPriceInr}/Month) ఆన్ చేయబడింది.`,
+          `💳 Standard Payment Mode restored for ${safeName} (${rawId}) (₹${licensePolicy.monthlyPriceInr}/Month).`,
           'PC Payment Mode ON'
         );
       }
@@ -872,7 +873,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       }));
 
       showSuccess(
-        `UTR ${claim.utrNumber} వెరిఫై అయింది! ${claim.pcName} కు +${licensePolicy.durationDays || 30} రోజులు యాక్టివేట్ చేయబడింది.`,
+        `UTR ${claim.utrNumber} verified! ${claim.pcName} granted +${licensePolicy.durationDays || 30} days license.`,
         'Payment Claim Approved'
       );
     } catch (err: any) {
@@ -916,7 +917,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       if (!savedViaWorker) {
         setPaymentClaims((prev) => prev.map((c) => (c.claimId === claim.claimId ? { ...c, status: 'REJECTED' as const, note: rejectedNote } : c)));
       }
-      showInfo(`UTR ${claim.utrNumber} తిరస్కరించబడింది.`, 'UTR Claim Rejected');
+      showInfo(`UTR ${claim.utrNumber} rejected.`, 'UTR Claim Rejected');
     } catch (err: any) {
       setAuthNotice('Reject UTR Error: ' + (err?.message || 'Permission denied'));
       showError(err?.message || 'Failed to reject UTR claim', 'Reject Failed');
@@ -935,7 +936,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     }
     const rawId = resolveExactPcId(pcIdRaw);
     if (!rawId) {
-      showError('దయచేసి సరైన PC Machine ID (ఉదా: EVD-TS-MNCL-53) ఇవ్వండి.', 'PC ID Required');
+      showError('Please enter a valid PC Machine ID (e.g. EVD-TS-MNCL-53).', 'PC ID Required');
       return;
     }
     const safeName = String(pcNameRaw || rawId).trim().slice(0, 128);
@@ -971,12 +972,12 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
       if (resetMode === 'kv-reset-fallback') {
         showInfo(
-          `🔄 ${safeName} (${rawId}) ట్రయల్/లైసెన్స్ రీసెట్ అయింది! లిస్ట్ నుండి పూర్తిగా తొలగించాలంటే పైన ఉన్న "Copy ubdtools Worker Code" తో Worker ను ఒకసారి Deploy చేయండి.`,
+          `🔄 ${safeName} (${rawId}) trial/license reset applied! To purge completely, deploy latest ubdtools Worker Code.`,
           'Trial PC Reset Applied'
         );
       } else {
         showSuccess(
-          `🔄 ${safeName} (${rawId}) ట్రయల్ / కస్టమ్ లైసెన్స్ పూర్తిగా రీసెట్ అయింది — ఇక ఫ్రెష్‌గా గ్లోబల్ పాలసీ ప్రకారం పనిచేస్తుంది!`,
+          `🔄 ${safeName} (${rawId}) trial / custom license reset — now following default global policy!`,
           'Trial PC Reset Complete'
         );
       }
@@ -1013,15 +1014,15 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         await Promise.all(entries.map((e) => deleteDoc(doc(db, 'pc_licenses', e.pcId)).catch(() => {})));
         if (res.mode === 'kv-deleted') {
           setPcLicensesMap({});
-          showSuccess(`🔄 మొత్తం ${res.count} ట్రయల్/కస్టమ్ PC లైసెన్స్‌లు పూర్తిగా రీసెట్ అయ్యాయి!`, 'All Trial Overrides Reset');
+          showSuccess(`🔄 All ${res.count} trial/custom PC licenses reset!`, 'All Trial Overrides Reset');
         } else {
           await syncFromCloudflareWorker(activeCfWorkerUrl, false);
-          showInfo(`🔄 ${res.count} PC లైసెన్స్‌లు రీసెట్ అయ్యాయి! పూర్తి KV క్లీనప్ కోసం కొత్త ubdtools Worker కోడ్‌ను Deploy చేయండి.`, 'Trial Overrides Reset');
+          showInfo(`🔄 ${res.count} PC licenses reset! Deploy latest Worker code for full KV cleanup.`, 'Trial Overrides Reset');
         }
       } else {
         await Promise.all(entries.map((e) => deleteDoc(doc(db, 'pc_licenses', e.pcId))));
         setPcLicensesMap({});
-        showSuccess(`🔄 మొత్తం ${entries.length} ట్రయల్/కస్టమ్ PC లైసెన్స్‌లు రీసెట్ అయ్యాయి!`, 'All Trial Overrides Reset');
+        showSuccess(`🔄 All ${entries.length} trial/custom PC licenses reset!`, 'All Trial Overrides Reset');
       }
       setConfirmResetAllOverrides(false);
     } catch (err: any) {
@@ -1050,11 +1051,11 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
       setConfirmDeleteClaim(null);
       if (activeCfWorkerUrl && !workerDeleted) {
         showInfo(
-          `UTR ${claim.utrNumber} తొలగించబడింది (Cloudflare KV లో శాశ్వతంగా డిలీట్ అవ్వడానికి కొత్త ubdtools Worker కోడ్‌ను Deploy చేయండి).`,
+          `UTR ${claim.utrNumber} removed (Deploy updated ubdtools Worker to permanently remove from Cloudflare KV).`,
           'Claim Removed'
         );
       } else {
-        showSuccess(`🗑️ టెస్ట్ / అదనపు UTR క్లెయిమ్ (${claim.utrNumber}) డిలీట్ చేయబడింది.`, 'UTR Claim Deleted');
+        showSuccess(`🗑️ UTR claim (${claim.utrNumber}) deleted.`, 'UTR Claim Deleted');
       }
     } catch (err: any) {
       showError(err?.message || 'Failed to delete UTR claim', 'Delete Failed');
@@ -1078,7 +1079,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showSuccess(`${filteredClaims.length} పేమెంట్ క్లెయిమ్‌లు CSV గా డౌన్‌లోడ్ అయ్యాయి!`, 'CSV Exported');
+    showSuccess(`${filteredClaims.length} payment claims downloaded as CSV!`, 'CSV Exported');
   };
 
   return (
@@ -1104,10 +1105,10 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
           </div>
           <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
             <CreditCard className="w-6 h-6 text-emerald-400" />
-            <span>Payment &amp; License Hub (ప్రత్యేక పేమెంట్ విభాగం)</span>
+            <span>Payment &amp; License Hub</span>
           </h1>
           <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            Operator QR UPI Checkout, 12-Digit UTR Anti-Duplicate Queue, &amp; Per-PC Subscription Control — పూర్తిగా ప్రత్యేకమైన పేమెంట్ టాబ్.
+            Operator QR UPI Checkout, 12-Digit UTR Anti-Duplicate Queue, &amp; Per-PC Subscription Control.
           </p>
           {authNotice && (
             <div className="mt-2 text-xs text-amber-200 bg-amber-950/60 border border-amber-500/50 rounded-lg px-3 py-2 space-y-1">
@@ -1232,7 +1233,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
           type="button"
           onClick={() => {
             navigator.clipboard.writeText('https://rakeshkumardhawan.github.io/UBDTOOLS/pay-checkout?pay=1');
-            showInfo('Operator Checkout Link కాపీ అయింది!', 'Checkout Link Copied');
+            showInfo('Operator Checkout Link copied!', 'Checkout Link Copied');
           }}
           className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
         >
@@ -1280,7 +1281,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             <div className="bg-amber-950/40 border border-amber-500/40 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 font-sans">
               <div className="text-xs text-amber-200">
                 <strong className="text-white block">🔐 Admin Authentication Required</strong>
-                <span>పేమెంట్ ప్లాన్ మార్చడానికి, UTR క్లెయిమ్‌లు అప్రూవ్ చేయడానికి లేదా PC కి Free Bypass ఇవ్వడానికి Admin Google Sign-In చేయండి.</span>
+                <span>Sign in with Admin Google Account to change licensing plans, approve UTR claims, or manage Free PC bypasses.</span>
               </div>
               <button
                 type="button"
@@ -1349,7 +1350,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             {showCfWorkerSettings && (
               <div className="pt-3 border-t border-slate-800 space-y-3">
                 <p className="text-slate-400 text-[11px] font-sans">
-                  Firebase 429 Quota లిమిట్ రాకుండా <strong className="text-orange-300">ubdtools</strong> Cloudflare Worker + <strong className="text-cyan-300">UBD_LICENSES</strong> KV ద్వారా రోజుకు 1,00,000 ఉచిత లైసెన్స్ చెక్స్ రన్ అవుతాయి.
+                  Connect <strong className="text-orange-300">ubdtools</strong> Cloudflare Worker + <strong className="text-cyan-300">UBD_LICENSES</strong> KV for 100,000 free operations/day to avoid Firebase 429 quota limits.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1395,7 +1396,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                         setCfWorkerUrlInput('');
                         setCfWorkerStatus('idle');
                         setCfWorkerMessage('');
-                        showInfo('Cloudflare Worker URL తొలగించబడింది (Firestore Fallback Active).', 'Worker Cleared');
+                        showInfo('Cloudflare Worker URL removed (Firestore Fallback Active).', 'Worker Cleared');
                       }}
                       className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer shrink-0"
                     >
@@ -1428,26 +1429,61 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                     const cleanTok = tgBotTokenInput.trim();
                     const cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
                     const cleanChat = tgChatIdInput.trim() || '431228008';
-                    if (!cleanTok) return;
+                    if (!cleanTok) {
+                      setShowTelegramSettings(true);
+                      showError('Please enter a valid Telegram Bot Token first.', 'Bot Token Required');
+                      return;
+                    }
                     setTestingTgConfig(true);
                     setTgStatusBanner(null);
                     try {
-                      const resp = await fetch(`https://api.telegram.org/bot${cleanTok}/sendMessage`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          chat_id: cleanChat,
-                          parse_mode: 'HTML',
-                          text: `🤖 <b>E-VEDHIKA TELEGRAM BOT LIVE TEST</b>\n━━━━━━━━━━━━━━━━━━━━━━\n✅ <b>Active Bot:</b> @${cleanUsr}\n🆔 <b>Chat ID:</b> <code>${cleanChat}</code>\n🕒 <b>Time:</b> ${new Date().toLocaleString()}\n━━━━━━━━━━━━━━━━━━━━━━\n<i>అడ్మిన్ ప్యానెల్ నుంచి లైవ్ టెస్ట్ విజయవంతమైంది!</i>`
-                        })
-                      });
-                      const data = await resp.json().catch(() => ({}));
-                      if (resp.ok && data?.ok) {
-                        setTgStatusBanner({ type: 'success', text: `🚀 టెస్ట్ మెసేజ్ @${cleanUsr} కి పంపబడింది!` });
+                      let resp: any = null;
+                      let data: any = null;
+
+                      // 1. Prefer local server proxy to keep Bot Token hidden from client network inspection
+                      try {
+                        resp = await fetch('/api/telegram-notify', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            botToken: cleanTok,
+                            chatId: cleanChat,
+                            message: `🤖 <b>E-VEDHIKA TELEGRAM BOT LIVE TEST</b>\n━━━━━━━━━━━━━━━━━━━━━━\n✅ <b>Active Bot:</b> @${cleanUsr}\n🆔 <b>Chat ID:</b> <code>${cleanChat}</code>\n🕒 <b>Time:</b> ${new Date().toLocaleString()}\n━━━━━━━━━━━━━━━━━━━━━━\n<i>Live test from Admin Portal successful!</i>`
+                          })
+                        });
+                        data = await resp.json().catch(() => ({}));
+                      } catch {
+                        // Fallback to direct fetch only if server proxy is unavailable
+                        resp = await fetch(`https://api.telegram.org/bot${cleanTok}/sendMessage`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            chat_id: cleanChat,
+                            parse_mode: 'HTML',
+                            text: `🤖 <b>E-VEDHIKA TELEGRAM BOT LIVE TEST</b>\n━━━━━━━━━━━━━━━━━━━━━━\n✅ <b>Active Bot:</b> @${cleanUsr}\n🆔 <b>Chat ID:</b> <code>${cleanChat}</code>\n🕒 <b>Time:</b> ${new Date().toLocaleString()}\n━━━━━━━━━━━━━━━━━━━━━━\n<i>Live test from Admin Portal successful!</i>`
+                          })
+                        });
+                        data = await resp.json().catch(() => ({}));
+                      }
+
+                      if ((resp?.ok && data?.ok) || data?.success) {
+                        setTgStatusBanner({ type: 'success', text: `Test message delivered successfully to @${cleanUsr} (Chat ID: ${cleanChat})!` });
                         showSuccess(`Test delivered to @${cleanUsr}!`, 'Telegram Test Sent');
                       } else {
-                        setTgStatusBanner({ type: 'error', text: `విఫలమైంది: ${data?.description || 'Error'}` });
-                        showError(data?.description || 'Failed to send test message', 'Telegram Error');
+                        const desc = data?.description || data?.error || 'Unauthorized';
+                        const isUnauthorized = String(desc).toLowerCase().includes('unauthorized') || resp?.status === 401;
+
+                        if (isUnauthorized) {
+                          setShowTelegramSettings(true);
+                          setTgStatusBanner({
+                            type: 'error',
+                            text: `Bot Token Expired or Unauthorized (401). Please copy your active Bot Token from @BotFather on Telegram, paste it into Bot Settings below, and click Save.`
+                          });
+                          showError('Telegram Bot Token is Invalid / Expired (401 Unauthorized). Update it in Bot Settings below.', 'Telegram Unauthorized');
+                        } else {
+                          setTgStatusBanner({ type: 'error', text: `Failed: ${desc}` });
+                          showError(desc || 'Failed to send test message', 'Telegram Error');
+                        }
                       }
                     } catch (err: any) {
                       setTgStatusBanner({ type: 'error', text: err?.message || 'Network error' });
@@ -1473,7 +1509,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
             {tgStatusBanner && (
               <div
-                className={`px-3 py-1.5 rounded-xl text-xs font-sans font-bold flex items-center gap-2 border ${
+                className={`px-3 py-2 rounded-xl text-xs font-sans font-bold flex items-center gap-2 border ${
                   tgStatusBanner.type === 'success'
                     ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
                     : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
@@ -1490,6 +1526,14 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
             {showTelegramSettings && (
               <div className="pt-3 border-t border-slate-800 space-y-3">
+                <div className="bg-sky-950/40 border border-sky-500/30 rounded-xl p-3 text-[11px] text-sky-200 font-sans leading-relaxed">
+                  <strong>💡 How to configure your Telegram Bot:</strong>
+                  <ol className="list-decimal list-inside mt-1 space-y-0.5 text-slate-300">
+                    <li>Open Telegram and search for <b>@BotFather</b>.</li>
+                    <li>Send <code>/mybots</code>, choose your bot, and tap <b>API Token</b>.</li>
+                    <li>Paste your token below into <b>BOT TOKEN</b> and click <b>Save Bot</b>.</li>
+                  </ol>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                   <div className="md:col-span-3">
                     <label className="block text-[10px] text-slate-400 font-bold mb-1">BOT USERNAME</label>
@@ -1502,25 +1546,17 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                     />
                   </div>
                   <div className="md:col-span-5">
-                    <label className="block text-[10px] text-slate-400 font-bold mb-1 flex items-center justify-between">
+                    <label className="block text-[10px] text-slate-400 font-bold mb-1">
                       <span className="inline-flex items-center gap-1">
                         <Key className="w-3 h-3 text-sky-400" />
-                        <span>BOT TOKEN</span>
+                        <span>BOT TOKEN (Masked &amp; Secure)</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowTgToken((p) => !p)}
-                        className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 text-[10px] cursor-pointer"
-                      >
-                        {showTgToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        <span>{showTgToken ? 'Hide' : 'Show'}</span>
-                      </button>
                     </label>
                     <input
-                      type={showTgToken ? 'text' : 'password'}
+                      type="password"
                       value={tgBotTokenInput}
                       onChange={(e) => setTgBotTokenInput(e.target.value)}
-                      placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ"
+                      placeholder="•••••••••••••••••••••••••••••••••••••••••••••••••"
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 font-mono focus:outline-none focus:border-sky-400"
                     />
                   </div>
@@ -1543,7 +1579,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                         let cleanUsr = tgBotUsernameInput.trim().replace(/^@/, '') || 'UBD_ins_bot';
                         const cleanChat = tgChatIdInput.trim() || '431228008';
                         if (!cleanTok || !cleanTok.includes(':')) {
-                          setTgStatusBanner({ type: 'error', text: 'దయచేసి సరైన Telegram Bot Token ఎంటర్ చేయండి.' });
+                          setTgStatusBanner({ type: 'error', text: 'Please enter a valid Telegram Bot Token containing a colon (:).' });
                           showError('Invalid Telegram Bot Token format', 'Bot Token Required');
                           return;
                         }
@@ -1612,7 +1648,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                             } catch {}
                           }
 
-                          setTgStatusBanner({ type: 'success', text: `✅ కొత్త టెలిగ్రామ్ బాట్ (@${cleanUsr}) టోకెన్ విజయవంతంగా సేవ్ అయింది!` });
+                          setTgStatusBanner({ type: 'success', text: `Telegram Bot (@${cleanUsr}) token saved successfully!` });
                           showSuccess(`Telegram Bot @${cleanUsr} Saved!`, 'Telegram Bot Updated');
                         } catch (err: any) {
                           setTgStatusBanner({ type: 'error', text: err?.message || 'Failed to save' });
@@ -1641,11 +1677,11 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                 <p className="text-slate-400 text-[11px] mt-1 font-sans">
                   {licensePolicy.mode === 'PAID_MONTHLY' ? (
                     <>
-                      ప్రస్తుతం <strong className="text-amber-300">PAID_MONTHLY (₹{licensePolicy.monthlyPriceInr}/{licensePolicy.durationDays} రోజులు)</strong> ఆన్‌లో ఉంది! Active లైసెన్స్ లేదా Free Bypass లేని PCలకు సబ్‌స్క్రిప్షన్ చెక్ వర్తిస్తుంది.
+                      Currently <strong className="text-amber-300">PAID_MONTHLY (₹{licensePolicy.monthlyPriceInr} / {licensePolicy.durationDays} Days)</strong> is ACTIVE. Workstations without an active license or Free Bypass will require subscription.
                     </>
                   ) : (
                     <>
-                      ప్రస్తుతం <strong className="text-emerald-300">FREE_FOR_ALL</strong> మోడ్ ఆన్‌లో ఉంది — అందరికీ 100% ఉచితంగా రన్ అవుతుంది. <strong className="text-amber-300">PAID_MONTHLY</strong> ఆన్ చేస్తే సబ్‌స్క్రిప్షన్ చెక్ వర్తిస్తుంది.
+                      Currently <strong className="text-emerald-300">FREE_FOR_ALL</strong> mode is ACTIVE — running 100% free for all Panchayat workstations. Switch to <strong className="text-amber-300">PAID_MONTHLY</strong> to enforce subscription checks.
                     </>
                   )}
                 </p>
@@ -1727,7 +1763,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
 
             {detectPhoneExposedInUpi(licensePolicy.upiId) && (
               <div className="bg-rose-500/15 border border-rose-500/40 rounded-2xl p-3.5 text-rose-200 font-sans text-xs">
-                <strong>⚠️ హెచ్చరిక (Phone Number Visible Warning):</strong> మీరు ఇచ్చిన UPI ID లో 10-అంకెల మొబైల్ నంబర్ ఉంది! యూజర్లకు మీ నంబర్ కనిపిస్తే కాల్స్ వస్తాయి. బదులుగా Custom Alias UPI లేదా Merchant QR వాడండి.
+                <strong>⚠️ Notice (Phone Number Visible):</strong> Your UPI ID appears to contain a 10-digit mobile number. Consider using a dedicated business/alias UPI ID.
               </div>
             )}
 
@@ -1735,7 +1771,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
               <div className="lg:col-span-2 space-y-4">
                 <div>
                   <label className="block text-[10px] text-slate-400 font-bold mb-1">
-                    PAYMENT GATEWAY OPTION (RAZORPAY / CASHFREE / INSTAMOJO — ZERO CALLS, OPTIONAL)
+                    PAYMENT GATEWAY OPTION (RAZORPAY / CASHFREE / INSTAMOJO — OPTIONAL)
                   </label>
                   <input
                     type="text"
@@ -1757,7 +1793,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
               </div>
 
               <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col items-center text-center space-y-2.5">
-                <div className="text-[10px] font-bold text-cyan-300 uppercase">Live UPI QR Preview (No Phone # Shown)</div>
+                <div className="text-[10px] font-bold text-cyan-300 uppercase">Live UPI QR Preview</div>
                 {licensePolicy.upiId.trim() ? (
                   <div className="bg-white p-2.5 rounded-xl">
                     <QRCodeSVG
@@ -1776,11 +1812,11 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                   </div>
                 ) : licensePolicy.mode === 'PAID_MONTHLY' ? (
                   <div className="w-36 min-h-32 rounded-xl border border-amber-500/50 bg-amber-500/10 flex items-center justify-center p-2.5 text-[10px] text-amber-200 font-sans">
-                    ⚠️ Paid Mode ఆన్‌లో ఉంది! ఆపరేటర్లకు QR రావాలంటే Alias UPI ID లేదా Gateway Link సేవ్ చేయండి.
+                    ⚠️ Paid Mode is active! Save an Alias UPI ID or Gateway Link so operators can view the QR code.
                   </div>
                 ) : (
                   <div className="w-32 h-32 rounded-xl border border-dashed border-slate-700 flex items-center justify-center p-2 text-[10px] text-slate-500 font-sans">
-                    Alias UPI ID సేవ్ చేస్తే QR ఇక్కడ ప్రివ్యూ అవుతుంది
+                    QR code will preview here once an Alias UPI ID is saved
                   </div>
                 )}
               </div>
@@ -1795,7 +1831,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                     UPI PAYMENT CLAIMS &amp; ANTI-DUPLICATE QUEUE ({pendingClaimsCount} PENDING)
                   </h3>
                   <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                    ప్రతి UTR నంబర్ Firestore లో ఒకేసారి సేవ్ అవుతుంది (Duplicate UTR ను సిస్టమ్ బ్లాక్ చేస్తుంది). మీ PhonePe/GPay లో UTR మ్యాచ్ అయిన తర్వాత Approve నొక్కండి.
+                    Each UTR number is recorded uniquely. Once verified with your PhonePe / GPay transactions, click Approve.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1836,7 +1872,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
               {confirmBulkApprove && pendingClaimsCount > 0 && (
                 <div className="bg-amber-950/60 border border-amber-500/50 rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs text-amber-200 font-sans">
-                    మొత్తం <strong>{pendingClaimsCount}</strong> Pending UTR క్లెయిమ్‌లను ఒకేసారి Approve చేయాలా?
+                    Approve all <strong>{pendingClaimsCount}</strong> pending UTR claims at once?
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -1872,7 +1908,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
               {confirmDeleteClaim && (
                 <div className="bg-rose-950/60 border border-rose-500/50 rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs text-rose-200 font-sans">
-                    UTR క్లెయిమ్ <strong className="font-mono text-white">{confirmDeleteClaim.utrNumber}</strong> ({confirmDeleteClaim.pcName}) ను శాశ్వతంగా డిలీట్ చేయాలా?
+                    Delete UTR claim <strong className="font-mono text-white">{confirmDeleteClaim.utrNumber}</strong> ({confirmDeleteClaim.pcName}) permanently?
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -1922,7 +1958,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                   {filteredClaims.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="p-6 text-center text-slate-400 font-sans">
-                        ఎంచుకున్న ఫిల్టర్‌లో ఇంకా ఏ పేమెంట్ UTR క్లెయిమ్ లేదు. Paid Mode ఆన్ అయిన తర్వాత యూజర్లు పంపే 12-అంకెల UTR ఇక్కడ కనిపిస్తుంది.
+                        No payment claims found in the selected filter. Submitted 12-digit UTR claims will appear here.
                       </td>
                     </tr>
                   ) : (
@@ -1960,7 +1996,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                             <div className="font-bold text-emerald-300">₹{claim.amountInr}</div>
                             {(samePcOthers.length > 0 || dupInfo.isExactUtrDuplicate) && (
                               <div className="text-[10px] text-amber-400 font-sans mt-0.5">
-                                ⚠️ Double-Pay Check: ఈ PC లో ఇప్పటికే {samePcOthers.length} ఇతర క్లెయిమ్(లు) ఉన్నాయి
+                                ⚠️ Duplicate Check: This PC already has {samePcOthers.length} other claim(s)
                               </div>
                             )}
                           </td>
@@ -2029,7 +2065,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                     🖥️ PER-PC SUBSCRIPTION &amp; ADMIN FREE-BYPASS MANAGER (₹{licensePolicy.monthlyPriceInr} / {licensePolicy.durationDays} DAYS)
                   </h3>
                   <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                    ఏ PC కైనా <strong>"🔓 Payment OFF (Free PC)"</strong> ఇవ్వవచ్చు, లేదా ట్రయల్ వేసిన PCలను <strong>"🔄 Reset Trial"</strong> తో తిరిగి ఫ్రెష్ డిఫాల్ట్ స్థితికి రీసెట్ చేయవచ్చు.
+                    Assign <strong>"🔓 Payment OFF (Free PC)"</strong> to whitelist any PC, or click <strong>"🔄 Reset Trial"</strong> to restore default policy.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -2050,7 +2086,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
               {confirmResetAllOverrides && Object.keys(pcLicensesMap).length > 0 && (
                 <div className="bg-amber-950/60 border border-amber-500/50 rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs text-amber-200 font-sans">
-                    మొత్తం <strong>{Object.keys(pcLicensesMap).length}</strong> ట్రయల్ / కస్టమ్ PC లైసెన్స్ రికార్డులను ఒకేసారి రీసెట్ చేయాలా? (ఆ తర్వాత అన్ని PCలు గ్లోబల్ పాలసీ ప్రకారం ఫ్రెష్‌గా పనిచేస్తాయి)
+                    Reset all <strong>{Object.keys(pcLicensesMap).length}</strong> custom PC license records? All PCs will revert to the global policy.
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -2075,7 +2111,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
               {confirmResetPc && (
                 <div className="bg-amber-950/60 border border-amber-500/50 rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs text-amber-200 font-sans">
-                    ట్రయల్ PC <strong className="font-mono text-white">{confirmResetPc.pcName} ({confirmResetPc.pcId})</strong> లైసెన్స్/బైపాస్‌ను రీసెట్ చేయాలా? (ఇది Free PC / Paid / Revoked ఓవర్‌రైడ్‌ను తొలగించి ఫ్రెష్ స్టేట్‌కు తెస్తుంది)
+                    Reset license for <strong className="font-mono text-white">{confirmResetPc.pcName} ({confirmResetPc.pcId})</strong>? This clears any Free PC or custom override.
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -2227,7 +2263,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                       return (
                         <tr>
                           <td colSpan={5} className="p-8 text-center text-slate-400 font-sans">
-                            రియల్ PCలు ఇన్‌స్టాల్ అయిన వెంటనే లేదా పైన ఉన్న బాక్స్‌లో PC ID ఎంటర్ చేసిన వెంటనే ఇక్కడ కనిపిస్తాయి.
+                            Managed workstations will appear automatically once installed, or enter a Machine ID above.
                           </td>
                         </tr>
                       );
@@ -2301,7 +2337,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                               onClick={() => {
                                 const link = buildOperatorCheckoutUrl(cleanId, pc.pcName);
                                 navigator.clipboard.writeText(link);
-                                showInfo(`${pc.pcName} వ్యక్తిగత QR Pay Link కాపీ అయింది!`, 'Pay Link Copied');
+                                showInfo(`${pc.pcName} personalized QR Pay Link copied!`, 'Pay Link Copied');
                               }}
                               className="bg-slate-800 hover:bg-cyan-700 text-cyan-300 hover:text-white px-2.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
                               title="Copy personalized QR Checkout Link for WhatsApp/Telegram"
@@ -2342,7 +2378,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
                               title="View full 360° Horoscope & History for this PC"
                             >
                               <Sparkles className="w-3 h-3 text-cyan-300" />
-                              <span>జాతకం</span>
+                              <span>Horoscope</span>
                             </a>
                           </td>
                         </tr>

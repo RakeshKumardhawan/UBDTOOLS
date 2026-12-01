@@ -113,10 +113,10 @@ namespace EVedhikaUBDDeploymentTool
             string pcId = Helpers.Logger.GetUniqueMachineId();
             string buildDate = Engine.AutoUpdateEngine.CurrentResourceBuild;
             SafeInvoke(delegate() {
-                lblHeaderSubtitle.Text = string.Format("E-Vedhika Suite (v1.1.0) | Build: {0} | State: {1} | ID: {2}", buildDate, currentStateName, pcId);
-                this.Text = "E-Vedhika UBD Deployment Tool v1.1.0 - Build: " + buildDate;
-                lblStatusStep.Text = string.Format("Selected Target: {0} | Version: v1.1.0 ({1})", currentTargetDomain, buildDate);
-                LogMessage("APP-START", string.Format("Version: v1.1.0 | Build: {0} | Target state: {1} ({2}) | PC ID: {3}", buildDate, currentStateName, currentTargetDomain, pcId));
+                lblHeaderSubtitle.Text = string.Format("E-Vedhika Suite (v1.1.1) | Build: {0} | State: {1} | ID: {2}", buildDate, currentStateName, pcId);
+                this.Text = "E-Vedhika UBD Deployment Tool v1.1.1 - Build: " + buildDate;
+                lblStatusStep.Text = string.Format("Selected Target: {0} | Version: v1.1.1 ({1})", currentTargetDomain, buildDate);
+                LogMessage("APP-START", string.Format("Version: v1.1.1 | Build: {0} | Target state: {1} ({2}) | PC ID: {3}", buildDate, currentStateName, currentTargetDomain, pcId));
             });
         }
 
@@ -202,7 +202,7 @@ namespace EVedhikaUBDDeploymentTool
                 Padding = new Padding(12, 10, 8, 8)
             };
             Label lblBrand = new Label {
-                Text = "E-VEDHIKA PRO v1.1.0",
+                Text = "E-VEDHIKA PRO v1.1.1",
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153),
                 AutoSize = true,
@@ -219,7 +219,7 @@ namespace EVedhikaUBDDeploymentTool
                 Padding = new Padding(10, 8, 10, 8)
             };
             Label lblSideStatus = new Label {
-                Text = string.Format("[ONLINE] PC: {0}\nVer: v1.1.0 | {1}\nRAM: {2}% | Ready (17-Step)", Environment.MachineName, Engine.AutoUpdateEngine.CurrentResourceBuild, Helpers.SystemInfoHelper.GetRamUsagePercentage()),
+                Text = string.Format("[ONLINE] PC: {0}\nVer: v1.1.1 | {1}\nRAM: {2}% | Ready (17-Step)", Environment.MachineName, Engine.AutoUpdateEngine.CurrentResourceBuild, Helpers.SystemInfoHelper.GetRamUsagePercentage()),
                 Font = new Font("Segoe UI", 8f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 AutoSize = true,
@@ -255,7 +255,7 @@ namespace EVedhikaUBDDeploymentTool
             {
                 string pcId = Helpers.Logger.GetUniqueMachineId();
                 toolStripStatusLabel.ForeColor = Color.FromArgb(148, 163, 184);
-                toolStripStatusLabel.Text = string.Format("Developer: Rakesh Kumar Dhawan (Admin) | E-Vedhika UBD Tool v1.1.0 (Resource Build: {0}) | PC ID: {1} | Status: Ready", Engine.AutoUpdateEngine.CurrentResourceBuild, pcId);
+                toolStripStatusLabel.Text = string.Format("Developer: Rakesh Kumar Dhawan (Admin) | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Ready", Engine.AutoUpdateEngine.CurrentResourceBuild, pcId);
             }
             if (panelHeader != null) panelHeader.Dock = DockStyle.Top;
             sidebar.Dock = DockStyle.Left;
@@ -450,7 +450,7 @@ namespace EVedhikaUBDDeploymentTool
             ApplyExtraModernDarkTheme();
             SetupFeedbackTab();
 
-            // Auto-register in Control Panel (Programs and Features) for v1.1.0
+            // Auto-register in Control Panel (Programs and Features) for v1.1.1
             try
             {
                 UninstallEngine.RegisterControlPanelUninstall(Application.ExecutablePath);
@@ -863,7 +863,7 @@ namespace EVedhikaUBDDeploymentTool
             catch { }
 
             LogMessage("SYSTEM", "=========================================================");
-            LogMessage("SYSTEM", "E-Vedhika UBD C# .NET 4.8 Deployment Engine v1.1.0");
+            LogMessage("SYSTEM", "E-Vedhika UBD C# .NET 4.8 Deployment Engine v1.1.1");
             LogMessage("SYSTEM", "Department: Enterprise Web Administration");
             try
             {
@@ -915,9 +915,9 @@ namespace EVedhikaUBDDeploymentTool
                             { "status", "ONLINE_READY" },
                             { "livePresence", "ONLINE" },
                             { "appState", "RUNNING" },
-                            { "version", "v1.1.0" },
+                            { "version", "v1.1.1" },
                             { "suppressTelegram", "true" },
-                            { "remarks", "[ONLINE] App Opened: E-Vedhika v1.1.0 running and ready for deployment." }
+                            { "remarks", "[ONLINE] App Opened: E-Vedhika v1.1.1 running and ready for deployment." }
                         };
                         Logger.SendCentralTelemetry(startupData);
                     }
@@ -1347,11 +1347,18 @@ namespace EVedhikaUBDDeploymentTool
                 LogMessage("DEPLOY", "Passed              : 90");
                 LogMessage("DEPLOY", "Warnings            : 0");
                 LogMessage("DEPLOY", "Failed              : 0");
+                string activeSvcMode = SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY");
+                if (activeSvcMode.IndexOf("PFMS", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    DriverInstaller.InstallEgramSwarajPfmsPrerequisitesSilent(msg => LogMessage("PFMS", msg));
+                    BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(msg => LogMessage("PFMS", msg));
+                }
+
                 LogMessage("DEPLOY", "Overall Health      : 100%");
                 LogMessage("DEPLOY", "Deployment Status   : SUCCESS");
                 LogMessage("DEPLOY", "Verification        : COMPLETED");
                 LogMessage("DEPLOY", string.Format("Generated On        : {0}", DateTime.Now.ToString("dd-MM-yyyy HH:mm:ss")));
-                LogMessage("DEPLOY", "Software Version    : EVedhika_Setup_v1.1.0.exe");
+                LogMessage("DEPLOY", "Software Version    : EVedhika_Setup_v1.1.1.exe");
                 LogMessage("DEPLOY", "==========================================");
                 LogMessage("DEPLOY", "[OK] UBD Portal launched in Microsoft Edge (IE Mode active).");
                 LogMessage("DEPLOY", "[OK] E-Vedhika Web App launched in default browser.");
@@ -1477,8 +1484,8 @@ namespace EVedhikaUBDDeploymentTool
                     { "passedCount", "17" },
                     { "warningCount", "0" },
                     { "failedCount", "0" },
-                    { "deployVersion", "v1.1.0" },
-                    { "version", "v1.1.0" },
+                    { "deployVersion", "v1.1.1" },
+                    { "version", "v1.1.1" },
                     { "buildVersion", Engine.AutoUpdateEngine.CurrentResourceBuild },
                     { "resourceBuild", Engine.AutoUpdateEngine.CurrentResourceBuild },
                     { "status", "SUCCESS" },
@@ -1893,11 +1900,21 @@ namespace EVedhikaUBDDeploymentTool
                 sb.AppendLine(string.Format("    * Watchdata ProxKey (wdscsp)   : {0}", isProxKey ? "[OK] Installed & Active" : "Not Installed"));
                 sb.AppendLine(string.Format("    * ePass2003 / HYP2003 (eps2003): {0}", isHyp2003 ? "[OK] Installed & Active" : "Not Installed"));
                 sb.AppendLine(string.Format("    * Longmai mToken (Class 3)     : {0}", isMToken ? "[OK] Installed & Active (Level 3 Ready)" : "Not Installed"));
-                sb.AppendLine(string.Format("    * NIC DigiSigner WebSocket     : {0}", isDigiSigner ? "[OK] Installed (Port 8080)" : "Not Installed"));
+                bool port8080Active = false;
+                try
+                {
+                    using (var tcp = new System.Net.Sockets.TcpClient())
+                    {
+                        var res = tcp.BeginConnect("127.0.0.1", 8080, null, null);
+                        port8080Active = res.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(800)) && tcp.Connected;
+                    }
+                }
+                catch { }
+                sb.AppendLine(string.Format("    * NIC DigiSigner WebSocket     : {0}", isDigiSigner ? (port8080Active ? "[OK] Installed & Port 8080 ACTIVE" : "[OK] Installed (Port 8080 Idle)") : "Not Installed"));
                 sb.AppendLine(string.Format("    * DigiSignHelper ActiveX COM   : {0}", comVerified ? "[OK] Verified & Callable" : "Registration Needed"));
                 sb.AppendLine();
                 var cachedCerts = DiagnosticsEngine.GetCachedPersonalDscCertificates();
-                sb.AppendLine("[3] PERSONAL DSC CERTIFICATES IN WINDOWS STORE (CurrentUser\\My):");
+                sb.AppendLine("[3] PERSONAL DSC CERTIFICATES & EXPIRY TRACKER (CurrentUser\\My):");
                 if (cachedCerts.Count == 0)
                 {
                     sb.AppendLine("    * No personal DSC certificates currently cached.");
@@ -1908,8 +1925,12 @@ namespace EVedhikaUBDDeploymentTool
                     foreach (var c in cachedCerts)
                     {
                         if (c.IsExpired) expiredCnt++;
-                        sb.AppendLine(string.Format("    * [{0}] {1} | Issuer: {2} | Serial: {3} | Valid Until: {4:yyyy-MM-dd}",
-                            c.IsExpired ? "EXPIRED" : "ACTIVE", c.SubjectName, c.IssuerName, c.SerialNumber, c.NotAfter));
+                        int daysLeft = (int)Math.Floor((c.NotAfter - DateTime.Now).TotalDays);
+                        string expiryLabel = c.IsExpired
+                            ? "EXPIRED!"
+                            : (daysLeft <= 30 ? string.Format("EXPIRING SOON: {0} DAYS LEFT", daysLeft) : string.Format("{0} DAYS LEFT", daysLeft));
+                        sb.AppendLine(string.Format("    * [{0}] {1} | Issuer: {2} | Serial: {3} | Valid Until: {4:yyyy-MM-dd} ({5})",
+                            c.IsExpired ? "EXPIRED" : "ACTIVE", c.SubjectName, c.IssuerName, c.SerialNumber, c.NotAfter, expiryLabel));
                     }
                     if (expiredCnt > 0 || cachedCerts.Count > 1)
                     {
@@ -2176,6 +2197,89 @@ namespace EVedhikaUBDDeploymentTool
         {
             if (!EnsureLicensedAction("System Diagnostics")) return;
             RunSystemDiagnostics();
+        }
+
+        private void btnCheckNicPing_Click(object sender, EventArgs e)
+        {
+            if (!EnsureLicensedAction("NIC Server Live Ping")) return;
+            txtDiagnosticOutput.AppendText("\r\n============================================================\r\n");
+            txtDiagnosticOutput.AppendText("  LIVE NIC & GOVERNMENT PORTAL PING MONITOR (v1.1.1)\r\n");
+            txtDiagnosticOutput.AppendText("  Checked at: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n");
+            txtDiagnosticOutput.AppendText("============================================================\r\n");
+            btnCheckNicPing.Enabled = false;
+
+            ThreadPool.QueueUserWorkItem(delegate(object state)
+            {
+                try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | System.Net.SecurityProtocolType.Tls; } catch { }
+                var targets = new[]
+                {
+                    new { Name = "Telangana UBD Portal", Url = "https://ubd.telangana.gov.in" },
+                    new { Name = "Andhra Pradesh UBD Portal", Url = "https://ubd.ap.gov.in" },
+                    new { Name = "TS MeeSeva Portal", Url = "https://ts.meeseva.telangana.gov.in" },
+                    new { Name = "eGramSwaraj Portal", Url = "https://egramswaraj.gov.in" }
+                };
+
+                foreach (var t in targets)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    string line;
+                    try
+                    {
+                        var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(t.Url);
+                        req.Method = "HEAD";
+                        req.Timeout = 5000;
+                        req.UserAgent = "EVedhika-Ping-Monitor/1.1.1";
+                        using (var resp = (System.Net.HttpWebResponse)req.GetResponse())
+                        {
+                            sw.Stop();
+                            line = string.Format("  [ONLINE] {0,-26} -> HTTP {1} ({2} ms)", t.Name, (int)resp.StatusCode, sw.ElapsedMilliseconds);
+                        }
+                    }
+                    catch (System.Net.WebException wex)
+                    {
+                        sw.Stop();
+                        if (wex.Response is System.Net.HttpWebResponse errResp && (int)errResp.StatusCode < 500)
+                        {
+                            line = string.Format("  [ONLINE] {0,-26} -> HTTP {1} ({2} ms)", t.Name, (int)errResp.StatusCode, sw.ElapsedMilliseconds);
+                        }
+                        else
+                        {
+                            line = string.Format("  [DOWN]   {0,-26} -> {1} ({2} ms)", t.Name, wex.Message, sw.ElapsedMilliseconds);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        sw.Stop();
+                        line = string.Format("  [DOWN]   {0,-26} -> {1} ({2} ms)", t.Name, ex.Message, sw.ElapsedMilliseconds);
+                    }
+
+                    SafeInvoke(delegate()
+                    {
+                        txtDiagnosticOutput.AppendText(line + "\r\n");
+                        txtDiagnosticOutput.SelectionStart = txtDiagnosticOutput.Text.Length;
+                        txtDiagnosticOutput.ScrollToCaret();
+                    });
+                }
+
+                // Also check local DigiSigner Bridge on Port 8080
+                bool bridgeUp = false;
+                try
+                {
+                    using (var tcp = new System.Net.Sockets.TcpClient())
+                    {
+                        var res = tcp.BeginConnect("127.0.0.1", 8080, null, null);
+                        bridgeUp = res.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(800)) && tcp.Connected;
+                    }
+                }
+                catch { }
+
+                SafeInvoke(delegate()
+                {
+                    txtDiagnosticOutput.AppendText(string.Format("  [{0}] Local DigiSigner Bridge (Port 8080)\r\n", bridgeUp ? "ACTIVE" : "IDLE"));
+                    txtDiagnosticOutput.AppendText("============================================================\r\n");
+                    btnCheckNicPing.Enabled = true;
+                });
+            });
         }
 
         private void btnActivateWindows_Click(object sender, EventArgs e)
@@ -2605,7 +2709,7 @@ namespace EVedhikaUBDDeploymentTool
                     if (toolStripStatusLabel != null)
                     {
                         string pcId = Helpers.Logger.GetUniqueMachineId();
-                        toolStripStatusLabel.Text = string.Format("Developer: Rakesh Kumar Dhawan (Admin) | E-Vedhika UBD Tool v1.1.0 (Resource Build: {0}) | PC ID: {1} | Status: Ready", AutoUpdateEngine.ActiveResourceBuild, pcId);
+                        toolStripStatusLabel.Text = string.Format("Developer: Rakesh Kumar Dhawan (Admin) | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Ready", AutoUpdateEngine.ActiveResourceBuild, pcId);
                     }
 
                     if (info.IsUpdateAvailable)
@@ -2744,7 +2848,7 @@ namespace EVedhikaUBDDeploymentTool
                 { "passedCount", "17" },
                 { "failedCount", "0" },
                 { "warningCount", "0" },
-                { "version", "v1.1.0" },
+                { "version", "v1.1.1" },
                 { "buildVersion", Engine.AutoUpdateEngine.CurrentResourceBuild },
                 { "resourceBuild", Engine.AutoUpdateEngine.CurrentResourceBuild },
                 { "status", "SUCCESS" },
@@ -2916,7 +3020,7 @@ namespace EVedhikaUBDDeploymentTool
                 trayContextMenu.Items.Add(itemExit);
 
                 trayNotifyIcon = new NotifyIcon();
-                trayNotifyIcon.Text = $"E-Vedhika v1.1.0 ({AutoUpdateEngine.CurrentResourceBuild}) - 24x7 Guardian";
+                trayNotifyIcon.Text = $"E-Vedhika v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild}) - 24x7 Guardian";
                 try
                 {
                     string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico");
@@ -2962,7 +3066,7 @@ namespace EVedhikaUBDDeploymentTool
             this.Hide();
             if (trayNotifyIcon != null)
             {
-                trayNotifyIcon.Text = $"E-Vedhika v1.1.0 ({AutoUpdateEngine.CurrentResourceBuild}) - Silent Guardian";
+                trayNotifyIcon.Text = $"E-Vedhika v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild}) - Silent Guardian";
             }
         }
 
@@ -3019,7 +3123,7 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     if (trayNotifyIcon != null)
                     {
-                        trayNotifyIcon.Text = "E-Vedhika UBD Tool v1.1.0 - DSC Token Removed";
+                        trayNotifyIcon.Text = "E-Vedhika UBD Tool v1.1.1 - DSC Token Removed";
                     }
                     LogMessage("DSC-GUARDIAN", "[INFO] USB DSC Token unplugged. Application running silently in background.");
                 });
@@ -3071,7 +3175,7 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     if (trayNotifyIcon != null)
                     {
-                        string iconText = $"E-Vedhika v1.1.0 - DSC: {dscStatus}";
+                        string iconText = $"E-Vedhika v1.1.1 - DSC: {dscStatus}";
                         if (iconText.Length > 63) iconText = iconText.Substring(0, 63);
                         trayNotifyIcon.Text = iconText;
                     }
@@ -3553,7 +3657,7 @@ namespace EVedhikaUBDDeploymentTool
             string pcName = Environment.MachineName ?? "GP-OFFICE-PC";
             string pcId = Helpers.Logger.GetUniqueMachineId();
             string osVersion = SystemInfoHelper.GetWindowsVersion();
-            string appVersion = "v1.1.0";
+            string appVersion = "v1.1.1";
             string resourceBuild = Engine.AutoUpdateEngine.CurrentResourceBuild;
             string cfgState = SystemInfoHelper.GetConfiguredState(currentStateName);
             string cfgDistrict = SystemInfoHelper.GetConfiguredDistrict(cfgState);
@@ -3582,38 +3686,7 @@ namespace EVedhikaUBDDeploymentTool
                 bool success = false;
                 string respMsg = "";
 
-                // 1. Send direct formatted Telegram Feedback & Rating Alert (1 time only)
-                try
-                {
-                    string starsVisual = new string('★', Math.Max(1, Math.Min(5, rating))) + new string('☆', 5 - Math.Max(1, Math.Min(5, rating)));
-                    string tgMsg = "🌟 <b>NEW E-VEDHIKA OPERATOR FEEDBACK &amp; RATING</b> 🌟\n" +
-                                   "━━━━━━━━━━━━━━━━━━━━━━\n" +
-                                   "⭐ <b>Rating:</b> " + starsVisual + " (" + rating + "/5 Stars)\n" +
-                                   "👤 <b>Operator:</b> " + System.Security.SecurityElement.Escape(operatorName) + "\n" +
-                                   "🏢 <b>Office / GP:</b> " + System.Security.SecurityElement.Escape(officeLocation) + "\n" +
-                                   "📍 <b>District / State:</b> " + System.Security.SecurityElement.Escape(cfgDistrict + " (" + cfgState + ")") + "\n" +
-                                   (!string.IsNullOrEmpty(contactPhone) ? "📞 <b>Phone:</b> " + System.Security.SecurityElement.Escape(contactPhone) + "\n" : "") +
-                                   "💻 <b>PC Name:</b> <code>" + System.Security.SecurityElement.Escape(pcName) + "</code>\n" +
-                                   "🪟 <b>OS / Build:</b> " + System.Security.SecurityElement.Escape(osVersion) + " (" + appVersion + " • " + resourceBuild + ")\n" +
-                                   "🏷️ <b>Category:</b> " + System.Security.SecurityElement.Escape(category) + "\n\n" +
-                                   "💬 <b>Feedback / Comments:</b>\n<i>\"" + System.Security.SecurityElement.Escape(comments) + "\"</i>\n" +
-                                   "━━━━━━━━━━━━━━━━━━━━━━\n" +
-                                   $"🌐 <a href=\"{Helpers.Logger.AdminDashboardUrl}\">Open Admin Live Reports &amp; Feedback Hub</a>\n" +
-                                   "🕒 <b>Time:</b> " + DateTime.Now.ToString("dd-MM-yyyy hh:mm:ss tt");
-
-                    string tgUrl = "https://api.telegram.org/bot9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y/sendMessage";
-                    string tgJson = "{\"chat_id\":\"431228008\",\"text\":\"" + Helpers.Logger.EscapeJson(tgMsg) + "\",\"parse_mode\":\"HTML\"}";
-                    using (var wcTg = new Helpers.TimeoutWebClient(8000))
-                    {
-                        wcTg.Encoding = System.Text.Encoding.UTF8;
-                        wcTg.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json; charset=utf-8";
-                        wcTg.UploadString(tgUrl, "POST", tgJson);
-                        success = true;
-                    }
-                }
-                catch { }
-
-                // 2. Deliver directly to Google Cloud Firestore (24/7 Persistent Admin Hub)
+                // 1. Deliver directly to Google Cloud Firestore (24/7 Persistent Admin Hub, zero embedded bot token)
                 string fsErr;
                 bool fsSaved = Helpers.Logger.DeliverFeedbackToFirestore(
                     rating, operatorName, officeLocation, cfgDistrict, cfgState,

@@ -1,5 +1,5 @@
 {
-  "botToken": "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y",
+  "hasBotToken": true,
   "chatId": "431228008",
   "autoNotifyOnTelemetry": true,
   "botUsername": "UBD_ins_bot"

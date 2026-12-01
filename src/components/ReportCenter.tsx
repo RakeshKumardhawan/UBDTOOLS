@@ -144,8 +144,8 @@ export const ReportCenter: React.FC = () => {
     return () => unsub();
   }, []);
 
-  // 🛠️ DEV MODE: localhost lo auth bypass
-  const isLocalDev = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  // 🛠️ DEV MODE: localhost & 127.0.0.1 lo auth bypass
+  const isLocalDev = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
   const isVerifiedAdmin = isLocalDev || Boolean(
     authReady &&
@@ -237,8 +237,10 @@ export const ReportCenter: React.FC = () => {
         setFsInstalledPcs(rows);
       },
       (error) => {
-        setFsPermissionNotice('Firestore Read Error: ' + error.message);
-        showError(error.message || 'Missing Firestore permissions for installed_pcs', 'Firestore Read Error');
+        setFsPermissionNotice('Firestore Read Notice: ' + error.message);
+        if (!error.message?.includes('permission')) {
+          showError(error.message || 'Failed to load installed PCs', 'Firestore Read Error');
+        }
         handleFirestoreError(error, OperationType.LIST, 'installed_pcs');
       }
     );
@@ -278,8 +280,10 @@ export const ReportCenter: React.FC = () => {
         setFsReports(rows);
       },
       (error) => {
-        setFsPermissionNotice('Firestore Read Error (pc_reports): ' + error.message);
-        showError(error.message || 'Missing Firestore permissions for pc_reports', 'Firestore Read Error');
+        setFsPermissionNotice('Firestore Read Notice (pc_reports): ' + error.message);
+        if (!error.message?.includes('permission')) {
+          showError(error.message || 'Failed to load pc_reports', 'Firestore Read Error');
+        }
         handleFirestoreError(error, OperationType.LIST, 'pc_reports');
       }
     );
@@ -301,15 +305,17 @@ export const ReportCenter: React.FC = () => {
             comments: data.comments || '',
             pcName: data.pcName || 'PC',
             pcId: data.pcId || '',
-            resourceBuild: data.appVersion || 'v1.1.0',
+            resourceBuild: data.appVersion || 'v1.1.1',
             timestampIST: new Date(createdMs).toLocaleString()
           };
         });
         setFsFeedbacks(rows);
       },
       (error) => {
-        setFsPermissionNotice('Firestore Read Error (user_feedbacks): ' + error.message);
-        showError(error.message || 'Missing Firestore permissions for user_feedbacks', 'Firestore Read Error');
+        setFsPermissionNotice('Firestore Read Notice (user_feedbacks): ' + error.message);
+        if (!error.message?.includes('permission')) {
+          showError(error.message || 'Failed to load user_feedbacks', 'Firestore Read Error');
+        }
         handleFirestoreError(error, OperationType.LIST, 'user_feedbacks');
       }
     );
@@ -379,7 +385,7 @@ export const ReportCenter: React.FC = () => {
 
       if (isUpgReport && !pcUpgradeInfo.has(k)) {
         const transMatch = detailsStr.match(/(v?\d+\.\d+\.\d+[^\s->➔]*)\s*(?:->|➔)\s*(v?\d+\.\d+\.\d+)/i);
-        const transition = transMatch ? `${transMatch[1]} ➔ ${transMatch[2]}` : `Previous ➔ ${r.appVersion || 'v1.1.0'}`;
+        const transition = transMatch ? `${transMatch[1]} ➔ ${transMatch[2]}` : `Previous ➔ ${r.appVersion || 'v1.1.1'}`;
         pcUpgradeInfo.set(k, {
           transition,
           details: detailsStr,
@@ -396,8 +402,8 @@ export const ReportCenter: React.FC = () => {
           state: r.state || 'Telangana',
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
-          appVersion: r.appVersion || 'v1.1.0',
-          resourceBuild: r.resourceBuild || '2026.11.27.R2',
+          appVersion: r.appVersion || 'v1.1.1',
+          resourceBuild: r.resourceBuild || '2026.11.30.R1',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -423,7 +429,7 @@ export const ReportCenter: React.FC = () => {
         let upgradeTransition = upgFromReport?.transition || '';
         if (!upgradeTransition && hasUpgInVerif) {
           const m = verifStr.match(/(v?\d+\.\d+\.\d+[^\s->➔]*)\s*(?:->|➔)\s*(v?\d+\.\d+\.\d+)/i);
-          upgradeTransition = m ? `${m[1]} ➔ ${m[2]}` : `Upgraded ➔ ${pc.appVersion || 'v1.1.0'}`;
+          upgradeTransition = m ? `${m[1]} ➔ ${m[2]}` : `Upgraded ➔ ${pc.appVersion || 'v1.1.1'}`;
         }
 
         const initialInstallDate = pcEarliestInstallYmd.get(k) || normalizeToYmd(pc.date) || getTodayYmdIST();
@@ -802,7 +808,7 @@ export const ReportCenter: React.FC = () => {
           officeLocation: cleanOffice,
           rating: cleanRating,
           comments: cleanComments,
-          appVersion: 'v1.1.0',
+          appVersion: 'v1.1.1',
           createdAt: serverTimestamp()
         });
       } catch (fsErr) {
@@ -820,8 +826,8 @@ export const ReportCenter: React.FC = () => {
         comments: cleanComments,
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
-        appVersion: 'v1.1.0',
-        resourceBuild: '2026.11.27.R2'
+        appVersion: 'v1.1.1',
+        resourceBuild: '2026.11.30.R1'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -871,8 +877,8 @@ export const ReportCenter: React.FC = () => {
         const district = districtRaw.replace(/\(.*?\)/g, '').trim().slice(0, 100) || 'Telangana';
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
-        const appVersion = (extractField(block, ['Application Version']) || 'v1.1.0').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.11.27.R2').slice(0, 48);
+        const appVersion = (extractField(block, ['Application Version']) || 'v1.1.1').slice(0, 32);
+        const resourceBuild = (extractField(block, ['Build Version']) || '2026.11.30.R1').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
         const isUpgradeBlock =
           block.includes('VERSION UPGRADED') ||
@@ -1090,7 +1096,7 @@ export const ReportCenter: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.0 • Build {summary.latestResourceBuild || '2026.11.27.R2'}
+              v1.1.1 • Build {summary.latestResourceBuild || '2026.11.30.R1'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -1251,7 +1257,7 @@ export const ReportCenter: React.FC = () => {
           }}
           className="bg-slate-900 border border-slate-800 hover:border-indigo-500/50 rounded-2xl p-4 shadow cursor-pointer transition"
         >
-          <span className="text-[10px] text-indigo-300 block font-bold">v1.1.0 UPDATED PCs</span>
+          <span className="text-[10px] text-indigo-300 block font-bold">v1.1.1 UPDATED PCs</span>
           <span className="text-2xl font-black text-indigo-400 mt-1 block">{upgradedPcsCount}</span>
           <span className="text-[10px] text-slate-400 mt-0.5 block">Upgrades: {versionUpgradeEventsCount}</span>
         </div>
@@ -2071,7 +2077,7 @@ export const ReportCenter: React.FC = () => {
               <div className="flex items-center gap-1.5 overflow-x-auto w-full lg:w-auto pb-2 lg:pb-0">
                 {[
                   { id: 'ALL', label: 'All Reports' },
-                  { id: 'VERSION_UPGRADE', label: '🔄 Version Upgrades (v1.1.0)' },
+                  { id: 'VERSION_UPGRADE', label: '🔄 Version Upgrades (v1.1.1)' },
                   { id: 'INSTALLATION', label: 'New Installations' },
                   { id: 'DEPLOYMENT_AUDIT', label: '17-Step Deployment' },
                   { id: 'GUARDIAN_EVENT', label: 'Guardian Auto-Repair' },
@@ -2240,7 +2246,7 @@ export const ReportCenter: React.FC = () => {
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.0'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.11.27.R2'})</span></div>
+                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.11.30.R1'})</span></div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -2340,7 +2346,7 @@ export const ReportCenter: React.FC = () => {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.0 • 2026.11.27.R2)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.11.30.R1)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.

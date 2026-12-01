@@ -137,7 +137,7 @@ export const defaultDeploymentSteps: DeploymentStep[] = [
     id: 16,
     module: 'Auto-Update',
     title: 'OTA Auto-Update Check Engine',
-    description: 'Query GitHub release API for latest v1.1.0 OTA resource updates.',
+    description: 'Query GitHub release API for latest v1.1.1 OTA resource updates.',
     status: 'pending',
   },
   {

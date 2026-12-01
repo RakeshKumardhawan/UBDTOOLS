@@ -10,6 +10,7 @@ import { LiveStepMonitoringWidget } from './LiveStepMonitoringWidget';
 import { VersionFleetLiveDashboardView } from './VersionFleetLiveDashboardView';
 import { SoftwareVersionCard } from './SoftwareVersionCard';
 import { SystemPulseWidget } from './SystemPulseWidget';
+import { OperatorQuickToolsCard } from './OperatorQuickToolsCard';
 
 interface DashboardViewProps {
   envStatus: EnvironmentStatus;
@@ -102,6 +103,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
+      {/* v1.1.1 Operator & Secretary Quick-Utility Suite */}
+      <div>
+        <OperatorQuickToolsCard />
+      </div>
+
       {/* Real Time System Pulse D3 Gauge Widget */}
       <div>
         <SystemPulseWidget />
@@ -129,7 +135,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Hero Section */}
       <div className="py-2">
-        <p className="label text-accent mb-1.5 tracking-widest">[ SYSTEM_V1.1.0 - TELANGANA PR&RD ]</p>
+        <p className="label text-accent mb-1.5 tracking-widest">[ SYSTEM_V1.1.1 - TELANGANA PR&RD ]</p>
         <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-3 mb-2.5">
           <h2 className="font-syne text-[clamp(1.65rem,4vw,3rem)] leading-[1.05] tracking-[-0.04em]">
             ALL PROBLEMS,<br />ONE SOLUTION.

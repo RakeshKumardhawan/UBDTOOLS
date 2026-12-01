@@ -23,6 +23,8 @@ namespace EVedhikaUBDDeploymentTool
 
         // Step 1 Controls
         private RadioButton rbUbdOnly;
+        private RadioButton rbPfmsOnly;
+        private RadioButton rbCombo;
         private Panel cardUbdOnly;
         private Panel cardPfms;
         private Panel cardCombo;
@@ -160,69 +162,73 @@ namespace EVedhikaUBDDeploymentTool
             pnlStep1.Controls.Add(cardUbdOnly);
             cardY += 125;
 
-            // Card 2: e-Gramaswaraj PFMS (Coming Soon)
+            // Card 2: e-Gramaswaraj PFMS (Active)
             cardPfms = new Panel();
             cardPfms.Bounds = new Rectangle(24, cardY, cardW, 115);
-            cardPfms.BackColor = Color.FromArgb(20, 27, 45); // Darker locked background
+            cardPfms.BackColor = Color.FromArgb(30, 41, 59);
             cardPfms.Cursor = Cursors.Hand;
-            cardPfms.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
+            cardPfms.Click += (s, e) => SelectService("PFMS ONLY");
 
-            Label lblPfmsTitle = new Label();
-            lblPfmsTitle.Text = "[ 🔒 LOCKED ]  e-Gramaswaraj PFMS (Central Payment Portal)";
-            lblPfmsTitle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            lblPfmsTitle.ForeColor = Color.FromArgb(148, 163, 184); // Slate 400
-            lblPfmsTitle.Bounds = new Rectangle(14, 12, 460, 26);
-            lblPfmsTitle.Cursor = Cursors.Hand;
-            lblPfmsTitle.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
-            cardPfms.Controls.Add(lblPfmsTitle);
+            rbPfmsOnly = new RadioButton();
+            rbPfmsOnly.Text = "  e-Gramaswaraj PFMS (Central Payment Portal)";
+            rbPfmsOnly.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            rbPfmsOnly.ForeColor = Color.White;
+            rbPfmsOnly.Checked = false;
+            rbPfmsOnly.Bounds = new Rectangle(14, 12, 460, 26);
+            rbPfmsOnly.Cursor = Cursors.Hand;
+            rbPfmsOnly.Click += (s, e) => SelectService("PFMS ONLY");
+            cardPfms.Controls.Add(rbPfmsOnly);
 
             Label lblPfmsBadge = new Label();
-            lblPfmsBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
+            lblPfmsBadge.Text = "[ ✅ ACTIVE & READY ]";
             lblPfmsBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
-            lblPfmsBadge.ForeColor = Color.FromArgb(251, 191, 36);
-            lblPfmsBadge.Bounds = new Rectangle(14, 42, 320, 18);
+            lblPfmsBadge.ForeColor = Color.FromArgb(56, 189, 248);
+            lblPfmsBadge.Bounds = new Rectangle(34, 42, 220, 18);
+            lblPfmsBadge.Click += (s, e) => SelectService("PFMS ONLY");
             cardPfms.Controls.Add(lblPfmsBadge);
 
             Label lblPfmsDesc = new Label();
-            lblPfmsDesc.Text = "Digital payment gateway & voucher approvals for e-Gramaswaraj PFMS.\n(Currently under construction. Will be released in an upcoming update).";
+            lblPfmsDesc.Text = "Configures egramswaraj.gov.in & pfms.nic.in Trusted Sites, Localhost DSC\nSigner Port (8080/8081), Pop-ups Allow & Maker/Checker Digital Signing.";
             lblPfmsDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblPfmsDesc.ForeColor = Color.FromArgb(100, 116, 139);
-            lblPfmsDesc.Bounds = new Rectangle(14, 62, 460, 42);
-            lblPfmsDesc.Click += (s, e) => ShowComingSoonNotice("e-Gramaswaraj PFMS");
+            lblPfmsDesc.ForeColor = Color.FromArgb(148, 163, 184);
+            lblPfmsDesc.Bounds = new Rectangle(34, 62, 460, 42);
+            lblPfmsDesc.Click += (s, e) => SelectService("PFMS ONLY");
             cardPfms.Controls.Add(lblPfmsDesc);
 
             pnlStep1.Controls.Add(cardPfms);
             cardY += 125;
 
-            // Card 3: UBD & PFMS Combined
+            // Card 3: UBD & PFMS Combined (Active)
             cardCombo = new Panel();
             cardCombo.Bounds = new Rectangle(24, cardY, cardW, 115);
-            cardCombo.BackColor = Color.FromArgb(20, 27, 45); // Darker locked background
+            cardCombo.BackColor = Color.FromArgb(30, 41, 59);
             cardCombo.Cursor = Cursors.Hand;
-            cardCombo.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
+            cardCombo.Click += (s, e) => SelectService("UBD + PFMS");
 
-            Label lblComboTitle = new Label();
-            lblComboTitle.Text = "[ 🔒 LOCKED ]  UBD & PFMS Combined Suite (All-In-One)";
-            lblComboTitle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            lblComboTitle.ForeColor = Color.FromArgb(148, 163, 184);
-            lblComboTitle.Bounds = new Rectangle(14, 12, 460, 26);
-            lblComboTitle.Cursor = Cursors.Hand;
-            lblComboTitle.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
-            cardCombo.Controls.Add(lblComboTitle);
+            rbCombo = new RadioButton();
+            rbCombo.Text = "  UBD & PFMS Combined Suite (All-In-One)";
+            rbCombo.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+            rbCombo.ForeColor = Color.White;
+            rbCombo.Checked = false;
+            rbCombo.Bounds = new Rectangle(14, 12, 460, 26);
+            rbCombo.Cursor = Cursors.Hand;
+            rbCombo.Click += (s, e) => SelectService("UBD + PFMS");
+            cardCombo.Controls.Add(rbCombo);
 
             Label lblComboBadge = new Label();
-            lblComboBadge.Text = "[ 🟡 COMING SOON - UNDER CONSTRUCTION ]";
+            lblComboBadge.Text = "[ ⭐ ALL-IN-ONE RECOMMENDED ]";
             lblComboBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
-            lblComboBadge.ForeColor = Color.FromArgb(251, 191, 36);
-            lblComboBadge.Bounds = new Rectangle(14, 42, 320, 18);
+            lblComboBadge.ForeColor = Color.FromArgb(52, 211, 153);
+            lblComboBadge.Bounds = new Rectangle(34, 42, 260, 18);
+            lblComboBadge.Click += (s, e) => SelectService("UBD + PFMS");
             cardCombo.Controls.Add(lblComboBadge);
 
             Label lblComboDesc = new Label();
-            lblComboDesc.Text = "Unified dual suite for both UBD Registrations and PFMS Payments.\n(Currently under construction. Will be released in an upcoming update).";
+            lblComboDesc.Text = "Unified dual suite: UBD Registrations (Birth/Death) + e-Gramaswaraj PFMS\nPayments, Edge IE Mode & Universal DSC Bridge configured together.";
             lblComboDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblComboDesc.ForeColor = Color.FromArgb(100, 116, 139);
-            lblComboDesc.Bounds = new Rectangle(14, 62, 460, 42);
-            lblComboDesc.Click += (s, e) => ShowComingSoonNotice("UBD & PFMS Combined Suite");
+            lblComboDesc.ForeColor = Color.FromArgb(148, 163, 184);
+            lblComboDesc.Bounds = new Rectangle(34, 62, 460, 42);
+            lblComboDesc.Click += (s, e) => SelectService("UBD + PFMS");
             cardCombo.Controls.Add(lblComboDesc);
 
             pnlStep1.Controls.Add(cardCombo);
@@ -244,24 +250,36 @@ namespace EVedhikaUBDDeploymentTool
 
         private void SelectService(string serviceName)
         {
-            SelectedService = "UBD ONLY";
-            rbUbdOnly.Checked = true;
-            cardUbdOnly.BackColor = Color.FromArgb(30, 58, 88); // Highlighted active
-            cardPfms.BackColor = Color.FromArgb(30, 41, 59);
-            cardCombo.BackColor = Color.FromArgb(30, 41, 59);
-        }
-
-        private void ShowComingSoonNotice(string serviceName)
-        {
-            rbUbdOnly.Checked = true;
-
-            MessageBox.Show(
-                $"SERVICE COMING SOON!\n\n'{serviceName}' is currently under development and will be released in an upcoming update.\n\nCurrently, only 'UBD ONLY' is active and ready for configuration.\n\nPlease proceed with 'UBD ONLY'.",
-                "Service Notice - UBD ONLY Active",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-
-            SelectService("UBD ONLY");
+            if (serviceName == "PFMS ONLY")
+            {
+                SelectedService = "PFMS ONLY";
+                rbUbdOnly.Checked = false;
+                if (rbPfmsOnly != null) rbPfmsOnly.Checked = true;
+                if (rbCombo != null) rbCombo.Checked = false;
+                cardUbdOnly.BackColor = Color.FromArgb(30, 41, 59);
+                cardPfms.BackColor = Color.FromArgb(30, 58, 88);
+                cardCombo.BackColor = Color.FromArgb(30, 41, 59);
+            }
+            else if (serviceName == "UBD + PFMS")
+            {
+                SelectedService = "UBD + PFMS";
+                rbUbdOnly.Checked = false;
+                if (rbPfmsOnly != null) rbPfmsOnly.Checked = false;
+                if (rbCombo != null) rbCombo.Checked = true;
+                cardUbdOnly.BackColor = Color.FromArgb(30, 41, 59);
+                cardPfms.BackColor = Color.FromArgb(30, 41, 59);
+                cardCombo.BackColor = Color.FromArgb(30, 58, 88);
+            }
+            else
+            {
+                SelectedService = "UBD ONLY";
+                rbUbdOnly.Checked = true;
+                if (rbPfmsOnly != null) rbPfmsOnly.Checked = false;
+                if (rbCombo != null) rbCombo.Checked = false;
+                cardUbdOnly.BackColor = Color.FromArgb(30, 58, 88);
+                cardPfms.BackColor = Color.FromArgb(30, 41, 59);
+                cardCombo.BackColor = Color.FromArgb(30, 41, 59);
+            }
         }
 
         private void GoToStep2()
@@ -640,6 +658,7 @@ namespace EVedhikaUBDDeploymentTool
 
             // Save office profile and operator details
             string officeName = $"{mandal} Mandal ({SelectedService})";
+            SystemInfoHelper.SaveConfiguredServiceMode(SelectedService);
             SystemInfoHelper.SaveConfiguredOfficeProfile(SelectedState, SelectedDistrict, officeName, userName, SelectedMandalName);
 
             this.DialogResult = DialogResult.OK;

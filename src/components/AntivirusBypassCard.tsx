@@ -30,10 +30,10 @@ export const AntivirusBypassCard: React.FC = () => {
           </div>
           <div>
             <h3 className="text-sm sm:text-base font-black text-white uppercase tracking-wider flex items-center gap-2">
-              <span>Smart App Control, Error 4551 & యాంటీవైరస్ ఆటో-అన్‌బ్లాకర్</span>
+              <span>Smart App Control, Error 4551 & Antivirus Auto-Unblocker</span>
             </h3>
             <p className="text-xs text-amber-200/80 font-medium mt-0.5">
-              Windows 11 Smart App Control, Error 4551 (Temp Directory Block), QuickHeal, NPAV లేదా Windows Defender బ్లాక్ చేస్తే 1-క్లిక్‌తో పరిష్కరించండి.
+              1-Click resolution for Windows 11 Smart App Control, Error 4551 (Temp Directory Block), QuickHeal, NPAV, or Windows Defender.
             </p>
           </div>
         </div>
@@ -55,9 +55,9 @@ export const AntivirusBypassCard: React.FC = () => {
       <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-xs text-amber-100">
         <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <strong className="text-amber-300 block">Error 4551 & Smart App Control ఎందుకు వస్తుంది? (Why This Happens on Windows 11)</strong>
+          <strong className="text-amber-300 block">Why Error 4551 & Smart App Control Occur on Windows 11</strong>
           <p className="leading-relaxed opacity-90">
-            బ్రౌజర్ నుండి <code>EVedhika_Setup_v1.1.0.exe</code> డౌన్‌లోడ్ చేసినప్పుడు Windows 11 దానికి <code>Zone.Identifier</code> (Mark-of-the-Web) పెడుతుంది మరియు <code>%TEMP%</code> ఫోల్డర్ నుండి సెటప్ ఫైల్స్ రన్ అవ్వకుండా <strong>Smart App Control (Error 4551)</strong> ఆపుతుంది. క్రింది 1-లైన్ కమాండ్ లేదా <code>.bat</code> ఫైల్ రన్ చేస్తే వెంటనే ఇన్స్టాల్ అవుతుంది.
+            When <code>EVedhika_Setup_v1.1.1.exe</code> is downloaded via web browser, Windows 11 applies a <code>Zone.Identifier</code> (Mark-of-the-Web) attribute, and <strong>Smart App Control (Error 4551)</strong> blocks execution from the <code>%TEMP%</code> folder. Run the 1-line PowerShell command or download the <code>.bat</code> script below to unblock instantly.
           </p>
         </div>
       </div>
@@ -65,7 +65,7 @@ export const AntivirusBypassCard: React.FC = () => {
       {/* Accordions for popular Antivirus software */}
       <div className="space-y-2 text-xs font-mono">
         <p className="text-slate-300 font-bold uppercase text-[11px] tracking-wider mb-2">
-          ఎర్రర్ మరియు యాంటీవైరస్ వారిగా అన్‌బ్లాక్ చేసే విధానం (Step-by-Step Bypass):
+          Step-by-Step Resolution by Antivirus & Error:
         </p>
 
         {/* 0. Error 4551 & Smart App Control */}
@@ -83,14 +83,14 @@ export const AntivirusBypassCard: React.FC = () => {
 
           {expandedAv === 'error4551' && (
             <div className="p-4 space-y-2.5 text-slate-200 bg-slate-950/95 border-t border-rose-500/30 leading-relaxed font-sans text-xs">
-              <p className="font-bold text-emerald-300">పద్ధతి 1 (అత్యంత సులభం - 10 సెకన్లలో): PowerShell (Run as Administrator) ఓపెన్ చేసి ఈ ఒక్క లైన్ పేస్ట్ చేసి Enter నొక్కండి:</p>
+              <p className="font-bold text-emerald-300">Method 1 (Fastest — 10 seconds): Open PowerShell (Run as Administrator), paste this single line, and press Enter:</p>
               <div className="p-3 bg-slate-900 border border-cyan-500/40 rounded-xl font-mono text-[11px] text-cyan-300 select-all overflow-x-auto">
-                mkdir C:\ProgramData\EVedhika\SetupTemp -Force; $env:TEMP=&apos;C:\ProgramData\EVedhika\SetupTemp&apos;; $env:TMP=&apos;C:\ProgramData\EVedhika\SetupTemp&apos;; Unblock-File &quot;$env:USERPROFILE\Downloads\EVedhika_Setup_v1.1.0.exe&quot;; Start-Process &quot;$env:USERPROFILE\Downloads\EVedhika_Setup_v1.1.0.exe&quot;
+                mkdir C:\ProgramData\EVedhika\SetupTemp -Force; $env:TEMP=&apos;C:\ProgramData\EVedhika\SetupTemp&apos;; $env:TMP=&apos;C:\ProgramData\EVedhika\SetupTemp&apos;; Unblock-File &quot;$env:USERPROFILE\Downloads\EVedhika_Setup_v1.1.1.exe&quot;; Start-Process &quot;$env:USERPROFILE\Downloads\EVedhika_Setup_v1.1.1.exe&quot;
               </div>
-              <p className="font-bold text-amber-300 pt-1">పద్ధతి 2 (Windows Security లో Smart App Control ఆఫ్ చేయడం):</p>
-              <p>1. Windows Start మెనూలో <strong>Windows Security</strong> ఓపెన్ చేయండి.</p>
-              <p>2. <strong>App &amp; browser control ➔ Smart App Control settings</strong> పై క్లిక్ చేసి <strong>Off</strong> చేయండి.</p>
-              <p>3. <code>Downloads\EVedhika_Setup_v1.1.0.exe</code> పై రైట్-క్లిక్ చేసి <strong>Properties ➔ Unblock (టిక్ పెట్టండి) ➔ Apply ➔ OK</strong> నొక్కి ఆపై రన్ చేయండి.</p>
+              <p className="font-bold text-amber-300 pt-1">Method 2 (Disable Smart App Control in Windows Security):</p>
+              <p>1. Open <strong>Windows Security</strong> from the Windows Start menu.</p>
+              <p>2. Navigate to <strong>App &amp; browser control ➔ Smart App Control settings</strong> and toggle to <strong>Off</strong>.</p>
+              <p>3. Right-click <code>Downloads\EVedhika_Setup_v1.1.1.exe</code>, select <strong>Properties ➔ Check "Unblock" ➔ Apply ➔ OK</strong>, then launch installer.</p>
             </div>
           )}
         </div>
@@ -110,9 +110,9 @@ export const AntivirusBypassCard: React.FC = () => {
 
           {expandedAv === 'defender' && (
             <div className="p-3.5 space-y-2 text-slate-300 bg-slate-900/90 border-t border-slate-800 leading-relaxed font-sans text-xs">
-              <p>1. డౌన్‌లోడ్ చేసిన Zip లేదా `.exe` పై రైట్ క్లిక్ చేసి <strong>Properties</strong> కి వెళ్లండి.</p>
-              <p>2. క్రింద ఉన్న <strong>"Unblock"</strong> చెక్‌బాక్స్‌ను టిక్ చేసి <strong>Apply ➔ OK</strong> క్లిక్ చేయండి.</p>
-              <p>3. స్క్రీన్ పై "Windows protected your PC" అని వస్తే <strong>"More info"</strong> నొక్కి <strong>"Run anyway"</strong> ఎంచుకోండి.</p>
+              <p>1. Right-click the downloaded Zip or `.exe` file and select <strong>Properties</strong>.</p>
+              <p>2. At the bottom, check the <strong>"Unblock"</strong> checkbox and click <strong>Apply ➔ OK</strong>.</p>
+              <p>3. If the screen displays "Windows protected your PC", click <strong>"More info"</strong> and select <strong>"Run anyway"</strong>.</p>
             </div>
           )}
         </div>
@@ -132,9 +132,9 @@ export const AntivirusBypassCard: React.FC = () => {
 
           {expandedAv === 'quickheal' && (
             <div className="p-3.5 space-y-2 text-slate-300 bg-slate-900/90 border-t border-slate-800 leading-relaxed font-sans text-xs">
-              <p>1. QuickHeal Dashboard ఓపెన్ చేసి <strong>Files & Folders ➔ Exclude Files & Folders</strong> ఎంచుకోండి.</p>
-              <p>2. <strong>Add</strong> బటన్ క్లిక్ చేసి <code>C:\EVedhikaUBD</code> ఫోల్డర్ మరియు <code>EVedhikaUBDDeploymentTool.exe</code> ఫైల్‌ను యాడ్ చేయండి.</p>
-              <p>3. <strong>Virus Protection / Virus Shield</strong> ని 10 నిమిషాలు పాజ్ చేసి ఇన్స్టాలేషన్ పూర్తి చేయండి.</p>
+              <p>1. Open QuickHeal Dashboard and navigate to <strong>Files & Folders ➔ Exclude Files & Folders</strong>.</p>
+              <p>2. Click <strong>Add</strong> and select folder <code>C:\EVedhikaUBD</code> and file <code>EVedhikaUBDDeploymentTool.exe</code>.</p>
+              <p>3. Temporarily pause <strong>Virus Protection / Virus Shield</strong> for 10 minutes to finish initial installation.</p>
             </div>
           )}
         </div>
@@ -154,9 +154,9 @@ export const AntivirusBypassCard: React.FC = () => {
 
           {expandedAv === 'npav' && (
             <div className="p-3.5 space-y-2 text-slate-300 bg-slate-900/90 border-t border-slate-800 leading-relaxed font-sans text-xs">
-              <p>1. NPAV Dashboard లో <strong>Protection ➔ Folder Protection</strong> కు వెళ్లండి.</p>
-              <p>2. <strong>Add Exclusion Folder</strong> లో <code>C:\EVedhikaUBD</code> ను ఎంచుకోండి.</p>
-              <p>3. **Real-time Shield** ని ఇన్స్టాలేషన్ పూర్తయ్యే వరకు డిసేబుల్ చేయండి.</p>
+              <p>1. In NPAV Dashboard, navigate to <strong>Protection ➔ Folder Protection</strong>.</p>
+              <p>2. Under <strong>Add Exclusion Folder</strong>, select <code>C:\EVedhikaUBD</code>.</p>
+              <p>3. Temporarily disable <strong>Real-time Shield</strong> until installation completes.</p>
             </div>
           )}
         </div>
@@ -176,13 +176,13 @@ export const AntivirusBypassCard: React.FC = () => {
 
           {expandedAv === 'others' && (
             <div className="p-3.5 space-y-2 text-slate-300 bg-slate-900/90 border-t border-slate-800 leading-relaxed font-sans text-xs">
-              <p>1. మీ యాంటీవైరస్ <strong>Settings ➔ Exclusions / Allowed Apps</strong> లోకి వెళ్లండి.</p>
-              <p>2. E-Vedhika డెవలప్‌మెంట్ ఫోల్డర్ <code>C:\EVedhikaUBD</code> ను trusted exclusion గా మార్చండి.</p>
+              <p>1. Open your Antivirus <strong>Settings ➔ Exclusions / Allowed Apps</strong>.</p>
+              <p>2. Add the E-Vedhika installation directory <code>C:\EVedhikaUBD</code> as a trusted exclusion path.</p>
             </div>
           )}
         </div>
 
-        {/* 5. Google Chrome & Edge Excel (.xls) Download Block ("Your organization blocked this file") */}
+        {/* 5. Google Chrome & Edge Excel (.xls) Download Block */}
         <div className="bg-slate-900 border border-emerald-500/40 rounded-xl overflow-hidden shadow-lg">
           <button
             onClick={() => toggleAv('chrome_excel')}
@@ -198,12 +198,12 @@ export const AntivirusBypassCard: React.FC = () => {
           {expandedAv === 'chrome_excel' && (
             <div className="p-4 space-y-2.5 text-slate-200 bg-slate-950/90 border-t border-emerald-500/30 leading-relaxed font-sans text-xs">
               <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-200 font-mono text-[11px]">
-                <strong>ఎర్రర్:</strong> "Your organization blocked this file because it didn't meet a security policy" (07-11-2026DailyDataEntryStatusReport.xls)
+                <strong>Error:</strong> "Your organization blocked this file because it didn't meet a security policy" (DailyDataEntryStatusReport.xls)
               </div>
-              <p className="text-emerald-300 font-bold">పరిష్కార మార్గాలు (Permanent Solutions):</p>
-              <p>1. <strong>E-Vedhika One-Click Fix</strong>: పైన ఉన్న <code>1-Click Auto Whitelister (.bat)</code> లేదా E-Vedhika C# టూల్‌లో <strong>"DEPLOY ALL"</strong> క్లిక్ చేయండి. ఇది Chrome/Edge యొక్క <code>DownloadRestrictions</code> మరియు <code>ExemptDomainFileTypePairsFromFileTypeDownloadWarnings</code> రిజిస్ట్రీ కీలను ఆటోమేటిక్‌గా సెట్ చేస్తుంది.</p>
-              <p>2. <strong>Chrome బ్రౌజర్ సెట్టింగ్స్</strong>: Chrome లో <code>chrome://settings/security</code> కి వెళ్ళి <strong>"Standard Protection"</strong> ని ఎంచుకోండి.</p>
-              <p>3. <strong>Chrome అన్-బ్లాక్ కమాండ్</strong>: బ్రౌజర్ అడ్రస్ బార్‌లో <code>chrome://flags/#allow-insecure-localhost</code> లేదా డిస్చార్జ్ విధానాన్ని డిసేబుల్ చేసి UBD పోర్టల్‌ని అలౌడ్ లిస్ట్‌లో చేర్చండి.</p>
+              <p className="text-emerald-300 font-bold">Permanent Resolution Options:</p>
+              <p>1. <strong>E-Vedhika 1-Click Fix</strong>: Run the <code>1-Click Auto Whitelister (.bat)</code> above or click <strong>"DEPLOY ALL"</strong> in E-Vedhika. It automatically configures Chrome/Edge <code>DownloadRestrictions</code> and <code>ExemptDomainFileTypePairsFromFileTypeDownloadWarnings</code> registry policies.</p>
+              <p>2. <strong>Chrome Browser Settings</strong>: In Chrome, go to <code>chrome://settings/security</code> and select <strong>"Standard Protection"</strong>.</p>
+              <p>3. <strong>Trusted Whitelist</strong>: Add Telangana and AP official UBD portal domains to your browser trusted site exceptions list.</p>
             </div>
           )}
         </div>

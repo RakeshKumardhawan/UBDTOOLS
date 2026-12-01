@@ -14,7 +14,7 @@ export const TELEGRAM_LOCAL_STORAGE_KEY = 'evedhika_telegram_bot_config_v1';
 
 export function getSavedLocalTelegramConfig(): { botToken: string; botUsername: string; chatId: string } {
   const defaults = {
-    botToken: '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y',
+    botToken: '',
     botUsername: 'UBD_ins_bot',
     chatId: '431228008'
   };
@@ -50,9 +50,9 @@ export function saveLocalTelegramConfig(cfg: { botToken?: string; botUsername?: 
 export function TelegramNotificationCard() {
   const localInitial = getSavedLocalTelegramConfig();
   const [config, setConfig] = useState<TelegramConfig>({
-    hasBotToken: true,
+    hasBotToken: Boolean(localInitial.botToken),
     botToken: localInitial.botToken,
-    botTokenMasked: `${localInitial.botToken.slice(0, 6)}...${localInitial.botToken.slice(-4)}`,
+    botTokenMasked: localInitial.botToken ? '••••••••••••••••' : '',
     botUsername: localInitial.botUsername,
     chatId: localInitial.chatId,
     autoNotifyOnTelemetry: true
@@ -61,7 +61,6 @@ export function TelegramNotificationCard() {
   const [inputBotToken, setInputBotToken] = useState(localInitial.botToken);
   const [inputBotUsername, setInputBotUsername] = useState(`@${localInitial.botUsername.replace(/^@/, '')}`);
   const [inputChatId, setInputChatId] = useState(localInitial.chatId);
-  const [showToken, setShowToken] = useState(false);
   const [autoNotify, setAutoNotify] = useState(true);
 
   const [isSaving, setIsSaving] = useState(false);
@@ -78,21 +77,18 @@ export function TelegramNotificationCard() {
         const data = await resp.json();
         if (data.success) {
           const cleanUser = String(data.botUsername || localInitial.botUsername || 'UBD_ins_bot').replace(/^@/, '');
-          const cleanTok = String(data.botToken || localInitial.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y');
           const cleanChat = String(data.chatId || localInitial.chatId || '431228008');
           setConfig({
-            hasBotToken: Boolean(data.hasBotToken || cleanTok),
-            botToken: cleanTok,
-            botTokenMasked: data.botTokenMasked || `${cleanTok.slice(0, 6)}...${cleanTok.slice(-4)}`,
+            hasBotToken: Boolean(data.hasBotToken),
+            botToken: '',
+            botTokenMasked: data.botTokenMasked || '••••••••••••••••',
             botUsername: cleanUser,
             chatId: cleanChat,
             autoNotifyOnTelemetry: data.autoNotifyOnTelemetry !== false
           });
-          setInputBotToken(cleanTok);
           setInputBotUsername(`@${cleanUser}`);
           setInputChatId(cleanChat);
           setAutoNotify(data.autoNotifyOnTelemetry !== false);
-          saveLocalTelegramConfig({ botToken: cleanTok, botUsername: cleanUser, chatId: cleanChat });
         }
       }
     } catch {
@@ -138,7 +134,7 @@ export function TelegramNotificationCard() {
   const handleSaveConfig = async () => {
     setIsSaving(true);
     setStatusMsg(null);
-    const cleanToken = inputBotToken.trim() || config.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    const cleanToken = inputBotToken.trim() || config.botToken;
     let cleanUser = inputBotUsername.trim().replace(/^@/, '') || config.botUsername || 'UBD_ins_bot';
     const cleanChat = inputChatId.trim() || config.chatId || '431228008';
 
@@ -182,9 +178,9 @@ export function TelegramNotificationCard() {
       } catch {}
 
       setConfig({
-        hasBotToken: true,
+        hasBotToken: Boolean(cleanToken),
         botToken: cleanToken,
-        botTokenMasked: `${cleanToken.slice(0, 6)}...${cleanToken.slice(-4)}`,
+        botTokenMasked: cleanToken ? '••••••••••••••••' : '',
         botUsername: cleanUser,
         chatId: cleanChat,
         autoNotifyOnTelemetry: autoNotify
@@ -204,7 +200,7 @@ export function TelegramNotificationCard() {
   const handleSendTestAlert = async () => {
     setIsSendingTest(true);
     setStatusMsg(null);
-    const cleanToken = inputBotToken.trim() || config.botToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y';
+    const cleanToken = inputBotToken.trim() || config.botToken;
     const cleanUser = inputBotUsername.trim().replace(/^@/, '') || config.botUsername || 'UBD_ins_bot';
     const cleanChat = inputChatId.trim() || config.chatId || '431228008';
 
@@ -218,24 +214,57 @@ export function TelegramNotificationCard() {
       `<i>Every first-time deployment & UTR claim will report to @${cleanUser}.</i>`;
 
     try {
-      // Try direct Telegram API first so it works both on GitHub Pages and local server
-      const directResp = await fetch(`https://api.telegram.org/bot${cleanToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: cleanChat,
-          text: testMessage,
-          parse_mode: 'HTML'
-        })
-      });
-      const directData = await directResp.json();
-      if (directResp.ok && directData?.ok) {
-        setStatusMsg({
-          type: 'success',
-          text: `🚀 Test message delivered via @${cleanUser} to Chat ID ${cleanChat}!`
+      // 1. Prefer server-side proxy to keep Bot Token hidden from client network inspection
+      try {
+        const resp = await fetch('/api/telegram-notify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: testMessage,
+            botToken: cleanToken,
+            chatId: cleanChat
+          })
         });
-        setIsSendingTest(false);
-        return;
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && (data.success || data.ok)) {
+          setStatusMsg({
+            type: 'success',
+            text: `🚀 Test message delivered via @${cleanUser} to Chat ID ${cleanChat}!`
+          });
+          setIsSendingTest(false);
+          return;
+        }
+      } catch {}
+
+      // 2. Direct fallback only if server proxy is unavailable
+      if (cleanToken) {
+        const directResp = await fetch(`https://api.telegram.org/bot${cleanToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: cleanChat,
+            text: testMessage,
+            parse_mode: 'HTML'
+          })
+        });
+        const directData = await directResp.json().catch(() => ({}));
+        if (directResp.ok && directData?.ok) {
+          setStatusMsg({
+            type: 'success',
+            text: `🚀 Test message delivered via @${cleanUser} to Chat ID ${cleanChat}!`
+          });
+          setIsSendingTest(false);
+          return;
+        }
+
+        if (directResp.status === 401 || String(directData?.description).toLowerCase().includes('unauthorized')) {
+          setStatusMsg({
+            type: 'error',
+            text: 'Telegram Bot Token is Invalid or Expired (401 Unauthorized). Please generate a valid token from @BotFather on Telegram, paste it into Bot Token above, and click Save.'
+          });
+          setIsSendingTest(false);
+          return;
+        }
       }
 
       // Fallback to server proxy
@@ -248,14 +277,22 @@ export function TelegramNotificationCard() {
           chatId: cleanChat
         })
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
       if (resp.ok && data.success) {
         setStatusMsg({ type: 'success', text: `🚀 Telegram Test message delivered via @${cleanUser}!` });
       } else {
-        setStatusMsg({
-          type: 'error',
-          text: directData?.description || data.error || 'Failed to dispatch Telegram message. Check Bot Token and Chat ID.'
-        });
+        const errText = directData?.description || data.error || 'Failed to dispatch Telegram message. Check Bot Token and Chat ID.';
+        if (String(errText).toLowerCase().includes('unauthorized')) {
+          setStatusMsg({
+            type: 'error',
+            text: 'Telegram Bot Token is Invalid or Expired (401 Unauthorized). Please generate an active token from @BotFather on Telegram, paste it above, and click Save.'
+          });
+        } else {
+          setStatusMsg({
+            type: 'error',
+            text: errText
+          });
+        }
       }
     } catch (e: any) {
       setStatusMsg({ type: 'error', text: e.message || 'Network error sending message.' });
@@ -291,7 +328,7 @@ export function TelegramNotificationCard() {
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            మీ టెలిగ్రామ్ బాట్ డిలీట్ అయినా లేదా కొత్త బాట్ మార్చాలన్నా ఇక్కడ <b>Bot Token</b> మరియు <b>Bot Username (@UBD_ins_bot)</b> మార్చి సేవ్ చేయవచ్చు.
+            Configure your active Telegram <b>Bot Token</b> and <b>Bot Username (@UBD_ins_bot)</b> to receive instant alerts for workstation events and UTR claims.
           </p>
         </div>
 
@@ -358,23 +395,15 @@ export function TelegramNotificationCard() {
             </label>
             <div className="relative flex items-center">
               <input
-                type={showToken ? 'text' : 'password'}
+                type="password"
                 value={inputBotToken}
                 onChange={(e) => setInputBotToken(e.target.value)}
-                placeholder="e.g. 9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y"
-                className="w-full pl-3.5 pr-10 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-mono text-slate-900"
+                placeholder="•••••••••••••••••••••••••••••••••••••••••••••••••"
+                className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white font-mono text-slate-900"
               />
-              <button
-                type="button"
-                onClick={() => setShowToken((prev) => !prev)}
-                className="absolute right-3 text-slate-400 hover:text-slate-700 cursor-pointer"
-                title={showToken ? 'Hide Bot Token' : 'Show Bot Token'}
-              >
-                {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
             </div>
             <span className="text-[10px] text-slate-400 block">
-              టెలిగ్రామ్ @BotFather ఇచ్చిన కొత్త HTTP API Token ని ఇక్కడ పేస్ట్ చేసి Save నొక్కండి.
+              Paste the HTTP API Token provided by @BotFather here and click Save.
             </span>
           </div>
 
@@ -383,7 +412,7 @@ export function TelegramNotificationCard() {
             <div className="space-y-0.5">
               <span className="text-xs font-bold text-slate-800 block">Auto-Forward First-Time Install &amp; UTR Alerts</span>
               <span className="text-[11px] text-slate-500 block">
-                కొత్త PC ఫస్ట్ టైమ్ ఇన్‌స్టాల్ అయినప్పుడు మరియు UTR పేమెంట్ వచ్చినప్పుడు @{config.botUsername} కు మెసేజ్ వస్తుంది.
+                Instant alert will be dispatched to @{config.botUsername} whenever a new workstation is onboarded or UTR claim is submitted.
               </span>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">

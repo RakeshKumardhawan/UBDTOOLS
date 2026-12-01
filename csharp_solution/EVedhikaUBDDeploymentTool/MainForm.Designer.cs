@@ -60,6 +60,7 @@ namespace EVedhikaUBDDeploymentTool
             this.btnAskAi = new System.Windows.Forms.Button();
             this.btnReportGitHubIssue = new System.Windows.Forms.Button();
             this.btnReportUbdIssueDiag = new System.Windows.Forms.Button();
+            this.btnCheckNicPing = new System.Windows.Forms.Button();
             this.txtAiQuery = new System.Windows.Forms.TextBox();
             this.lblAskAi = new System.Windows.Forms.Label();
             this.tabBackup = new System.Windows.Forms.TabPage();
@@ -266,6 +267,7 @@ namespace EVedhikaUBDDeploymentTool
             this.tabDiagnostics.Controls.Add(this.btnDeepRepair);
             this.tabDiagnostics.Controls.Add(this.btnSyncTime);
             this.tabDiagnostics.Controls.Add(this.btnReportUbdIssueDiag);
+            this.tabDiagnostics.Controls.Add(this.btnCheckNicPing);
             this.tabDiagnostics.Controls.Add(this.txtDiagnosticOutput);
             this.tabDiagnostics.Location = new System.Drawing.Point(4, 26);
             this.tabDiagnostics.Name = "tabDiagnostics";
@@ -388,11 +390,26 @@ namespace EVedhikaUBDDeploymentTool
             this.btnReportUbdIssueDiag.ForeColor = System.Drawing.Color.White;
             this.btnReportUbdIssueDiag.Location = new System.Drawing.Point(600, 60);
             this.btnReportUbdIssueDiag.Name = "btnReportUbdIssueDiag";
-            this.btnReportUbdIssueDiag.Size = new System.Drawing.Size(240, 36);
+            this.btnReportUbdIssueDiag.Size = new System.Drawing.Size(115, 36);
             this.btnReportUbdIssueDiag.TabIndex = 8;
-            this.btnReportUbdIssueDiag.Text = "Report Issue (GitHub / AI)";
+            this.btnReportUbdIssueDiag.Text = "Report Issue";
             this.btnReportUbdIssueDiag.UseVisualStyleBackColor = false;
             this.btnReportUbdIssueDiag.Click += new System.EventHandler(this.btnReportGitHubIssue_Click);
+            // 
+            // btnCheckNicPing
+            // 
+            this.btnCheckNicPing.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)));
+            this.btnCheckNicPing.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(14)))), ((int)(((byte)(165)))), ((int)(((byte)(233)))));
+            this.btnCheckNicPing.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnCheckNicPing.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+            this.btnCheckNicPing.ForeColor = System.Drawing.Color.White;
+            this.btnCheckNicPing.Location = new System.Drawing.Point(722, 60);
+            this.btnCheckNicPing.Name = "btnCheckNicPing";
+            this.btnCheckNicPing.Size = new System.Drawing.Size(118, 36);
+            this.btnCheckNicPing.TabIndex = 9;
+            this.btnCheckNicPing.Text = "NIC Server Ping";
+            this.btnCheckNicPing.UseVisualStyleBackColor = false;
+            this.btnCheckNicPing.Click += new System.EventHandler(this.btnCheckNicPing_Click);
             // 
             // 
             // 
@@ -756,7 +773,7 @@ namespace EVedhikaUBDDeploymentTool
             this.lblHeaderTitle.Name = "lblHeaderTitle";
             this.lblHeaderTitle.Size = new System.Drawing.Size(600, 21);
             this.lblHeaderTitle.TabIndex = 0;
-            this.lblHeaderTitle.Text = "E-VEDHIKA ALL PROBLEMS ONE SOLUTION & UBD DEPLOYMENT TOOL (v1.1.0)";
+            this.lblHeaderTitle.Text = "E-VEDHIKA ALL PROBLEMS ONE SOLUTION & UBD DEPLOYMENT TOOL (v1.1.1)";
             // 
             // lblHeaderSubtitle
             // 
@@ -809,7 +826,7 @@ namespace EVedhikaUBDDeploymentTool
             // 
             this.toolStripStatusLabel.Name = "toolStripStatusLabel";
             this.toolStripStatusLabel.Size = new System.Drawing.Size(420, 17);
-            this.toolStripStatusLabel.Text = "Developer: Rakesh Dhawan (Admin) | E-Vedhika UBD Tool v1.1.0 | Status: Ready";
+            this.toolStripStatusLabel.Text = "Developer: Rakesh Dhawan (Admin) | E-Vedhika UBD Tool v1.1.1 | Status: Ready";
             // 
             // MainForm
             // 
@@ -893,6 +910,7 @@ namespace EVedhikaUBDDeploymentTool
         private System.Windows.Forms.Button btnAskAi;
         private System.Windows.Forms.Button btnReportGitHubIssue;
         private System.Windows.Forms.Button btnReportUbdIssueDiag;
+        private System.Windows.Forms.Button btnCheckNicPing;
         private System.Windows.Forms.TextBox txtAiResponse;
         private System.Windows.Forms.Label lblAiStatus;
         private System.Windows.Forms.Button btnBackup;

@@ -148,7 +148,7 @@ export async function fetchWorkerPublicCheck(
     paymentLinkUrl: String(p.paymentLinkUrl || ''),
     paymentNote: String(p.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
     autoUnlockOnQrPayment: p.autoUnlockOnQrPayment !== false,
-    telegramBotToken: String(p.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y'),
+    telegramBotToken: String(p.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || ''),
     telegramBotUsername: String(p.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
     telegramChatId: String(p.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
   };
@@ -253,7 +253,7 @@ export async function fetchWorkerAdminState(
       paymentLinkUrl: String(data.policy?.paymentLinkUrl || ''),
       paymentNote: String(data.policy?.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
       autoUnlockOnQrPayment: data.policy?.autoUnlockOnQrPayment !== false,
-      telegramBotToken: String(data.policy?.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || '9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y'),
+      telegramBotToken: String(data.policy?.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || ''),
       telegramBotUsername: String(data.policy?.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
       telegramChatId: String(data.policy?.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
     },

@@ -117,14 +117,14 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
       });
       const data = await res.json();
       if (data.success && data.importedCount > 0) {
-        setTelegramImportStatus(`✅ విజయవంతంగా ${data.importedCount} PC రిపోర్ట్‌లు (${(data.machines || []).join(', ')}) లైవ్ డ్యాష్‌బోర్డ్‌లోకి యాడ్ చేయబడ్డాయి!`);
+        setTelegramImportStatus(`✅ Successfully added ${data.importedCount} PC report(s) (${(data.machines || []).join(', ')}) to the live dashboard!`);
         setTelegramRawText('');
         await fetchLiveFleetData();
       } else {
-        setTelegramImportStatus(data.message || '⚠️ టెక్స్ట్‌లో PC ID లేదా Computer Name కనుగొనబడలేదు. టెలిగ్రామ్ మెసేజ్‌ను పూర్తిగా కాపీ చేసి పేస్ట్ చేయండి.');
+        setTelegramImportStatus(data.message || '⚠️ No PC ID or Computer Name found in pasted text. Please copy full Telegram message.');
       }
     } catch (e: any) {
-      setTelegramImportStatus(`❌ లోపం: ${e.message}`);
+      setTelegramImportStatus(`❌ Error: ${e.message}`);
     } finally {
       setIsImportingTelegram(false);
     }
@@ -142,7 +142,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
   const runLiveClientAuditAndSendToTelegram = async () => {
     if (!auditPcName.trim() || !auditOfficeLocation.trim() || !auditDistrict.trim()) {
       setAuditStatus('error');
-      setAuditResultMsg('దయచేసి అసలు PC Name, Office Location మరియు District వివరాలను ఎంటర్ చేయండి.');
+      setAuditResultMsg('Please enter valid PC Name, Office Location, and District details.');
       return;
     }
 
@@ -199,14 +199,14 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         setAuditStatus('success');
-        setAuditResultMsg('టెలిగ్రామ్ నివేదిక (@UBD_ins_bot ➔ @DhawanRakesh) విజయవంతంగా పంపబడింది! లైవ్ మ్యాట్రిక్స్‌లో ఈ PC నమోదు చేయబడింది.');
+        setAuditResultMsg('Telegram report (@UBD_ins_bot ➔ @DhawanRakesh) dispatched successfully! Registered in Live Matrix.');
         await fetchLiveFleetData();
       } else {
         throw new Error(data.error || 'Server error');
       }
     } catch (err: any) {
       setAuditStatus('error');
-      setAuditResultMsg(`టెలిమెట్రీ పంపడంలో లోపం: ${err.message}`);
+      setAuditResultMsg(`Telemetry dispatch error: ${err.message}`);
     }
   };
 
@@ -416,7 +416,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
   };
 
   const handleDeleteMachine = async (pcId: string, pcName: string) => {
-    if (!window.confirm(`మీరు నిజంగా "${pcName}" (${pcId}) కంప్యూటర్ ని నివేదికల నుండి తొలగించాలనుకుంటున్నారా?`)) {
+    if (!window.confirm(`Are you sure you want to delete workstation "${pcName}" (${pcId}) from reports?`)) {
       return;
     }
     try {
@@ -1028,7 +1028,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="PC పేరు, లొకేషన్, ఐపీ అడ్రస్ లేదా జిల్లా శోధించండి..."
+            placeholder="Search PC Name, Location, IP Address, or District..."
             className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
           />
         </div>
@@ -1043,10 +1043,10 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               onChange={e => setSelectedStatus(e.target.value)}
               className="bg-transparent text-white focus:outline-none font-mono text-xs cursor-pointer"
             >
-              <option value="ALL" className="bg-slate-900">అన్ని స్టేటస్‌లు (All)</option>
-              <option value="ONLINE" className="bg-slate-900">🟢 ఆన్‌లైన్ మాత్రమే (Online)</option>
-              <option value="IDLE" className="bg-slate-900">🟡 ఐడిల్ (Idle)</option>
-              <option value="OFFLINE" className="bg-slate-900">🔴 ఆఫ్‌లైన్ (Offline)</option>
+              <option value="ALL" className="bg-slate-900">All Statuses</option>
+              <option value="ONLINE" className="bg-slate-900">🟢 Online Only</option>
+              <option value="IDLE" className="bg-slate-900">🟡 Idle</option>
+              <option value="OFFLINE" className="bg-slate-900">🔴 Offline</option>
             </select>
           </div>
 
@@ -1058,9 +1058,9 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               onChange={e => setSelectedState(e.target.value)}
               className="bg-transparent text-white focus:outline-none font-mono text-xs cursor-pointer"
             >
-              <option value="ALL" className="bg-slate-900">అన్ని రాష్ట్రాలు (All States)</option>
-              <option value="Telangana" className="bg-slate-900">తెలంగాణ (Telangana)</option>
-              <option value="Andhra" className="bg-slate-900">ఆంధ్రప్రదేశ్ (Andhra Pradesh)</option>
+              <option value="ALL" className="bg-slate-900">All States</option>
+              <option value="Telangana" className="bg-slate-900">Telangana (ubd.telangana.gov.in)</option>
+              <option value="Andhra" className="bg-slate-900">Andhra Pradesh (ubd.ap.gov.in)</option>
             </select>
           </div>
 
@@ -1074,7 +1074,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               }}
               className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono transition-all cursor-pointer"
             >
-              ఫిల్టర్లు రీసెట్
+              Reset Filters
             </button>
           )}
         </div>
@@ -1086,20 +1086,20 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
           <div className="flex items-center gap-2">
             <Monitor className="w-4 h-4 text-cyan-400" />
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-              లైవ్ PC ఆడిట్ మ్యాట్రిక్స్ (v1.0 - v1.1.0 Fleet Table)
+              Live PC Audit Matrix (v1.0 - v1.1.1 Fleet Table)
             </h3>
           </div>
           <span className="text-[11px] text-slate-400 font-mono">
-            మొత్తం ఫలితాలు: <strong className="text-cyan-300">{filteredMachines.length}</strong> కంప్యూటర్లు
+            Total Results: <strong className="text-cyan-300">{filteredMachines.length}</strong> PCs
           </span>
         </div>
 
         {filteredMachines.length === 0 ? (
           <div className="p-12 text-center text-slate-400 space-y-3">
             <Info className="w-8 h-8 text-cyan-400 mx-auto animate-bounce" />
-            <p className="text-sm font-bold text-white">ఏటువంటి డమ్మీ నివేదికలు లేవు (Zero Dummy Reports Policy Enforced)</p>
+            <p className="text-sm font-bold text-white">Zero Dummy Reports Policy Enforced</p>
             <p className="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
-              సిస్టమ్ నుండి కనెక్ట్ అయిన నిజమైన క్లయింట్ PCల రియల్-టైమ్ టెలిమెట్రీ నివేదికలు మాత్రమే ఇక్కడ కనిపిస్తాయి. C# అప్లికేషన్ నుండి టెలిమెట్రీ రాగానే ప్రత్యక్షంగా అప్‌డేట్ అవుతుంది.
+              Only real-time verified client PC reports connected from the C# application appear here.
             </p>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950 border border-slate-800 text-[10px] text-cyan-300 font-mono">
               <span>🌐 Source: {dataOrigin}</span>
@@ -1111,14 +1111,14 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             <table className="w-full text-left text-xs font-mono">
               <thead className="bg-slate-950/80 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                 <tr>
-                  <th className="py-3 px-4">లైవ్ స్టేటస్</th>
-                  <th className="py-3 px-4">PC ID & పేరు</th>
-                  <th className="py-3 px-4">యాప్ వర్షన్</th>
-                  <th className="py-3 px-4">ఆఫీస్ లొకేషన్ & జిల్లా</th>
-                  <th className="py-3 px-4">CPU & RAM వాడుక</th>
+                  <th className="py-3 px-4">Live Status</th>
+                  <th className="py-3 px-4">PC ID & Hostname</th>
+                  <th className="py-3 px-4">App Version</th>
+                  <th className="py-3 px-4">Office Location & District</th>
+                  <th className="py-3 px-4">CPU & RAM Usage</th>
                   <th className="py-3 px-4">DSC & Edge Policy</th>
-                  <th className="py-3 px-4">చివరి పింగ్</th>
-                  <th className="py-3 px-4 text-right">యాక్షన్</th>
+                  <th className="py-3 px-4">Last Ping</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1240,7 +1240,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                           }}
                           className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-bold transition-all border border-slate-700 flex items-center gap-1 cursor-pointer"
                         >
-                          <span>వివరాలు</span>
+                          <span>Details</span>
                           <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                         <button
@@ -1248,7 +1248,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                             e.stopPropagation();
                             handleDeleteMachine(m.pcId, m.pcName);
                           }}
-                          title="ఈ PC ని రిపోర్టుల నుండి తొలగించు (Delete PC)"
+                          title="Delete PC from reports"
                           className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 transition-all border border-rose-500/20 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1390,13 +1390,13 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
-                    <span>లైవ్ PC సిస్టమ్ ఆడిట్ & టెలిగ్రామ్ అలర్ట్</span>
+                    <span>Live PC System Audit & Telegram Alert</span>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono border border-emerald-500/40">
                       Chat ID: 431228008
                     </span>
                   </h3>
                   <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                    ప్రస్తుత PC పారామీటర్లను స్కాన్ చేసి కేంద్ర సర్వర్ మరియు టెలిగ్రామ్ (@DhawanRakesh) కు లైవ్ రిపోర్ట్ పంపండి
+                    Scan local workstation parameters and dispatch live report telemetry to Central Server & Telegram (@DhawanRakesh)
                   </p>
                 </div>
               </div>
@@ -1414,7 +1414,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 flex items-start gap-2.5 text-xs font-mono animate-fade-in">
                 <Check className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
                 <div>
-                  <p className="font-bold text-white">టెలిగ్రామ్ లైవ్ నివేదిక విజయవంతంగా పంపబడింది!</p>
+                  <p className="font-bold text-white">Telegram Live Report Dispatched Successfully!</p>
                   <p className="text-[11px] text-emerald-200 mt-0.5">{auditResultMsg}</p>
                 </div>
               </div>
@@ -1424,7 +1424,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-start gap-2.5 text-xs font-mono">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
                 <div>
-                  <p className="font-bold text-white">ఆడిట్ లేదా టెలిగ్రామ్ పంపడంలో సమస్య ఏర్పడింది</p>
+                  <p className="font-bold text-white">Error Running Audit or Sending to Telegram</p>
                   <p className="text-[11px] text-rose-200 mt-0.5">{auditResultMsg}</p>
                 </div>
               </div>
@@ -1437,10 +1437,10 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                   <span className="flex items-center gap-2">
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     <span>
-                      {auditStep === 1 && '1/4: క్లయింట్ OS & హార్డ్‌వేర్ ఆర్కిటెక్చర్ స్కాన్...'}
-                      {auditStep === 2 && '2/4: సెంట్రల్ గేట్‌వే లేటెన్సీ & పింగ్ కొలత...'}
-                      {auditStep === 3 && '3/4: 17/17 UBD పాలసీలు & DSC డ్రైవర్ ధృవీకరణ...'}
-                      {auditStep === 4 && '4/4: టెలిగ్రామ్ (@DhawanRakesh) కు రిపోర్ట్ ప్రసారం...'}
+                      {auditStep === 1 && '1/4: Scanning Client OS & Hardware Architecture...'}
+                      {auditStep === 2 && '2/4: Measuring Central Gateway Latency & Ping...'}
+                      {auditStep === 3 && '3/4: Verifying 17/17 UBD Policies & DSC Drivers...'}
+                      {auditStep === 4 && '4/4: Dispatching Live Report to Telegram (@DhawanRakesh)...'}
                     </span>
                   </span>
                   <span className="font-bold">{auditStep * 25}%</span>
@@ -1457,7 +1457,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             {/* Config Fields */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
               <div className="space-y-1">
-                <label className="text-slate-400 block text-[11px]">PC పేరు (Host / PC Name):</label>
+                <label className="text-slate-400 block text-[11px]">Hostname (PC / Machine Name):</label>
                 <input
                   type="text"
                   value={auditPcName}
@@ -1468,7 +1468,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-slate-400 block text-[11px]">ఆపరేటర్ / యూజర్ పేరు:</label>
+                <label className="text-slate-400 block text-[11px]">Operator / User Name:</label>
                 <input
                   type="text"
                   value={auditUserName}
@@ -1479,7 +1479,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-slate-400 block text-[11px]">ఆఫీస్ లొకేషన్ (Office Location):</label>
+                <label className="text-slate-400 block text-[11px]">Office Location:</label>
                 <input
                   type="text"
                   value={auditOfficeLocation}
@@ -1490,7 +1490,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-slate-400 block text-[11px]">జిల్లా (District):</label>
+                <label className="text-slate-400 block text-[11px]">District:</label>
                 <input
                   type="text"
                   value={auditDistrict}
@@ -1501,15 +1501,15 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-slate-400 block text-[11px]">రాష్ట్రం (State):</label>
+                <label className="text-slate-400 block text-[11px]">State:</label>
                 <select
                   value={auditState}
                   onChange={e => setAuditState(e.target.value)}
                   disabled={auditStatus === 'running'}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-500 cursor-pointer"
                 >
-                  <option value="Telangana">తెలంగాణ (ubd.telangana.gov.in)</option>
-                  <option value="Andhra Pradesh">ఆంధ్రప్రదేశ్ (ubd.ap.gov.in)</option>
+                  <option value="Telangana">Telangana (ubd.telangana.gov.in)</option>
+                  <option value="Andhra Pradesh">Andhra Pradesh (ubd.ap.gov.in)</option>
                 </select>
               </div>
             </div>
@@ -1517,7 +1517,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             {/* Diagnostic Snapshot Box */}
             <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2 text-[11px] font-mono">
               <span className="text-slate-400 font-bold block uppercase text-[10px]">
-                ఆటో-డిటెక్ట్ చేయబడిన సిస్టమ్ ఆర్కిటెక్చర్:
+                Auto-Detected System Architecture:
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-slate-300">
                 <div className="truncate">🖥️ OS: Windows 11/10 64-bit</div>
@@ -1532,7 +1532,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             {/* Footer Buttons */}
             <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-800 flex-wrap">
               <div className="text-[10px] text-slate-400 font-mono">
-                🤖 టార్గెట్ బాట్: <strong>@UBD_ins_bot</strong>
+                🤖 Target Bot: <strong>@UBD_ins_bot</strong>
               </div>
 
               <div className="flex items-center gap-2">
@@ -1541,7 +1541,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                   onClick={() => setShowAuditModal(false)}
                   className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono transition-all cursor-pointer"
                 >
-                  మూసివేయి
+                  Close
                 </button>
 
                 <button
@@ -1553,10 +1553,10 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                   <Send className={`w-3.5 h-3.5 ${auditStatus === 'running' ? 'animate-spin' : ''}`} />
                   <span>
                     {auditStatus === 'running'
-                      ? 'ఆడిట్ రన్ అవుతోంది...'
+                      ? 'Running Audit...'
                       : auditStatus === 'success'
-                      ? 'మళ్లీ ఆడిట్ రన్ చేయండి'
-                      : '🚀 ఆడిట్ రన్ చేసి టెలిగ్రామ్‌కు పంపండి'}
+                      ? 'Run Audit Again'
+                      : '🚀 Run Audit & Send to Telegram'}
                   </span>
                 </button>
               </div>
@@ -1572,10 +1572,10 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-black text-white flex items-center gap-2">
-                  <span>📲 టెలిగ్రామ్ లో వచ్చిన 25 PC రిపోర్ట్‌లను ఇక్కడికి ఇంపోర్ట్ చేయండి</span>
+                  <span>📲 Import Workstation Reports from Telegram</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  మీ టెలిగ్రామ్ (@DhawanRakesh) లో ఉన్న 25 PC రిపోర్ట్ మెసేజ్‌లను సెలెక్ట్ చేసి (Copy) ఇక్కడ పేస్ట్ చేయండి — లేదా టెలిగ్రామ్ బాట్ (<strong>@UBD_ins_bot</strong>) కు ఆ 25 మెసేజ్‌లను <strong>Forward</strong> చేయండి (6 సెకన్లలో ఆటోమేటిక్‌గా సింక్ అవుతాయి!).
+                  Select and copy workstation report messages from Telegram (@DhawanRakesh) and paste here — or forward them to <strong>@UBD_ins_bot</strong> to auto-sync.
                 </p>
               </div>
               <button
@@ -1590,7 +1590,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               value={telegramRawText}
               onChange={e => setTelegramRawText(e.target.value)}
               rows={9}
-              placeholder={`మీ టెలిగ్రామ్ లో వచ్చిన 1 నుండి 25 PC రిపోర్ట్ మెసేజ్‌లను ఒకేసారి కాపీ చేసి ఇక్కడ పేస్ట్ చేయండి...\n\nఉదాహరణకు:\n🖥️ PC Name: DESKTOP-GP01\n🆔 Machine ID: EVD-PC-8A12-9F01\n👤 User Name: PANCHAYAT SECRETARY\n📍 Office: Khammam GP\n📦 Version: v1.1.0 (2026.11.16.R6)`}
+              placeholder={`Paste PC report messages copied from Telegram here...\n\nExample:\n🖥️ PC Name: DESKTOP-GP01\n🆔 Machine ID: EVD-PC-8A12-9F01\n👤 User Name: PANCHAYAT SECRETARY\n📍 Office: Khammam GP\n📦 Version: v1.1.1 (2026.11.30.R1)`}
               className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
             />
 
@@ -1602,21 +1602,21 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
 
             <div className="flex items-center justify-between gap-3 pt-2">
               <span className="text-[11px] text-slate-400 font-mono">
-                💡 ఒకేసారి 25 మెసేజ్‌లు కలిపి పేస్ట్ చేసినా సిస్టమ్ ప్రతి PC ని వేరువేరుగా గుర్తించి డ్యాష్‌బోర్డ్‌లో యాడ్ చేస్తుంది.
+                💡 Multiple messages can be pasted at once. The parser automatically isolates each individual PC.
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowTelegramImportModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
                 >
-                  రద్దు చేయి
+                  Cancel
                 </button>
                 <button
                   onClick={handleBulkTelegramImport}
                   disabled={isImportingTelegram || !telegramRawText.trim()}
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 disabled:opacity-50 text-white text-xs font-black shadow-lg cursor-pointer"
                 >
-                  {isImportingTelegram ? 'ఇంపోర్ట్ అవుతోంది...' : '🚀 ఇప్పుడే 25 PC రిపోర్ట్‌లను యాడ్ చేయండి'}
+                  {isImportingTelegram ? 'Importing Reports...' : '🚀 Import PC Reports Now'}
                 </button>
               </div>
             </div>
