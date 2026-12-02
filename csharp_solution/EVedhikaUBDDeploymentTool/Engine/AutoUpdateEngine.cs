@@ -17,7 +17,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R2";
+        public const string CurrentResourceBuild = "2026.12.R3";
         public const string ResourceDate = "2026-12-02";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
@@ -1336,11 +1336,15 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     lblSpeed.Text = "100% Up to Date without downloading full application.";
                                     isUpdateInProgress = false;
 
-                                    MessageBox.Show(owner,
-                                        $"⚡ Delta Patch Update applied successfully!\n\nBuild: {info.LatestResourceBuild}\n\nSecurity updates and new features have been updated smoothly without re-downloading the entire application.",
-                                        "Delta Patch Update Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                    try { progForm.Close(); } catch { }
 
-                                    progForm.Close();
+                                    try
+                                    {
+                                        MessageBox.Show(owner,
+                                            $"⚡ Delta Patch Update applied successfully!\n\nBuild: {info.LatestResourceBuild}\n\nSecurity updates and new features have been updated smoothly without re-downloading the entire application.",
+                                            "Delta Patch Update Completed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                    }
+                                    catch { }
                                 }));
                             }
                             catch { }
