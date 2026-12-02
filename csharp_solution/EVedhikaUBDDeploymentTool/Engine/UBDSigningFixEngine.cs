@@ -109,6 +109,16 @@ namespace EVedhikaUBDDeploymentTool.Engine
             string activeLiveSerial = "";
             try
             {
+                // Kill any stale competing certutil or stuck cmd processes left by third-party tools
+                try
+                {
+                    foreach (var p in Process.GetProcessesByName("certutil"))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                }
+                catch { }
+
                 string[] services = new string[] { "SCardSvr", "CertPropSvc" };
                 foreach (string svcName in services)
                 {
@@ -126,70 +136,77 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     catch { }
                 }
 
-                var store = new System.Security.Cryptography.X509Certificates.X509Store(
-                    System.Security.Cryptography.X509Certificates.StoreName.My,
-                    System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser);
-                store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadWrite);
-                try
+                // WatchData / USB Token Loading Wait Guard: retry up to 3 times (1.2s each) if token cert is still downloading into Windows store
+                for (int attempt = 1; attempt <= 3; attempt++)
                 {
-                    var toRemove = new System.Collections.Generic.List<System.Security.Cryptography.X509Certificates.X509Certificate2>();
-                    var liveSigningCerts = new System.Collections.Generic.List<System.Security.Cryptography.X509Certificates.X509Certificate2>();
-
-                    foreach (var c in store.Certificates)
+                    var store = new System.Security.Cryptography.X509Certificates.X509Store(
+                        System.Security.Cryptography.X509Certificates.StoreName.My,
+                        System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser);
+                    store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadWrite);
+                    try
                     {
-                        if (!c.HasPrivateKey) continue;
-                        string subj = (c.Subject ?? "").ToUpperInvariant();
-                        if (subj.Contains("E-VEDHIKA") || subj.Contains("CN=LOCALHOST") || subj.Contains("IIS EXPRESS")) continue;
+                        var toRemove = new System.Collections.Generic.List<System.Security.Cryptography.X509Certificates.X509Certificate2>();
+                        var liveSigningCerts = new System.Collections.Generic.List<System.Security.Cryptography.X509Certificates.X509Certificate2>();
 
-                        bool isSigning = IsHostSigningCertificate(c);
-                        bool isLive = IsHostLiveHardwareKeyPresent(c);
+                        foreach (var c in store.Certificates)
+                        {
+                            if (!c.HasPrivateKey) continue;
+                            string subj = (c.Subject ?? "").ToUpperInvariant();
+                            if (subj.Contains("E-VEDHIKA") || subj.Contains("CN=LOCALHOST") || subj.Contains("IIS EXPRESS")) continue;
 
-                        // Remove Encryption-only combo certs from CurrentUser\My so UBD Register Token never registers the Encryption serial
-                        if (!isSigning)
-                        {
-                            toRemove.Add(c);
-                            continue;
-                        }
+                            bool isSigning = IsHostSigningCertificate(c);
+                            bool isLive = IsHostLiveHardwareKeyPresent(c);
 
-                        if (isLive && c.NotAfter >= DateTime.Now)
-                        {
-                            liveSigningCerts.Add(c);
-                        }
-                        else if (!isLive)
-                        {
-                            // Unplugged ghost smart-card certificate from previous session/operator
-                            toRemove.Add(c);
-                        }
-                    }
-
-                    // Only purge unplugged ghost certs if at least 1 live token is plugged in OR if ghost cert is expired
-                    foreach (var rem in toRemove)
-                    {
-                        try
-                        {
-                            if (!IsHostSigningCertificate(rem) || liveSigningCerts.Count > 0 || rem.NotAfter < DateTime.Now)
+                            if (!isSigning)
                             {
-                                store.Remove(rem);
-                                logCallback?.Invoke($"[TOKEN-SYNC] Purged ghost/encryption certificate (Serial: {rem.SerialNumber}) from CurrentUser\\My to prevent UBD serial mismatch.");
+                                toRemove.Add(c);
+                                continue;
+                            }
+
+                            if (isLive && c.NotAfter >= DateTime.Now)
+                            {
+                                liveSigningCerts.Add(c);
+                            }
+                            else if (!isLive)
+                            {
+                                toRemove.Add(c);
                             }
                         }
-                        catch { }
+
+                        foreach (var rem in toRemove)
+                        {
+                            try
+                            {
+                                if (!IsHostSigningCertificate(rem) || liveSigningCerts.Count > 0 || rem.NotAfter < DateTime.Now)
+                                {
+                                    store.Remove(rem);
+                                    logCallback?.Invoke($"[TOKEN-SYNC] Purged ghost/encryption certificate (Serial: {rem.SerialNumber}) from CurrentUser\\My.");
+                                }
+                            }
+                            catch { }
+                        }
+
+                        if (liveSigningCerts.Count > 0)
+                        {
+                            var active = liveSigningCerts[0];
+                            foreach (var lc in liveSigningCerts)
+                            {
+                                if (lc.NotAfter > active.NotAfter) active = lc;
+                            }
+                            activeLiveSerial = active.SerialNumber ?? "";
+                            logCallback?.Invoke($"[TOKEN-SYNC] Active Live USB DSC Signing Certificate locked: Serial={activeLiveSerial} | Subject={active.Subject}");
+                            break;
+                        }
+                    }
+                    finally
+                    {
+                        store.Close();
                     }
 
-                    if (liveSigningCerts.Count > 0)
+                    if (string.IsNullOrEmpty(activeLiveSerial) && attempt < 3)
                     {
-                        var active = liveSigningCerts[0];
-                        foreach (var lc in liveSigningCerts)
-                        {
-                            if (lc.NotAfter > active.NotAfter) active = lc;
-                        }
-                        activeLiveSerial = active.SerialNumber ?? "";
-                        logCallback?.Invoke($"[TOKEN-SYNC] Active Live USB DSC Signing Certificate locked: Serial={activeLiveSerial} | Subject={active.Subject}");
+                        System.Threading.Thread.Sleep(1200); // Wait for token certificate download / CSP propagation
                     }
-                }
-                finally
-                {
-                    store.Close();
                 }
             }
             catch (Exception ex)
