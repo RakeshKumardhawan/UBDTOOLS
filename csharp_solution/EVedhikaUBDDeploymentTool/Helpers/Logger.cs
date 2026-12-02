@@ -1608,6 +1608,16 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             catch { }
         }
 
+        private static string EscapeHtml(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            return text.Replace("&", "&amp;")
+                       .Replace("<", "&lt;")
+                       .Replace(">", "&gt;")
+                       .Replace("\"", "&quot;")
+                       .Replace("'", "&#39;");
+        }
+
         public class TimeoutWebClient : EVedhikaUBDDeploymentTool.Helpers.TimeoutWebClient
         {
             public TimeoutWebClient(int timeoutMs = 4000) : base(timeoutMs) { }
@@ -1637,15 +1647,6 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 }
             }
             return request;
-        }
-        private static string EscapeHtml(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return "";
-            return text.Replace("&", "&amp;")
-                       .Replace("<", "&lt;")
-                       .Replace(">", "&gt;")
-                       .Replace("\"", "&quot;")
-                       .Replace("'", "&#39;");
         }
     }
 }
