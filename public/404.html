@@ -1,20 +1,18 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <title>E-Vedhika UBD Live Admin Hub</title>
+    <meta charset="UTF-8" />
+    <title>E-Vedhika UBD Deployment & Signature Tool</title>
     <script type="text/javascript">
-      // GitHub Pages SPA Redirect for /UBDTOOLS/* (preserves /live-pc-reports and all subpath routes)
-      var pathSegmentsToKeep = 1;
+      // Single Page Apps for GitHub Pages
+      // Redirects any 404 to index.html with the route encoded in query string
+      var pathSegmentsToKeep = 1; // Set to 1 for repository name /UBDTOOLS/
       var l = window.location;
-      l.replace(
-        l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
-        l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
-        l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
-        (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
-        l.hash
-      );
+      var repoName = l.pathname.split('/')[1];
+      var targetPath = '/' + repoName + '/?p=/' + l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/') + (l.search ? '&' + l.search.slice(1) : '') + l.hash;
+      window.location.replace(targetPath);
     </script>
   </head>
-  <body></body>
+  <body>
+  </body>
 </html>
