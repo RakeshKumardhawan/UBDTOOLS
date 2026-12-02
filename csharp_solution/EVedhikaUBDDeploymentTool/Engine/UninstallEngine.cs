@@ -208,8 +208,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             {
                                 string icoPath = Path.Combine(Path.GetDirectoryName(exePath) ?? "", "app.ico");
                                 string iconVal = File.Exists(icoPath) ? icoPath : string.Format("\"{0}\",0", exePath);
-                                k.SetValue("DisplayName", "E-Vedhika UBD Tool (v1.1.0)", RegistryValueKind.String);
-                                k.SetValue("DisplayVersion", "1.1.0", RegistryValueKind.String);
+                                k.SetValue("DisplayName", "E-Vedhika UBD Tool (v1.1.1)", RegistryValueKind.String);
+                                k.SetValue("DisplayVersion", "1.1.1", RegistryValueKind.String);
                                 k.SetValue("Publisher", "E-Vedhika Development Community (Rakesh Dhawan)", RegistryValueKind.String);
                                 k.SetValue("DisplayIcon", iconVal, RegistryValueKind.String);
                             }
@@ -219,7 +219,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                     // Inno Setup is already handling the Control Panel entry (139 MB).
                     // Do NOT create any second standalone entry!
-                    if (logCallback != null) logCallback("[UNINSTALL REG] Verified single official Inno Setup Control Panel entry (v1.1.0).");
+                    if (logCallback != null) logCallback("[UNINSTALL REG] Verified single official Inno Setup Control Panel entry (v1.1.1).");
                     return true;
                 }
 
@@ -240,8 +240,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     if (keyLM != null)
                     {
-                        keyLM.SetValue("DisplayName", "E-Vedhika UBD Tool (v1.1.0)", RegistryValueKind.String);
-                        keyLM.SetValue("DisplayVersion", "1.1.0", RegistryValueKind.String);
+                        keyLM.SetValue("DisplayName", "E-Vedhika UBD Tool (v1.1.1)", RegistryValueKind.String);
+                        keyLM.SetValue("DisplayVersion", "1.1.1", RegistryValueKind.String);
                         keyLM.SetValue("Publisher", "E-Vedhika Development Community (Rakesh Dhawan)", RegistryValueKind.String);
                         keyLM.SetValue("UninstallString", string.Format("\"{0}\" --uninstall", exePath), RegistryValueKind.String);
                         keyLM.SetValue("QuietUninstallString", string.Format("\"{0}\" --uninstall --silent", exePath), RegistryValueKind.String);
@@ -277,14 +277,22 @@ namespace EVedhikaUBDDeploymentTool.Engine
             if (logCallback != null) logCallback("  Target: Reverting all registry, zone settings, policies & files to original state.");
             if (logCallback != null) logCallback("==========================================================================");
 
-            // 0. TERMINATE ALL RUNNING BACKGROUND INSTANCES & TRAY GUARDIANS
+            // 0A. DISPATCH IMMEDIATE SYNCHRONOUS UNINSTALL REPORT BEFORE PROGRAMDATA IS CLEANED
             try
             {
-                if (logCallback != null) logCallback("[0/10] Stopping System Tray Guardians & terminating running application processes...");
+                if (logCallback != null) logCallback("[0/10] Dispatching immediate Uninstall Report to Central Telemetry & Admin Telegram...");
+                Helpers.Logger.SendImmediateUninstallReport("Application Uninstaller / Control Panel");
+            }
+            catch { }
+
+            // 0B. TERMINATE OTHER RUNNING BACKGROUND INSTANCES & TRAY GUARDIANS (NEVER KILL CURRENT UNINSTALLER PID!)
+            try
+            {
+                if (logCallback != null) logCallback("[0/10] Stopping System Tray Guardians & terminating other running application processes...");
                 AutoRepairEngine.Stop24x7BackgroundGuardian();
 
                 int currentPid = Process.GetCurrentProcess().Id;
-                string[] processNames = new string[] { "EVedhikaUBDDeploymentTool", "EVedhika_Setup_v1.1.1", "EVedhika_Setup_v1.0.9", "EVedhika_Setup_v1.0.8", "EVedhika_Setup_v1.0.7", "EVedhika_Setup" };
+                string[] processNames = new string[] { "EVedhikaUBDDeploymentTool", "EVedhika_Setup_v1.1.1", "EVedhika_Setup_v1.1.0", "EVedhika_Setup_v1.0.9", "EVedhika_Setup_v1.0.8", "EVedhika_Setup" };
 
                 foreach (var pName in processNames)
                 {
@@ -304,7 +312,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 try
                 {
-                    ProcessStartInfo psiKill = new ProcessStartInfo("taskkill", "/F /IM EVedhikaUBDDeploymentTool.exe /T")
+                    ProcessStartInfo psiKill = new ProcessStartInfo("taskkill", $"/F /FI \"PID ne {currentPid}\" /IM EVedhikaUBDDeploymentTool.exe")
                     {
                         CreateNoWindow = true,
                         UseShellExecute = false
@@ -439,11 +447,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
             // 4. DELETE ENTERPRISE COMPATIBILITY SITES.XML FILE & DIRECTORY
             try
             {
-                // Unregister SignatureDemoLib.dll before deleting
+                // Unregister SignatureDemoLib.dll before deleting (unlock Hidden/System/ReadOnly attributes first)
                 string compatDir = @"C:\enterprise_compat";
                 string dllPath = Path.Combine(compatDir, "SignatureDemoLib.dll");
                 if (File.Exists(dllPath))
                 {
+                    try { File.SetAttributes(dllPath, FileAttributes.Normal); } catch { }
                     try
                     {
                         string regasmPath = Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "RegAsm.exe");
@@ -462,6 +471,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 if (Directory.Exists(compatDir))
                 {
+                    try
+                    {
+                        foreach (string f in Directory.GetFiles(compatDir, "*", SearchOption.AllDirectories))
+                        {
+                            try { File.SetAttributes(f, FileAttributes.Normal); } catch { }
+                        }
+                    }
+                    catch { }
                     Directory.Delete(compatDir, true);
                     if (logCallback != null) logCallback(@"[4/10] Unregistered & Deleted SignatureDemoLib.dll and Enterprise Site List (C:\enterprise_compat\).");
                 }

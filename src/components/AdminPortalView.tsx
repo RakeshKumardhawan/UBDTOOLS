@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut, Sparkles, Wrench } from 'lucide-react';
+import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut, Sparkles, Wrench, Trash2 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, googleProvider, signInWithPopup, signOut, ADMIN_EMAIL } from '../firebase';
 import { ReportCenter } from './ReportCenter';
@@ -65,6 +65,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     } catch {}
     return '';
   });
+
+  const [reportSubSection, setReportSubSection] = useState<'installed-pcs' | 'uninstalled-pcs'>('installed-pcs');
 
   const [section, setSection] = useState<'reports' | 'payments' | 'pc-lookup' | 'quick-tools'>(() => {
     try {
@@ -366,15 +368,35 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => switchSection('reports')}
+              onClick={() => {
+                setReportSubSection('installed-pcs');
+                switchSection('reports');
+              }}
               className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
-                section === 'reports'
+                section === 'reports' && reportSubSection === 'installed-pcs'
                   ? 'bg-cyan-600 text-white shadow-lg ring-2 ring-cyan-400/40'
                   : 'bg-slate-900 text-slate-300 hover:text-white border border-slate-800'
               }`}
             >
               <BarChart3 className="w-4 h-4 shrink-0" />
               <span>Live PC Reports</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setReportSubSection('uninstalled-pcs');
+                switchSection('reports');
+              }}
+              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                section === 'reports' && reportSubSection === 'uninstalled-pcs'
+                  ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400/40'
+                  : 'bg-rose-950/60 text-rose-300 hover:text-white border border-rose-500/40'
+              }`}
+              title="View Uninstalled PCs Audit Report"
+            >
+              <Trash2 className="w-4 h-4 shrink-0 text-rose-300" />
+              <span>🗑️ Uninstalled PCs</span>
             </button>
 
             <button
@@ -459,7 +481,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       <main className="flex-1 w-full">
         <AdminErrorBoundary>
           {section === 'reports' ? (
-            <ReportCenter />
+            <ReportCenter initialMainSection={reportSubSection} />
           ) : section === 'payments' ? (
             <PaymentLicenseHubView defaultSubTab="admin-controls" />
           ) : section === 'quick-tools' ? (

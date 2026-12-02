@@ -59,13 +59,24 @@ interface ReportEvent {
   remarks: string;
 }
 
-export const ReportCenter: React.FC = () => {
+export interface ReportCenterProps {
+  initialMainSection?: 'installed-pcs' | 'live-pcs' | 'uninstalled-pcs' | 'feedback' | 'reports' | 'updates' | 'website-code';
+}
+
+export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection = 'installed-pcs' }) => {
   const { showInfo, showSuccess, showError } = useToast();
   const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [mainSection, setMainSection] = useState<'installed-pcs' | 'live-pcs' | 'feedback' | 'reports' | 'updates' | 'website-code'>('installed-pcs');
+  const [mainSection, setMainSection] = useState<'installed-pcs' | 'live-pcs' | 'uninstalled-pcs' | 'feedback' | 'reports' | 'updates' | 'website-code'>(initialMainSection);
   const [pcVersionFilter, setPcVersionFilter] = useState<'ALL' | 'V110_UPGRADED' | 'FRESH_INSTALLED' | 'DUPLICATES'>('ALL');
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [simulatingUninstall, setSimulatingUninstall] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (initialMainSection) {
+      setMainSection(initialMainSection);
+    }
+  }, [initialMainSection]);
   const [startDate] = useState<string>('');
   const [endDate] = useState<string>('');
   const [apiInstalledPcs, setApiInstalledPcs] = useState<any[]>([]);
@@ -403,7 +414,7 @@ export const ReportCenter: React.FC = () => {
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
           appVersion: r.appVersion || 'v1.1.1',
-          resourceBuild: r.resourceBuild || '2026.11.30.R1',
+          resourceBuild: r.resourceBuild || '2026.12.R2',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -492,6 +503,142 @@ export const ReportCenter: React.FC = () => {
         String(r.details || '').toLowerCase().includes('upgraded')
     ).length;
   }, [reports]);
+
+  // Dedicated Uninstalled PCs Master List (combines pc_reports APP_UNINSTALLED events & installed_pcs with UNINSTALLED status)
+  const uninstalledPcs = useMemo(() => {
+    const map = new Map<string, any>();
+
+    // 1. Scan all report events for uninstall triggers
+    reports.forEach((r) => {
+      const rType = String(r.reportType || '').toUpperCase();
+      const rStat = String(r.status || '').toUpperCase();
+      const rDet = String(r.details || r.remarks || '').toUpperCase();
+      const isUninstall =
+        rType.includes('UNINSTALL') ||
+        rStat.includes('UNINSTALL') ||
+        rDet.includes('UNINSTALLED') ||
+        rDet.includes('[UNINSTALL REPORT]');
+
+      if (isUninstall) {
+        const key = String(r.pcId || r.pcName || r.reportId || '').toUpperCase();
+        if (!key) return;
+        if (!map.has(key)) {
+          map.set(key, {
+            reportId: r.reportId || r.eventId || `UNINST-${key}`,
+            pcId: r.pcId || r.pcName || key,
+            pcName: r.pcName || 'GP-OFFICE-PC',
+            userName: r.userName || 'Operator',
+            officeLocation: r.officeLocation || 'Grama Panchayat Office',
+            district: r.district || 'Telangana',
+            state: r.state || 'Telangana',
+            appVersion: r.appVersion || 'v1.1.1',
+            resourceBuild: r.resourceBuild || '2026.12.R2',
+            status: 'APP UNINSTALLED',
+            details: r.details || r.remarks || 'Application uninstalled and system settings reverted.',
+            uninstalledAt: r.timestampIst || r.timestampUtc || 'Recorded'
+          });
+        }
+      }
+    });
+
+    // 2. Scan installedPcs where current state/verification is marked UNINSTALLED
+    installedPcs.forEach((pc) => {
+      const verif = String(pc.verification || '').toUpperCase();
+      const stat = String(pc.status || '').toUpperCase();
+      if (verif.includes('UNINSTALL') || stat.includes('UNINSTALL')) {
+        const key = String(pc.pcId || pc.pcName || '').toUpperCase();
+        if (!key) return;
+        const existing = map.get(key);
+        map.set(key, {
+          reportId: existing?.reportId || `UNINST-${key}`,
+          pcId: pc.pcId || pc.pcName,
+          pcName: pc.pcName || existing?.pcName || 'GP-OFFICE-PC',
+          userName: pc.userName || existing?.userName || 'Operator',
+          officeLocation: pc.officeLocation || existing?.officeLocation || 'Grama Panchayat Office',
+          district: pc.district || existing?.district || 'Telangana',
+          state: pc.state || existing?.state || 'Telangana',
+          osVersion: pc.osVersion || 'Windows 10/11',
+          appVersion: pc.appVersion || existing?.appVersion || 'v1.1.1',
+          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R2',
+          status: 'APP UNINSTALLED',
+          details: existing?.details || pc.verification || 'Application uninstalled and system settings reverted.',
+          uninstalledAt: existing?.uninstalledAt || pc.lastSeenAt || 'Recorded'
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [reports, installedPcs]);
+
+  const filteredUninstalledPcs = useMemo(() => {
+    if (!searchTerm.trim()) return uninstalledPcs;
+    const q = searchTerm.toLowerCase();
+    return uninstalledPcs.filter(
+      (u) =>
+        String(u.pcId || '').toLowerCase().includes(q) ||
+        String(u.pcName || '').toLowerCase().includes(q) ||
+        String(u.userName || '').toLowerCase().includes(q) ||
+        String(u.officeLocation || '').toLowerCase().includes(q) ||
+        String(u.district || '').toLowerCase().includes(q) ||
+        String(u.details || '').toLowerCase().includes(q)
+    );
+  }, [uninstalledPcs, searchTerm]);
+
+  const handleRecordTestUninstallReport = async () => {
+    setSimulatingUninstall(true);
+    try {
+      const nowStr = new Date().toLocaleString();
+      const testPcId = `EVD-TS-UNINST-TEST-${Math.floor(1000 + Math.random() * 9000)}`;
+      const testReportId = `UNINST-${Date.now()}`;
+      const detailsMsg = `[UNINSTALL REPORT] E-Vedhika v1.1.1 uninstalled on GP-OFFICE-PC (Telangana) via Windows Control Panel. All security zones & policies reverted.`;
+
+      if (isVerifiedAdmin) {
+        await setDoc(doc(db, 'pc_reports', testReportId), {
+          reportId: testReportId,
+          pcId: testPcId,
+          pcName: 'GP-OFFICE-UNINSTALL-TEST',
+          userName: 'Panchayat Secretary (Test)',
+          district: 'Mancherial',
+          state: 'Telangana',
+          officeLocation: 'Mancherial - GP Office (Telangana)',
+          reportType: 'APP_UNINSTALLED',
+          status: 'APP UNINSTALLED',
+          appVersion: 'v1.1.1',
+          details: detailsMsg,
+          createdAt: serverTimestamp()
+        });
+      }
+
+      const newEvt: ReportEvent = {
+        eventId: testReportId,
+        reportId: testReportId,
+        reportType: 'APP_UNINSTALLED',
+        pcId: testPcId,
+        pcName: 'GP-OFFICE-UNINSTALL-TEST',
+        userName: 'Panchayat Secretary (Test)',
+        officeLocation: 'Mancherial - GP Office (Telangana)',
+        district: 'Mancherial',
+        state: 'Telangana',
+        appVersion: 'v1.1.1',
+        resourceBuild: '2026.12.R2',
+        status: 'APP UNINSTALLED',
+        appState: 'CLOSED',
+        timestampIst: nowStr,
+        timestampUtc: new Date().toISOString(),
+        details: detailsMsg,
+        remarks: detailsMsg
+      };
+      setFsReports((prev) => [newEvt, ...prev]);
+      showSuccess(
+        `✅ టెస్ట్ Uninstall PC Report (${testPcId}) విజయవంతంగా రికార్డ్ చేయబడింది! మీరు క్రింద టేబుల్‌లో మరియు Delete బటన్‌తో మేనేజ్ చేయవచ్చు.`,
+        'Uninstall Report Verified'
+      );
+    } catch (e: any) {
+      showError(e?.message || 'Could not record test uninstall report', 'Test Error');
+    } finally {
+      setSimulatingUninstall(false);
+    }
+  };
 
   const duplicatePcAnalysis = useMemo(() => findDuplicateInstalledPcs(installedPcs), [installedPcs]);
   const duplicateReportAnalysis = useMemo(() => findDuplicateReportEvents(reports), [reports]);
@@ -827,7 +974,7 @@ export const ReportCenter: React.FC = () => {
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.11.30.R1'
+        resourceBuild: '2026.12.R2'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -878,21 +1025,30 @@ export const ReportCenter: React.FC = () => {
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
         const appVersion = (extractField(block, ['Application Version']) || 'v1.1.1').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.11.30.R1').slice(0, 48);
+        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R2').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
+        const isUninstallBlock =
+          block.toUpperCase().includes('UNINSTALLED ALERT') ||
+          block.toUpperCase().includes('APP UNINSTALLED') ||
+          block.toUpperCase().includes('[UNINSTALL REPORT]');
         const isUpgradeBlock =
-          block.includes('VERSION UPGRADED') ||
-          block.includes('VERSION UPGRADE REPORT') ||
-          block.includes('OTA UPDATE HISTORY') ||
-          Boolean(verTransition);
+          !isUninstallBlock &&
+          (block.includes('VERSION UPGRADED') ||
+            block.includes('VERSION UPGRADE REPORT') ||
+            block.includes('OTA UPDATE HISTORY') ||
+            Boolean(verTransition));
 
         const verification = (
-          isUpgradeBlock
-            ? `Upgraded ${verTransition || 'to ' + appVersion} (${resourceBuild})`
-            : extractField(block, ['Summary', 'Final Verification']) || 'Passed (17/17)'
+          isUninstallBlock
+            ? 'UNINSTALLED (System Reverted)'
+            : isUpgradeBlock
+              ? `Upgraded ${verTransition || 'to ' + appVersion} (${resourceBuild})`
+              : extractField(block, ['Summary', 'Final Verification']) || 'Passed (17/17)'
         ).slice(0, 160);
 
-        const reportIdRaw = extractField(block, ['Report ID']) || `${isUpgradeBlock ? 'UPG' : 'RPT'}-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+        const reportIdRaw =
+          extractField(block, ['Report ID']) ||
+          `${isUninstallBlock ? 'UNINST' : isUpgradeBlock ? 'UPG' : 'RPT'}-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
         const cleanReportId = reportIdRaw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 120);
 
         await setDoc(doc(db, 'installed_pcs', cleanPcId), {
@@ -905,12 +1061,12 @@ export const ReportCenter: React.FC = () => {
           osVersion,
           appVersion,
           resourceBuild,
-          appState: 'RUNNING',
-          pcConnectivity: 'ONLINE',
+          appState: isUninstallBlock ? 'CLOSED' : 'RUNNING',
+          pcConnectivity: isUninstallBlock ? 'OFFLINE' : 'ONLINE',
           verification,
           dscStatus: (extractField(block, ['USB DSC Token', 'DSC / Edge IE Mode']) || 'Active').slice(0, 160),
           edgeIeMode: (extractField(block, ['Edge IE Mode']) || 'IE5 Quirks Active').slice(0, 160),
-          healthScore: 100,
+          healthScore: isUninstallBlock ? 0 : 100,
           lastSeenAt: new Date().toLocaleString(),
           updatedAt: serverTimestamp()
         });
@@ -923,8 +1079,8 @@ export const ReportCenter: React.FC = () => {
           district,
           state,
           officeLocation,
-          reportType: isUpgradeBlock ? 'VERSION_UPGRADE' : 'INSTALLATION',
-          status: 'SUCCESS',
+          reportType: isUninstallBlock ? 'APP_UNINSTALLED' : isUpgradeBlock ? 'VERSION_UPGRADE' : 'INSTALLATION',
+          status: isUninstallBlock ? 'APP UNINSTALLED' : 'SUCCESS',
           appVersion,
           details: verification,
           createdAt: serverTimestamp()
@@ -1096,7 +1252,7 @@ export const ReportCenter: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.1 • Build {summary.latestResourceBuild || '2026.11.30.R1'}
+              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R2'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -1222,7 +1378,7 @@ export const ReportCenter: React.FC = () => {
       )}
 
       {/* Summary KPI Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 font-mono text-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 font-mono text-xs">
         <div
           onClick={() => setMainSection('installed-pcs')}
           className="bg-slate-900 border border-slate-800 hover:border-cyan-500/50 rounded-2xl p-4 shadow cursor-pointer transition"
@@ -1239,6 +1395,15 @@ export const ReportCenter: React.FC = () => {
           <span className="text-[10px] text-emerald-400 block font-bold">LIVE ONLINE PCs</span>
           <span className="text-2xl font-black text-emerald-400 mt-1 block">{liveOnlinePcs.length}</span>
           <span className="text-[10px] text-slate-500 mt-0.5 block">Offline: {Math.max(0, installedPcs.length - liveOnlinePcs.length)}</span>
+        </div>
+
+        <div
+          onClick={() => setMainSection('uninstalled-pcs')}
+          className="bg-rose-950/30 border border-rose-500/40 hover:border-rose-400 rounded-2xl p-4 shadow cursor-pointer transition"
+        >
+          <span className="text-[10px] text-rose-300 block font-bold">🗑️ UNINSTALLED PCs</span>
+          <span className="text-2xl font-black text-rose-400 mt-1 block">{uninstalledPcs.length}</span>
+          <span className="text-[10px] text-rose-300/90 mt-0.5 block">అన్‌ఇన్‌స్టాల్ రిపోర్ట్</span>
         </div>
 
         <div
@@ -1301,13 +1466,25 @@ export const ReportCenter: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setMainSection('uninstalled-pcs')}
+          className={`px-4 py-2.5 rounded-xl font-bold transition flex items-center gap-2 cursor-pointer ${
+            mainSection === 'uninstalled-pcs'
+              ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400/40'
+              : 'bg-rose-950/40 text-rose-300 hover:text-white border border-rose-500/40'
+          }`}
+        >
+          <Trash2 className="w-4 h-4" />
+          <span>3. 🚨 అన్‌ఇన్‌స్టాల్ చేసిన PCలు (Uninstalled Report) ({uninstalledPcs.length})</span>
+        </button>
+
+        <button
           onClick={() => setMainSection('feedback')}
           className={`px-4 py-2.5 rounded-xl font-bold transition flex items-center gap-2 cursor-pointer ${
             mainSection === 'feedback' ? 'bg-amber-600 text-white shadow-lg' : 'bg-slate-900 text-amber-300 hover:text-white border border-slate-800'
           }`}
         >
           <Star className="w-4 h-4" />
-          <span>3. యూజర్ ★ రేటింగ్స్ &amp; ఫీడ్‌బ్యాక్ ({feedbacks.length})</span>
+          <span>4. యూజర్ ★ రేటింగ్స్ &amp; ఫీడ్‌బ్యాక్ ({feedbacks.length})</span>
         </button>
 
         <button
@@ -1317,7 +1494,7 @@ export const ReportCenter: React.FC = () => {
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>4. All Event History ({reports.length})</span>
+          <span>5. All Event History ({reports.length})</span>
         </button>
 
         <button
@@ -1327,7 +1504,7 @@ export const ReportCenter: React.FC = () => {
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>5. Release History (2026.11.28.R2)</span>
+          <span>6. Release History (2026.11.28.R2)</span>
         </button>
 
         <button
@@ -1337,9 +1514,144 @@ export const ReportCenter: React.FC = () => {
           }`}
         >
           <Code className="w-4 h-4" />
-          <span>6. Website Admin Code (ubd_monitoring.php)</span>
+          <span>7. Website Admin Code (ubd_monitoring.php)</span>
         </button>
       </div>
+
+      {/* SECTION: UNINSTALLED PCs REPORT (అన్‌ఇన్‌స్టాల్ చేసిన PCల రిపోర్ట్) */}
+      {mainSection === 'uninstalled-pcs' && (
+        <div className="bg-slate-900 border border-rose-500/40 rounded-2xl overflow-hidden shadow-xl font-mono text-xs">
+          <div className="p-4 bg-gradient-to-r from-rose-950/60 via-slate-900 to-rose-950/40 border-b border-rose-500/30 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-base font-black text-white uppercase flex items-center gap-2">
+                  <Trash2 className="w-4 h-4 text-rose-400" />
+                  <span>🚨 UNINSTALLED PCs LIVE AUDIT REPORT (మన అప్లికేషన్‌ను Uninstall చేసిన PCల రిపోర్ట్)</span>
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[10px] font-bold">
+                  Total Uninstalled: {uninstalledPcs.length}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-1 font-sans">
+                ఏదైనా గ్రామ పంచాయతీ లేదా మండల ఆఫీస్ కంప్యూటర్‌లో మన E-Vedhika అప్లికేషన్‌ను Uninstall చేసిన వెంటనే ఆ PC ID, ఆపరేటర్ పేరు, మండలం మరియు సమయం ఇక్కడ మరియు Telegram (<code className="text-cyan-300">@UBD_ins_bot</code>) లో రికార్డ్ అవుతాయి.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 w-full lg:w-auto flex-wrap">
+              <div className="relative flex-1 lg:w-64">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search uninstalled PC, ID, Mandal..."
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleRecordTestUninstallReport}
+                disabled={simulatingUninstall}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow cursor-pointer transition disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{simulatingUninstall ? 'Recording...' : '🧪 Test Uninstall Report'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 text-[11px]">
+                <tr>
+                  <th className="p-3.5">#</th>
+                  <th className="p-3.5">PC ID &amp; PC NAME</th>
+                  <th className="p-3.5">OPERATOR NAME</th>
+                  <th className="p-3.5">OFFICE / MANDAL &amp; DISTRICT</th>
+                  <th className="p-3.5">VERSION</th>
+                  <th className="p-3.5">UNINSTALL STATUS &amp; DETAILS</th>
+                  <th className="p-3.5">UNINSTALLED TIME</th>
+                  <th className="p-3.5 text-center">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                {filteredUninstalledPcs.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-10 text-center space-y-2">
+                      <div className="text-emerald-400 font-bold text-sm">
+                        ✅ ప్రస్తుతం ఎవరూ మన అప్లికేషన్‌ను Uninstall చేయలేదు (0 Uninstalled PCs)
+                      </div>
+                      <p className="text-xs text-slate-400 font-sans max-w-xl mx-auto">
+                        ఎవరైనా Control Panel లేదా Uninstaller ద్వారా మన అప్లికేషన్‌ను Uninstall చేసిన వెంటనే ఆ PC రిపోర్ట్ ఆటోమేటిక్‌గా ఇక్కడ కనిపిస్తుంది. పైన ఉన్న <strong>&quot;🧪 Test Uninstall Report&quot;</strong> బటన్ నొక్కి మీరు టెస్ట్ చేసి చూడవచ్చు.
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredUninstalledPcs.map((u, idx) => (
+                    <tr key={u.reportId || u.pcId || idx} className="hover:bg-rose-950/20 transition">
+                      <td className="p-3.5 text-slate-400 font-bold">{idx + 1}</td>
+                      <td className="p-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPcId(u.pcId)}
+                          className="text-left group cursor-pointer"
+                        >
+                          <div className="font-black text-white group-hover:text-rose-300 underline decoration-dotted">
+                            {u.pcName}
+                          </div>
+                          <div className="text-[10px] text-cyan-400 font-mono">{u.pcId}</div>
+                        </button>
+                      </td>
+                      <td className="p-3.5 font-bold text-amber-300">{u.userName}</td>
+                      <td className="p-3.5">
+                        <div className="text-emerald-300 font-semibold">{u.officeLocation}</div>
+                        <div className="text-[10px] text-slate-400">
+                          {u.district} ({u.state})
+                        </div>
+                      </td>
+                      <td className="p-3.5">
+                        <span className="px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 text-[11px] font-bold">
+                          {u.appVersion}
+                        </span>
+                      </td>
+                      <td className="p-3.5 max-w-md">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-black mb-1">
+                          🗑️ APP UNINSTALLED
+                        </span>
+                        <div className="text-[11px] text-slate-300 font-sans leading-relaxed">{u.details}</div>
+                      </td>
+                      <td className="p-3.5 text-rose-300 whitespace-nowrap font-bold">{u.uninstalledAt}</td>
+                      <td className="p-3.5 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPcId(u.pcId)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-cyan-600 text-slate-200 hover:text-white text-[11px] font-bold cursor-pointer transition"
+                          >
+                            View PC
+                          </button>
+                          {u.reportId && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                deleteReportsFromCloudAndLocal([String(u.reportId)], 'Uninstall Log Removed')
+                              }
+                              title="Delete this uninstall log"
+                              className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white cursor-pointer transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* SECTION 1: INSTALLED PCs REPORT */}
       {mainSection === 'installed-pcs' && (
@@ -2077,6 +2389,7 @@ export const ReportCenter: React.FC = () => {
               <div className="flex items-center gap-1.5 overflow-x-auto w-full lg:w-auto pb-2 lg:pb-0">
                 {[
                   { id: 'ALL', label: 'All Reports' },
+                  { id: 'APP_UNINSTALLED', label: '🗑️ Uninstalled PCs' },
                   { id: 'VERSION_UPGRADE', label: '🔄 Version Upgrades (v1.1.1)' },
                   { id: 'INSTALLATION', label: 'New Installations' },
                   { id: 'DEPLOYMENT_AUDIT', label: '17-Step Deployment' },
@@ -2246,7 +2559,7 @@ export const ReportCenter: React.FC = () => {
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.11.30.R1'})</span></div>
+                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R2'})</span></div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -2346,7 +2659,7 @@ export const ReportCenter: React.FC = () => {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.11.30.R1)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R2)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.

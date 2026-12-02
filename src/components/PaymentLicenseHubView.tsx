@@ -297,15 +297,44 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     };
   }, []);
 
-  // Load Admin state from Cloudflare Worker whenever verified Admin + Worker URL are ready (plus live 15s auto-refresh)
+  // Load Admin state from Cloudflare Worker whenever verified Admin + Worker URL are ready (plus live 3s auto-refresh)
   useEffect(() => {
     if (!isVerifiedAdmin || !activeCfWorkerUrl) return;
     void syncFromCloudflareWorker(activeCfWorkerUrl, false);
     const interval = window.setInterval(() => {
       void syncFromCloudflareWorker(activeCfWorkerUrl, false);
-    }, 15000);
+    }, 3000);
     return () => window.clearInterval(interval);
   }, [isVerifiedAdmin, activeCfWorkerUrl, syncFromCloudflareWorker]);
+
+  // Additional 3-second polling fallback for Firestore payment claims / pc_licenses when Worker URL is direct or in local dev
+  useEffect(() => {
+    if (!isVerifiedAdmin) return;
+    const pollInterval = window.setInterval(async () => {
+      if (activeCfWorkerUrl && firebaseUser) {
+        try {
+          const idToken = await firebaseUser.getIdToken();
+          const state = await fetchWorkerAdminState(activeCfWorkerUrl, idToken);
+          if (state && Array.isArray(state.claims)) {
+            setPaymentClaims((prev) => {
+              const map = new Map<string, PaymentClaimRecord>();
+              state.claims.forEach((c) => map.set(c.claimId, c));
+              prev.forEach((c) => {
+                if (!map.has(c.claimId)) map.set(c.claimId, c);
+              });
+              return Array.from(map.values()).sort(
+                (a, b) => Date.parse(b.createdAtIso || '0') - Date.parse(a.createdAtIso || '0')
+              );
+            });
+          }
+          if (state && state.pcLicenses) {
+            setPcLicensesMap((prev) => ({ ...state.pcLicenses, ...prev }));
+          }
+        } catch {}
+      }
+    }, 3000);
+    return () => window.clearInterval(pollInterval);
+  }, [isVerifiedAdmin, activeCfWorkerUrl, firebaseUser]);
 
   const handleTestAndSaveCloudflareWorker = async () => {
     if (isDashboardLinkNotWorkerUrl(cfWorkerUrlInput)) {

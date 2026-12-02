@@ -17,8 +17,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.11.30.R1";
-        public const string ResourceDate = "2026-11-30";
+        public const string CurrentResourceBuild = "2026.12.R2";
+        public const string ResourceDate = "2026-12-02";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
@@ -499,18 +499,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             }
                             else if (isNewerBuild)
                             {
-                                // Lightweight Delta Patch Update (v1.1.0 remains locked; only changed patch files & rules are updated without redownloading the entire app)
+                                // Full Binary & Resource Build Upgrade: Download the complete setup installer (.exe) and restart
                                 info.IsUpdateAvailable = true;
-                                info.IsDeltaPatch = true;
-                                info.PatchType = "DELTA_PATCH";
-                                info.IsRestartRequired = false;
-                                string pUrl = ExtractJsonValue(jsonResponse, "patchUrl");
-                                info.PatchUrl = pUrl;
-                                string pSize = ExtractJsonValue(jsonResponse, "patchSize");
-                                info.DownloadSize = !string.IsNullOrEmpty(pSize) ? pSize : "Delta Patch (< 50 KB)";
-                                info.Message = $"[DELTA PATCH] Lightweight Resource Patch Available: Build {info.LatestResourceBuild}!\n\nOnly changed patch rules and files will be updated without re-downloading the entire app.\nDownload Size: {info.DownloadSize}";
-                                logCallback?.Invoke($"[AUTO-UPDATE] DELTA PATCH AVAILABLE: Build {info.LatestResourceBuild} (Size: {info.DownloadSize})");
-                                OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{CurrentVersion} ({info.LatestResourceBuild})", info.DownloadUrl, $"[DELTA PATCH] {info.ReleaseNotes}");
+                                info.IsDeltaPatch = false;
+                                info.PatchType = "FULL_INSTALLER";
+                                info.IsRestartRequired = true;
+                                info.Message = $"[NEW BUILD UPDATE] Full Update Available: {info.LatestVersion} (Build: {info.LatestResourceBuild})!\n\nComplete setup file will be downloaded and installed automatically.\nRelease Date: {info.ReleaseDate}\nDownload Size: {info.DownloadSize}";
+                                logCallback?.Invoke($"[AUTO-UPDATE] NEW BUILD DETECTED: {info.LatestResourceBuild} (Full Installer Download: {info.DownloadSize})");
+                                OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{info.LatestVersion} ({info.LatestResourceBuild})", info.DownloadUrl, $"[FULL BUILD UPDATE] {info.ReleaseNotes}");
                             }
                             else
                             {
@@ -1757,12 +1753,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string prevBuild = "";
                 string currBuild = CurrentResourceBuild;
                 string relDate = ResourceDate;
-                string relNotes = "[NEW FEATURES v1.1.0]\n" +
+                string relNotes = "[NEW FEATURES v1.1.1 (2026.12.R2)]\n" +
+                    "• Permanent prevention of '2/2026 Please register the token number in Register Token' error via live token key check & Ghost Cert Auto-Purge\n" +
+                    "• Live UBD Website Status (ONLINE / DOWN / CRASHED) on startup & 24x7 Guardian instant crash notifications\n" +
+                    "• Sealed SHA-256 Hardware Key Vault Protection & instant Uninstall Telemetry to Telegram & Admin Panel\n" +
                     "• Real-Time Central Cloud Telemetry & Live PC Sync\n" +
-                    "• Automatic Version-Upgrade PC Reporting to Google Cloud Firestore & Telegram\n" +
-                    "• Interactive 1-5 Star Operator Rating & Feedback Collection\n" +
-                    "• Accurate District & GP Office Selection (All 33 Telangana & 26 AP Districts)\n" +
-                    "• Universal Windows Compatibility (Windows 7 SP0/SP1, 8, 8.1, 10, 11)";
+                    "• Accurate District & Mandal Selection (All 33 Telangana & 26 AP Districts)";
 
                 bool isOtaJustCompleted = false;
                 bool isUpgradeDetected = false;

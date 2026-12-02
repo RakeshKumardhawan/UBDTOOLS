@@ -51,6 +51,13 @@ namespace EVedhikaUBDDeploymentTool
         private bool _liveLicensePollBusy = false;
         private bool? _lastKnownLicenseAllowed = null;
         private bool _isSubscriptionModalOpen = false;
+        private Panel _pnlUbdLiveStatusBanner;
+        private Label _lblUbdLiveStatusText;
+        private Button _btnCheckUbdLiveNow;
+        private System.Windows.Forms.Timer _ubdWebsiteWatchTimer;
+        private bool? _lastKnownUbdWebsiteOnline = null;
+        private DateTime _lastUbdDownAlertUtc = DateTime.MinValue;
+        private bool _isProbingUbdWebsite = false;
 
         public MainForm(string initialState = "Telangana", bool startSilent = false)
         {
@@ -261,11 +268,47 @@ namespace EVedhikaUBDDeploymentTool
             sidebar.Dock = DockStyle.Left;
             if (tabControlMain != null) tabControlMain.Dock = DockStyle.Fill;
 
+            // Create Live UBD Website Status Banner (Directly visible on App Open!)
+            _pnlUbdLiveStatusBanner = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 32,
+                BackColor = Color.FromArgb(6, 78, 59),
+                Padding = new Padding(12, 4, 12, 4)
+            };
+            _lblUbdLiveStatusText = new Label
+            {
+                Text = string.Format("🟢 LIVE UBD WEBSITE STATUS ({0}): Checking Government Server Connectivity... | 24x7 Guardian Active", currentTargetDomain),
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(167, 243, 208),
+                AutoSize = true,
+                UseMnemonic = false,
+                Location = new Point(12, 6)
+            };
+            _btnCheckUbdLiveNow = new Button
+            {
+                Text = "Check UBD Status Now",
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Size = new Size(148, 22),
+                Dock = DockStyle.Right,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(16, 185, 129),
+                ForeColor = Color.FromArgb(6, 78, 59),
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            _btnCheckUbdLiveNow.FlatAppearance.BorderSize = 0;
+            _btnCheckUbdLiveNow.Click += delegate { ProbeUbdWebsiteAndNotifyGuardian(true); };
+            _pnlUbdLiveStatusBanner.Controls.Add(_lblUbdLiveStatusText);
+            _pnlUbdLiveStatusBanner.Controls.Add(_btnCheckUbdLiveNow);
+            if (!this.Controls.Contains(_pnlUbdLiveStatusBanner)) this.Controls.Add(_pnlUbdLiveStatusBanner);
+
             // 3. ENFORCE Z-ORDER FOR DOCKING (Critical for no-overlap)
             // The last control SentToBack is evaluated FIRST for docking.
             
-            sidebar.SendToBack();                 // Evaluated 3rd -> Claims Left edge (between Header and Footer)
-            if (statusStrip1 != null) statusStrip1.SendToBack(); // Evaluated 2nd -> Claims full Bottom width
+            sidebar.SendToBack();                 // Evaluated 4th -> Claims Left edge (between Header and Footer)
+            if (statusStrip1 != null) statusStrip1.SendToBack(); // Evaluated 3rd -> Claims full Bottom width
+            _pnlUbdLiveStatusBanner.SendToBack(); // Evaluated 2nd -> Claims Top right below panelHeader
             if (panelHeader != null) panelHeader.SendToBack();   // Evaluated 1st -> Claims full Top width
             
             if (tabControlMain != null) tabControlMain.BringToFront(); // Evaluated LAST -> Fills remaining center space
@@ -3046,8 +3089,212 @@ namespace EVedhikaUBDDeploymentTool
                 dscPollTimer.Interval = 4000;
                 dscPollTimer.Tick += (s, e) => PollUsbDscTokenStatus();
                 dscPollTimer.Start();
+
+                // Start 24x7 Live UBD Website & Browser Crash Monitor (Every 20 seconds + immediate probe on open)
+                _ubdWebsiteWatchTimer = new System.Windows.Forms.Timer();
+                _ubdWebsiteWatchTimer.Interval = 20000;
+                _ubdWebsiteWatchTimer.Tick += (s, e) => ProbeUbdWebsiteAndNotifyGuardian(false);
+                _ubdWebsiteWatchTimer.Start();
+                ProbeUbdWebsiteAndNotifyGuardian(false);
             }
             catch { }
+        }
+
+        private void ProbeUbdWebsiteAndNotifyGuardian(bool manualCheck)
+        {
+            if (_isProbingUbdWebsite && !manualCheck) return;
+            _isProbingUbdWebsite = true;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string probeUrl = currentTargetLaunchUrl;
+                    string domain = currentTargetDomain;
+                    bool isOnline = false;
+                    long latencyMs = 0;
+                    string statusDetail = "";
+                    bool browserCrashDetected = false;
+                    bool registerTokenErrorDetected = false;
+
+                    // 1. Scan active Edge / IE windows for UBD crash titles or Register Token errors
+                    try
+                    {
+                        DscVerificationHelper.EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+                        {
+                            var sb = new System.Text.StringBuilder(512);
+                            if (sb.Capacity > 0)
+                            {
+                                Process[] edgeProcs = Process.GetProcessesByName("msedge");
+                                foreach (var ep in edgeProcs)
+                                {
+                                    try
+                                    {
+                                        string t = (ep.MainWindowTitle ?? "").ToLowerInvariant();
+                                        if (t.Contains("ubd") || t.Contains("telangana.gov.in") || t.Contains("ap.gov.in"))
+                                        {
+                                            if (t.Contains("500") || t.Contains("502") || t.Contains("503") || t.Contains("504") ||
+                                                t.Contains("can't reach") || t.Contains("isn't working") || t.Contains("service unavailable") ||
+                                                t.Contains("not responding"))
+                                            {
+                                                browserCrashDetected = true;
+                                            }
+                                            if (t.Contains("register token") || t.Contains("regisertoken"))
+                                            {
+                                                registerTokenErrorDetected = true;
+                                            }
+                                        }
+                                    }
+                                    catch { }
+                                }
+                            }
+                            return false;
+                        }, IntPtr.Zero);
+                    }
+                    catch { }
+
+                    if (registerTokenErrorDetected)
+                    {
+                        try
+                        {
+                            UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => LogMessage("TOKEN-GUARD", msg));
+                        }
+                        catch { }
+                    }
+
+                    // 2. Live HTTP/HTTPS Probe to Government UBD Server
+                    var sw = Stopwatch.StartNew();
+                    try
+                    {
+                        System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | (System.Net.SecurityProtocolType)768 | System.Net.SecurityProtocolType.Tls;
+                        System.Net.ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
+
+                        var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(probeUrl);
+                        req.Method = "GET";
+                        req.Timeout = 5500;
+                        req.ReadWriteTimeout = 5500;
+                        req.AllowAutoRedirect = true;
+                        req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko";
+
+                        using (var resp = (System.Net.HttpWebResponse)req.GetResponse())
+                        {
+                            sw.Stop();
+                            latencyMs = sw.ElapsedMilliseconds;
+                            int code = (int)resp.StatusCode;
+                            isOnline = (code >= 200 && code < 500) && !browserCrashDetected;
+                            statusDetail = $"HTTP {code} ({latencyMs}ms)";
+                        }
+                    }
+                    catch (System.Net.WebException wex)
+                    {
+                        sw.Stop();
+                        latencyMs = sw.ElapsedMilliseconds;
+                        var httpResp = wex.Response as System.Net.HttpWebResponse;
+                        if (httpResp != null)
+                        {
+                            int code = (int)httpResp.StatusCode;
+                            // 401/403/404 means server web engine is up; 500/502/503/504 means government server crashed/down
+                            if (code < 500 && !browserCrashDetected)
+                            {
+                                isOnline = true;
+                                statusDetail = $"HTTP {code} ({latencyMs}ms)";
+                            }
+                            else
+                            {
+                                isOnline = false;
+                                statusDetail = $"SERVER CRASHED (HTTP {code})";
+                            }
+                        }
+                        else
+                        {
+                            isOnline = false;
+                            statusDetail = "SERVER DOWN / TIMEOUT";
+                        }
+                    }
+                    catch
+                    {
+                        sw.Stop();
+                        isOnline = false;
+                        statusDetail = "SERVER UNREACHABLE";
+                    }
+
+                    if (browserCrashDetected)
+                    {
+                        isOnline = false;
+                        statusDetail = "UBD PAGE CRASHED / NOT RESPONDING";
+                    }
+
+                    bool stateChanged = (_lastKnownUbdWebsiteOnline == null) || (_lastKnownUbdWebsiteOnline.Value != isOnline);
+                    bool wasDownBefore = (_lastKnownUbdWebsiteOnline.HasValue && !_lastKnownUbdWebsiteOnline.Value);
+                    _lastKnownUbdWebsiteOnline = isOnline;
+
+                    SafeInvoke(delegate
+                    {
+                        if (_pnlUbdLiveStatusBanner != null && _lblUbdLiveStatusText != null)
+                        {
+                            if (isOnline)
+                            {
+                                _pnlUbdLiveStatusBanner.BackColor = Color.FromArgb(6, 78, 59); // Emerald dark
+                                _lblUbdLiveStatusText.ForeColor = Color.FromArgb(167, 243, 208);
+                                _lblUbdLiveStatusText.Text = string.Format(
+                                    "🟢 UBD WEBSITE STATUS: ONLINE & WORKING FINE ({0} - {1}) | సర్వర్ బాగా పనిచేస్తోంది | Checked: {2}",
+                                    domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
+                            }
+                            else
+                            {
+                                _pnlUbdLiveStatusBanner.BackColor = Color.FromArgb(127, 29, 29); // Crimson dark
+                                _lblUbdLiveStatusText.ForeColor = Color.FromArgb(254, 202, 202);
+                                _lblUbdLiveStatusText.Text = string.Format(
+                                    "🔴 UBD WEBSITE STATUS: DOWN / CRASHED ({0} - {1}) | ప్రభుత్వ UBD వెబ్‌సైట్ డౌన్ లో ఉంది! | Checked: {2}",
+                                    domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
+                            }
+                        }
+
+                        // 24x7 Guardian Notification when UBD Website goes DOWN or Crashes
+                        if (!isOnline && (stateChanged || manualCheck || (DateTime.UtcNow - _lastUbdDownAlertUtc).TotalMinutes >= 3))
+                        {
+                            _lastUbdDownAlertUtc = DateTime.UtcNow;
+                            LogMessage("UBD-GUARDIAN", $"[ALERT] UBD Website ({domain}) is DOWN or CRASHED ({statusDetail}). Notifying user via 24x7 Guardian.");
+                            if (trayNotifyIcon != null)
+                            {
+                                trayNotifyIcon.ShowBalloonTip(
+                                    7000,
+                                    "⚠️ 24x7 Guardian: UBD Website DOWN / Crashed!",
+                                    $"ప్రభుత్వ UBD వెబ్‌సైట్ ({domain}) ప్రస్తుతం డౌన్ అయ్యింది లేదా సర్వర్ రెస్పాండ్ అవ్వడం లేదు ({statusDetail}). సర్వర్ ఆన్ అవ్వగానే గార్డియన్ మీకు వెంటనే నోటిఫికేషన్ ఇస్తుంది.",
+                                    ToolTipIcon.Warning);
+                            }
+                        }
+                        else if (isOnline && wasDownBefore)
+                        {
+                            LogMessage("UBD-GUARDIAN", $"[RECOVERED] UBD Website ({domain}) is back ONLINE ({statusDetail}).");
+                            if (trayNotifyIcon != null)
+                            {
+                                trayNotifyIcon.ShowBalloonTip(
+                                    6000,
+                                    "✅ 24x7 Guardian: UBD Website Back ONLINE!",
+                                    $"ప్రభుత్వ UBD వెబ్‌సైట్ ({domain}) మళ్ళీ ఆన్‌లైన్‌లోకి వచ్చింది ({statusDetail})! ఇప్పుడు మీరు సైనింగ్ పనులు చేసుకోవచ్చు.",
+                                    ToolTipIcon.Info);
+                            }
+                        }
+                        else if (manualCheck && isOnline)
+                        {
+                            if (trayNotifyIcon != null)
+                            {
+                                trayNotifyIcon.ShowBalloonTip(
+                                    4000,
+                                    "✅ UBD Website Working Fine (ONLINE)",
+                                    $"ప్రభుత్వ UBD వెబ్‌సైట్ ({domain}) బాగా పనిచేస్తోంది ({statusDetail}).",
+                                    ToolTipIcon.Info);
+                            }
+                        }
+                    });
+                }
+                catch { }
+                finally
+                {
+                    _isProbingUbdWebsite = false;
+                }
+            });
         }
 
         private void RestoreFromTray()
@@ -3165,7 +3412,8 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 catch { }
 
-                // 2. Verify SignatureDemoLib.dll v2.0.0.0 (SHA256 / SHA1 dual algorithm patch) silently
+                // 2. Purge ghost/encryption certificates & Verify SignatureDemoLib.dll v2.0.4.0 (Sealed SHA Vault & Register-Token Guard) silently
+                UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => LogMessage("DSC-READINESS", msg));
                 UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => LogMessage("DSC-READINESS", msg));
 
                 // 3. Get Hardware Status

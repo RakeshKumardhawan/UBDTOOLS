@@ -1497,6 +1497,117 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             }
         }
 
+        /// <summary>
+        /// Immediately and synchronously dispatches an Uninstall Report to Telegram (@UBD_ins_bot)
+        /// and Central Cloud Telemetry (Firestore + /api/telemetry) before files/ProgramData are removed.
+        /// </summary>
+        public static void SendImmediateUninstallReport(string triggerSource = "Windows Control Panel / Uninstaller")
+        {
+            try
+            {
+                try
+                {
+                    System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | (System.Net.SecurityProtocolType)768 | System.Net.SecurityProtocolType.Tls;
+                    System.Net.ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
+                    System.Net.ServicePointManager.Expect100Continue = false;
+                }
+                catch { }
+
+                string pcId = GetUniqueMachineId();
+                string pcName = Environment.MachineName ?? "OFFICE-PC";
+                string operatorName = SystemInfoHelper.GetConfiguredOperatorName();
+                if (string.IsNullOrWhiteSpace(operatorName)) operatorName = Environment.UserName ?? "Operator";
+                string state = SystemInfoHelper.GetConfiguredState("Telangana");
+                string district = SystemInfoHelper.GetConfiguredDistrict(state);
+                string officeLocation = SystemInfoHelper.GetLiveLocation(state);
+                string osVersion = SystemInfoHelper.GetWindowsVersion();
+                string appVersion = Engine.AutoUpdateEngine.CurrentVersion;
+                string resourceBuild = Engine.AutoUpdateEngine.CurrentResourceBuild;
+                string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
+                // 1. Send synchronous Telegram Alert directly to Admin Bot
+                bool tgSent = false;
+                try
+                {
+                    string botToken = "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y";
+                    string chatId = "431228008";
+                    var msgSb = new StringBuilder();
+                    msgSb.AppendLine("🚨🗑️ <b>E-VEDHIKA APPLICATION UNINSTALLED ALERT</b>");
+                    msgSb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━");
+                    msgSb.AppendLine($"🖥️ <b>PC Name:</b> {EscapeHtml(pcName)}");
+                    msgSb.AppendLine($"🆔 <b>PC ID:</b> <code>{EscapeHtml(pcId)}</code>");
+                    msgSb.AppendLine($"👤 <b>Operator:</b> {EscapeHtml(operatorName)}");
+                    msgSb.AppendLine($"📍 <b>Office / Mandal:</b> {EscapeHtml(officeLocation)}");
+                    msgSb.AppendLine($"🏛️ <b>State / District:</b> {EscapeHtml(state)} - {EscapeHtml(district)}");
+                    msgSb.AppendLine($"💿 <b>Windows OS:</b> {EscapeHtml(osVersion)}");
+                    msgSb.AppendLine($"📦 <b>Version:</b> {EscapeHtml(appVersion)} ({EscapeHtml(resourceBuild)})");
+                    msgSb.AppendLine($"⚙️ <b>Source:</b> {EscapeHtml(triggerSource)}");
+                    msgSb.AppendLine($"🕒 <b>Time:</b> {DateTime.Now:dd-MMM-yyyy hh:mm:ss tt}");
+                    msgSb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━");
+                    msgSb.Append("⚠️ <i>Application uninstalled and system settings reverted on this PC.</i>");
+
+                    string url = $"https://api.telegram.org/bot{botToken}/sendMessage";
+                    string tgJson = $"{{\"chat_id\":\"{chatId}\",\"text\":\"{EscapeJson(msgSb.ToString())}\",\"parse_mode\":\"HTML\",\"disable_web_page_preview\":true}}";
+
+                    using (var wc = new TimeoutWebClient(6000))
+                    {
+                        wc.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json";
+                        wc.Encoding = Encoding.UTF8;
+                        wc.UploadString(url, "POST", tgJson);
+                        tgSent = true;
+                    }
+                }
+                catch { }
+
+                // 2. Send synchronous Central Cloud Telemetry & Firestore report
+                var payload = new Dictionary<string, string>
+                {
+                    { "reportId", "UNINST-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 5).ToUpper() },
+                    { "pcId", pcId },
+                    { "pcName", pcName },
+                    { "userName", operatorName },
+                    { "operatorName", operatorName },
+                    { "state", state },
+                    { "district", district },
+                    { "officeLocation", officeLocation },
+                    { "osVersion", osVersion },
+                    { "winEdition", osVersion },
+                    { "appVersion", appVersion },
+                    { "version", appVersion },
+                    { "resourceBuild", resourceBuild },
+                    { "appState", "CLOSED" },
+                    { "livePresence", "OFFLINE" },
+                    { "pcConnectivity", "OFFLINE" },
+                    { "eventType", "APP_UNINSTALLED" },
+                    { "isInstallation", "false" },
+                    { "status", "APP UNINSTALLED" },
+                    { "verification", "UNINSTALLED (System Reverted)" },
+                    { "healthScore", "0" },
+                    { "lastReportUploadTime", timestamp },
+                    { "directTelegramSent", tgSent ? "true" : "false" },
+                    { "suppressTelegram", tgSent ? "true" : "false" },
+                    { "forceTelegram", tgSent ? "false" : "true" },
+                    { "remarks", $"[UNINSTALL REPORT] E-Vedhika v{appVersion} uninstalled on {pcName} ({officeLocation}) by {operatorName} via {triggerSource}." }
+                };
+
+                var sb = new StringBuilder();
+                sb.Append("{");
+                bool first = true;
+                foreach (var kvp in payload)
+                {
+                    if (!first) sb.Append(",");
+                    string val = (kvp.Value ?? "").Replace("\\", "\\\\").Replace("\"", "'");
+                    sb.Append($"\"{kvp.Key}\":\"{val}\"");
+                    first = false;
+                }
+                sb.Append("}");
+
+                string syncErr;
+                DeliverToWebsiteGuaranteed(sb.ToString(), out syncErr);
+            }
+            catch { }
+        }
+
         public class TimeoutWebClient : EVedhikaUBDDeploymentTool.Helpers.TimeoutWebClient
         {
             public TimeoutWebClient(int timeoutMs = 4000) : base(timeoutMs) { }

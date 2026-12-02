@@ -1,5 +1,5 @@
 #define MyAppName "E-Vedhika UBD Tool"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "E-Vedhika Development Community"
 #define MyAppExeName "EVedhikaUBDDeploymentTool.exe"
 
@@ -227,6 +227,21 @@ end;
 function InitializeSetup: Boolean;
 begin
   Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
+  ExePath: String;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+    if FileExists(ExePath) then
+    begin
+      Exec(ExePath, '--uninstall --silent', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    end;
+  end;
 end;
 
 function NeedsDotNet48: Boolean;

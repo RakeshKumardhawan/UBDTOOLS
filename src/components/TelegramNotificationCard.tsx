@@ -200,6 +200,7 @@ export function TelegramNotificationCard() {
   const handleSendTestAlert = async () => {
     setIsSendingTest(true);
     setStatusMsg(null);
+    let directData: any = {};
     const cleanToken = inputBotToken.trim() || config.botToken;
     const cleanUser = inputBotUsername.trim().replace(/^@/, '') || config.botUsername || 'UBD_ins_bot';
     const cleanChat = inputChatId.trim() || config.chatId || '431228008';

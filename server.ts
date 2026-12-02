@@ -1230,7 +1230,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.11.30.R1'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R2'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -2396,13 +2396,13 @@ async function startServer() {
     silent: false,
     downloadSize: '8.5 MB',
     sha256: '',
-    releaseNotes: 'v1.1.1 Smart Selective Patch & Build Update (2026.11.30.R1):\n- Smart Selective Patch Engine: Automatically detects and downloads ONLY required patches instead of re-downloading the entire 8.5 MB installer\n- 100% English UI across Admin Portal, PC Horoscope, Licensing & Setup Wizard\n- Strict Mandal Selection & Designation-based dynamic name mapping (Operator / Panchayat Secretary)\n- Resilient Telegram Bot configuration & auto-healing token monitor\n- Security hardening & updated Zone 2 ActiveX policy rules',
+    releaseNotes: 'v1.1.1 Smart Selective Patch & Build Update (2026.12.R2):\n- Smart Selective Patch Engine: Automatically detects and downloads ONLY required patches instead of re-downloading the entire 8.5 MB installer\n- 100% English UI across Admin Portal, PC Horoscope, Licensing & Setup Wizard\n- Strict Mandal Selection & Designation-based dynamic name mapping (Operator / Panchayat Secretary)\n- Resilient Telegram Bot configuration & auto-healing token monitor\n- Security hardening & updated Zone 2 ActiveX policy rules',
     publisher: 'E-Vedhika.in (Rakesh Dhawan)',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.11.30.R1',
+    latestResourceBuild: '2026.12.R2',
     resourceBuildDate: '2026-11-30',
-    resourceBuild: '2026.11.30.R1',
-    manifestVersion: '2026.11.30.R1',
+    resourceBuild: '2026.12.R2',
+    manifestVersion: '2026.12.R2',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2472,10 +2472,10 @@ async function startServer() {
             currentVersionConfig.versionCode = highestWeight;
             currentVersionConfig.downloadUrl = highestDownloadUrl;
             currentVersionConfig.executableName = highestExeName;
-            currentVersionConfig.latestResourceBuild = '2026.11.30.R1';
+            currentVersionConfig.latestResourceBuild = '2026.12.R2';
             currentVersionConfig.resourceBuildDate = '2026-11-30';
-            currentVersionConfig.resourceBuild = '2026.11.30.R1';
-            currentVersionConfig.manifestVersion = '2026.11.30.R1';
+            currentVersionConfig.resourceBuild = '2026.12.R2';
+            currentVersionConfig.manifestVersion = '2026.12.R2';
             currentVersionConfig.releaseDate = '2026-11-30';
             
             try {
@@ -3472,11 +3472,11 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: 'v1.1.1',
-      currentResourceBuild: '2026.11.30.R1',
+      currentResourceBuild: '2026.12.R2',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.11.30.R1',
+          resourceBuild: '2026.12.R2',
           releaseId: 'REL-2026-11-30-R1',
           releaseDate: '2026-11-30',
           packageSize: '8.5 MB',
