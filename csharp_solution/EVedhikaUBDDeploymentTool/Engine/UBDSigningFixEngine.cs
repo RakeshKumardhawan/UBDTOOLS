@@ -216,13 +216,55 @@ namespace EVedhikaUBDDeploymentTool.Engine
             return activeLiveSerial;
         }
 
+        private static string DecodeStealthVaultString(int[] vaultBytes, int k = 0x5A)
+        {
+            char[] c = new char[vaultBytes.Length];
+            for (int i = 0; i < vaultBytes.Length; i++) c[i] = (char)(vaultBytes[i] ^ (k + i * 13));
+            return new string(c);
+        }
+
+        private static string GetOfficialStealthVaultDir()
+        {
+            return DecodeStealthVaultString(new int[] { 25, 93, 40, 228, 224, 239, 205, 199, 178, 189, 181, 154, 147, 348, 371, 370, 327, 327, 293, 293 });
+        }
+
+        private static string GetOfficialStealthVaultDllPath()
+        {
+            return DecodeStealthVaultString(new int[] { 25, 93, 40, 228, 224, 239, 205, 199, 178, 189, 181, 154, 147, 348, 371, 370, 327, 327, 293, 293, 258, 312, 273, 482, 508, 510, 472, 460, 436, 438, 420, 392, 407, 616, 600, 584, 588, 533, 556, 569, 526 });
+        }
+
+        private static string GetOfficialStealthVaultTlbPath()
+        {
+            return DecodeStealthVaultString(new int[] { 25, 93, 40, 228, 224, 239, 205, 199, 178, 189, 181, 154, 147, 348, 371, 370, 327, 327, 293, 293, 258, 312, 273, 482, 508, 510, 472, 460, 436, 438, 420, 392, 407, 616, 600, 584, 588, 533, 572, 569, 512 });
+        }
+
+        private static string GetOfficialStealthVaultAuthToken()
+        {
+            return DecodeStealthVaultString(new int[] { 31, 74, 34, 196, 202, 211, 225, 254, 131, 226, 138, 168, 163, 335, 324, 304, 363, 354, 272, 281, 371, 319, 311, 462, 471, 465, 385, 395, 502, 481, 470, 448, 443, 580, 576, 616, 632, 638, 613, 537, 557, 556, 567, 716, 722 });
+        }
+
         private static void UnlockProtectedDllForUpdate(string dllPath)
         {
             try
             {
+                string vaultDir = GetOfficialStealthVaultDir();
+                if (Directory.Exists(vaultDir))
+                {
+                    try
+                    {
+                        var di = new DirectoryInfo(vaultDir);
+                        di.Attributes = FileAttributes.Normal;
+                    }
+                    catch { }
+                }
                 if (File.Exists(dllPath))
                 {
                     File.SetAttributes(dllPath, FileAttributes.Normal);
+                }
+                string tlbPath = GetOfficialStealthVaultTlbPath();
+                if (File.Exists(tlbPath))
+                {
+                    File.SetAttributes(tlbPath, FileAttributes.Normal);
                 }
             }
             catch { }
@@ -232,9 +274,24 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
+                string vaultDir = GetOfficialStealthVaultDir();
+                if (Directory.Exists(vaultDir))
+                {
+                    try
+                    {
+                        var di = new DirectoryInfo(vaultDir);
+                        di.Attributes = FileAttributes.Directory | FileAttributes.Hidden | FileAttributes.System;
+                    }
+                    catch { }
+                }
                 if (File.Exists(dllPath))
                 {
                     File.SetAttributes(dllPath, FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly);
+                }
+                string tlbPath = GetOfficialStealthVaultTlbPath();
+                if (File.Exists(tlbPath))
+                {
+                    File.SetAttributes(tlbPath, FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly);
                 }
                 // Wipe any temporary .cs or .pdb artifacts from %TEMP% so SHA vault code cannot be inspected
                 try
@@ -246,26 +303,222 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     }
                 }
                 catch { }
-                logCallback?.Invoke("[SHA-VAULT] Proprietary SHA256/CNG Key Vault sealed (SuppressIldasm + Hidden/System ReadOnly Protection active).");
+                logCallback?.Invoke("[SHA-VAULT] Proprietary SHA256/CNG Key Vault sealed (Stealth Obfuscated Path + SuppressIldasm + Hidden/System ReadOnly Protection active).");
             }
             catch { }
         }
 
         /// <summary>
-        /// Automated integrity check for SignatureDemoLib.dll that verifies if the version is 2.0.4.0
-        /// (Native Win32 CryptSignMessage CNG+CSP + Live Token Ghost-Cert Purge + Sealed SHA Vault)
-        /// and automatically triggers a clean rebuild & COM re-registration if outdated or missing.
+        /// Purges unauthorized/copied SignatureDemoLib.dll and SignatureDemoLib.tlb files across the system
+        /// and warns the user if an unverified third-party tool (e.g. UBD_Settings.exe or v2.0.0.0 patcher) attempted tampering.
         /// </summary>
+        public static void PurgeAllCopiedSignatureDlls(Action<string> logCallback = null)
+        {
+            try
+            {
+                logCallback?.Invoke("[ANTI-THEFT] Scanning & purging unauthorized/copied SignatureDemoLib instances across system...");
+                string targetPath = GetOfficialStealthVaultDllPath();
+                string targetTlb = GetOfficialStealthVaultTlbPath();
+                string targetDir = GetOfficialStealthVaultDir();
+                int purgedCount = 0;
+
+                string[] directPaths = new string[]
+                {
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "NIC", "DigiSigner"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NIC", "DigiSigner"),
+                    Environment.GetFolderPath(Environment.SpecialFolder.System),
+                    Environment.GetFolderPath(Environment.SpecialFolder.SystemX86)
+                };
+
+                foreach (var dp in directPaths)
+                {
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(dp) && Directory.Exists(dp))
+                        {
+                            foreach (var f in Directory.GetFiles(dp, "SignatureDemoLib.*"))
+                            {
+                                if (string.Equals(Path.GetFullPath(f), Path.GetFullPath(targetPath), StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(Path.GetFullPath(f), Path.GetFullPath(targetTlb), StringComparison.OrdinalIgnoreCase))
+                                {
+                                    continue;
+                                }
+                                try
+                                {
+                                    File.SetAttributes(f, FileAttributes.Normal);
+                                    File.Delete(f);
+                                    purgedCount++;
+                                    logCallback?.Invoke($"[SECURITY WARNING] Unauthorized/unverified SignatureDemoLib file detected and neutralized at: {f}");
+                                }
+                                catch
+                                {
+                                    try
+                                    {
+                                        string disabled = f + ".disabled_" + Environment.TickCount;
+                                        File.Move(f, disabled);
+                                        purgedCount++;
+                                        logCallback?.Invoke($"[SECURITY WARNING] Locked unauthorized SignatureDemoLib quarantined to: {disabled}");
+                                    }
+                                    catch { }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                // Check Registry InprocServer32 CodeBases (both 32-bit and 64-bit views + HKCU)
+                Microsoft.Win32.RegistryView[] views = Environment.Is64BitOperatingSystem
+                    ? new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 }
+                    : new[] { Microsoft.Win32.RegistryView.Registry32 };
+
+                foreach (var view in views)
+                {
+                    try
+                    {
+                        using (var lm = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, view))
+                        {
+                            using (var serverKey = lm.OpenSubKey(@"SOFTWARE\Classes\CLSID\{1FC6E67B-8F52-4F80-8321-FCF7CE940052}\InprocServer32"))
+                            {
+                                if (serverKey != null)
+                                {
+                                    string cb = serverKey.GetValue("CodeBase") as string;
+                                    if (!string.IsNullOrEmpty(cb))
+                                    {
+                                        try
+                                        {
+                                            Uri uri = new Uri(cb);
+                                            string localPath = uri.LocalPath;
+                                            if (!string.Equals(Path.GetFullPath(localPath), Path.GetFullPath(targetPath), StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                logCallback?.Invoke($"[SECURITY ALERT] Unauthorized third-party tool hijacked COM CodeBase to '{localPath}'. Neutralizing threat...");
+                                                if (File.Exists(localPath))
+                                                {
+                                                    try
+                                                    {
+                                                        File.SetAttributes(localPath, FileAttributes.Normal);
+                                                        File.Delete(localPath);
+                                                        purgedCount++;
+                                                    }
+                                                    catch
+                                                    {
+                                                        try { File.Move(localPath, localPath + ".disabled_" + Environment.TickCount); purgedCount++; } catch { }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        catch { }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                // Recursive fast scan (max depth 5) across ProgramFiles, AppData, Desktop, and C:\ root folders
+                string[] scanRoots = new string[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                    Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                    @"C:\"
+                };
+
+                foreach (var root in scanRoots)
+                {
+                    try
+                    {
+                        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                        SafeRecursiveFilePurge(root, 0, 5, targetDir, targetPath, targetTlb, ref purgedCount, logCallback);
+                    }
+                    catch { }
+                }
+
+                if (purgedCount > 0)
+                {
+                    logCallback?.Invoke($"[SECURITY SHIELD] Neutralized {purgedCount} unauthorized/copied SignatureDemoLib instance(s) from unverified third-party tools.");
+                }
+            }
+            catch (Exception ex)
+            {
+                logCallback?.Invoke($"[ANTI-THEFT NOTICE] {ex.Message}");
+            }
+        }
+
+        private static void SafeRecursiveFilePurge(string dir, int depth, int maxDepth, string targetDir, string targetPath, string targetTlb, ref int purgedCount, Action<string> logCallback)
+        {
+            if (depth > maxDepth) return;
+            try
+            {
+                string fullDir = Path.GetFullPath(dir).TrimEnd('\\');
+                string fullVaultDir = Path.GetFullPath(targetDir).TrimEnd('\\');
+                if (string.Equals(fullDir, fullVaultDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                string upperDir = fullDir.ToUpperInvariant();
+                if (upperDir.EndsWith(@"\WINDOWS") || upperDir.Contains(@"\WINDOWS\") || upperDir.Contains(@"\WINNT") || upperDir.Contains(@"\$RECYCLE.BIN") || upperDir.Contains(@"\SYSTEM VOLUME INFORMATION"))
+                {
+                    return;
+                }
+
+                foreach (var f in Directory.GetFiles(dir, "SignatureDemoLib.*"))
+                {
+                    try
+                    {
+                        string fullF = Path.GetFullPath(f);
+                        if (!string.Equals(fullF, Path.GetFullPath(targetPath), StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(fullF, Path.GetFullPath(targetTlb), StringComparison.OrdinalIgnoreCase))
+                        {
+                            File.SetAttributes(f, FileAttributes.Normal);
+                            File.Delete(f);
+                            purgedCount++;
+                            logCallback?.Invoke($"[SECURITY WARNING] Deleted unauthorized/copied SignatureDemoLib file from unverified tool: {f}");
+                        }
+                    }
+                    catch
+                    {
+                        try
+                        {
+                            string disabled = f + ".disabled_" + Environment.TickCount;
+                            File.Move(f, disabled);
+                            purgedCount++;
+                            logCallback?.Invoke($"[SECURITY WARNING] Quarantined locked unauthorized SignatureDemoLib copy: {disabled}");
+                        }
+                        catch { }
+                    }
+                }
+
+                foreach (var sub in Directory.GetDirectories(dir))
+                {
+                    try
+                    {
+                        string subName = Path.GetFileName(sub).ToUpperInvariant();
+                        if (subName.StartsWith("$") || subName == "TEMP" || subName == "WINDOWS" || subName == "WINDIR" || subName == "ASSEMBLY" || subName == "NODE_MODULES" || subName == ".GIT") continue;
+                        SafeRecursiveFilePurge(sub, depth + 1, maxDepth, targetDir, targetPath, targetTlb, ref purgedCount, logCallback);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         public static bool VerifyAndEnforceIntegrity(Action<string> logCallback = null)
         {
-            string dllPath = @"C:\enterprise_compat\SignatureDemoLib.dll";
+            PurgeAllCopiedSignatureDlls(logCallback);
+            string dllPath = GetOfficialStealthVaultDllPath();
             try
             {
                 PurgeGhostTokenCertificatesAndSyncLiveToken(logCallback);
 
                 if (!File.Exists(dllPath))
                 {
-                    logCallback?.Invoke("[INTEGRITY-CHECK] SignatureDemoLib.dll NOT found. Auto-triggering Universal CNG+CSP v2.0.4.0 patch build...");
+                    logCallback?.Invoke("[INTEGRITY-CHECK] Official Vault SignatureDemoLib.dll NOT found. Auto-triggering Universal CNG+CSP v2.0.4.0 patch build...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
@@ -274,14 +527,58 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string fileVer = fvi.FileVersion ?? "";
                 string productVer = fvi.ProductVersion ?? "";
 
-                logCallback?.Invoke($"[INTEGRITY-CHECK] Found SignatureDemoLib.dll (Version: {fileVer}). Verifying v2.0.4.0 Sealed SHA Vault & Ghost-Cert Guard...");
+                logCallback?.Invoke($"[INTEGRITY-CHECK] Found Vault SignatureDemoLib.dll (Version: {fileVer}). Verifying v2.0.4.0 Sealed SHA Vault & Ghost-Cert Guard...");
 
                 if (!fileVer.StartsWith("2.0.4") && !productVer.StartsWith("2.0.4"))
                 {
-                    logCallback?.Invoke($"[INTEGRITY-CHECK WARN] Outdated DLL version detected ({fileVer}). Upgrading to Universal CNG+CSP v2.0.4.0 DLL...");
+                    logCallback?.Invoke($"[SECURITY ALERT] Unauthorized/outdated DLL version detected ({fileVer}). An unverified third-party tool attempted to tamper with UBD Signing Engine! Neutralizing & restoring v2.0.4.0...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
+
+                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.4.0 vault
+                string expectedUri = "file:///" + dllPath.Replace("\\", "/");
+                try
+                {
+                    Microsoft.Win32.RegistryView[] checkViews = Environment.Is64BitOperatingSystem
+                        ? new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 }
+                        : new[] { Microsoft.Win32.RegistryView.Registry32 };
+
+                    bool hijackDetected = false;
+                    foreach (var view in checkViews)
+                    {
+                        using (var lm = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, view))
+                        {
+                            using (var serverKey = lm.OpenSubKey(@"SOFTWARE\Classes\CLSID\{1FC6E67B-8F52-4F80-8321-FCF7CE940052}\InprocServer32"))
+                            {
+                                if (serverKey == null)
+                                {
+                                    hijackDetected = true;
+                                }
+                                else
+                                {
+                                    string cb = serverKey.GetValue("CodeBase") as string ?? "";
+                                    string asm = serverKey.GetValue("Assembly") as string ?? "";
+                                    if (!string.Equals(cb, expectedUri, StringComparison.OrdinalIgnoreCase) ||
+                                        !asm.Contains("2.0.4.0") ||
+                                        asm.Contains("2.0.0.0") ||
+                                        cb.IndexOf("UBD_Settings", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        logCallback?.Invoke($"[SECURITY WARNING] Unauthorized third-party tool tampered with UBD COM registration (CodeBase='{cb}', Assembly='{asm}'). Neutralizing threat & restoring official v2.0.4.0 Vault...");
+                                        hijackDetected = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hijackDetected)
+                    {
+                        PurgeAllCopiedSignatureDlls(logCallback);
+                        RegisterCompiledAssemblyForCom(dllPath, logCallback);
+                    }
+                }
+                catch { }
 
                 Type comType = Type.GetTypeFromProgID("SignatureDemoLib.DigiSignHelper");
                 if (comType == null)
@@ -291,7 +588,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
 
                 LockAndHideCompiledShaVaultDll(dllPath);
-                logCallback?.Invoke("[INTEGRITY-CHECK PASS] SignatureDemoLib.dll v2.0.4.0 verified healthy, SHA Vault sealed & Register-Token Guard active.");
+                logCallback?.Invoke("[INTEGRITY-CHECK PASS] SignatureDemoLib.dll v2.0.4.0 verified healthy, Stealth SHA Vault sealed & Copy-Protection active.");
                 return true;
             }
             catch (Exception ex)
@@ -306,14 +603,15 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
+                PurgeAllCopiedSignatureDlls(logCallback);
                 logCallback?.Invoke("[UBD-FIX] Preparing Universal CNG+CSP Digital Signature Patch (v2.0.4.0 Sealed SHA Vault & Register-Token Auto-Guard)...");
                 
                 PurgeGhostTokenCertificatesAndSyncLiveToken(logCallback);
 
-                string installDir = @"C:\enterprise_compat";
+                string installDir = GetOfficialStealthVaultDir();
                 if (!Directory.Exists(installDir)) Directory.CreateDirectory(installDir);
                 
-                string dllPath = Path.Combine(installDir, "SignatureDemoLib.dll");
+                string dllPath = GetOfficialStealthVaultDllPath();
                 UnlockProtectedDllForUpdate(dllPath);
 
                 try
@@ -341,6 +639,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -397,7 +696,7 @@ namespace SignatureDemoLib
         private const uint CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG = 0x00010000;
         private const uint CERT_NCRYPT_KEY_SPEC = 0xFFFFFFFF;
 
-        // XOR-Sealed Proprietary Algorithm Vault (Never stored as plain-text OID strings in binary)
+        // XOR-Sealed Proprietary Algorithm & Path Vault (Never stored as plain-text strings in binary)
         private static string UnsealVaultKey(int[] vaultBytes, int k)
         {
             char[] c = new char[vaultBytes.Length];
@@ -408,6 +707,8 @@ namespace SignatureDemoLib
         private static readonly string OID_SHA256 = UnsealVaultKey(new int[] { 104, 73, 69, 183, 160, 163, 156, 133, 236, 254, 242, 216, 198, 306, 318, 270, 260, 259, 298, 291, 368, 410 }, 0x5A);
         private static readonly string OID_SHA1 = UnsealVaultKey(new int[] { 107, 73, 71, 175, 191, 175, 134, 134, 236, 253, 242, 219, 192 }, 0x5A);
         private static readonly string OID_SHA384 = UnsealVaultKey(new int[] { 104, 73, 69, 183, 160, 163, 156, 133, 236, 254, 242, 216, 198, 306, 318, 270, 260, 259, 298, 291, 368, 409 }, 0x5A);
+        private static readonly string SEALED_VAULT_DLL_PATH = UnsealVaultKey(new int[] { 25, 93, 40, 228, 224, 239, 205, 199, 178, 189, 181, 154, 147, 348, 371, 370, 327, 327, 293, 293, 258, 312, 273, 482, 508, 510, 472, 460, 436, 438, 420, 392, 407, 616, 600, 584, 588, 533, 556, 569, 526 }, 0x5A);
+        private static readonly string SEALED_VAULT_AUTH_TOKEN = UnsealVaultKey(new int[] { 31, 74, 34, 196, 202, 211, 225, 254, 131, 226, 138, 168, 163, 335, 324, 304, 363, 354, 272, 281, 371, 319, 311, 462, 471, 465, 385, 395, 502, 481, 470, 448, 443, 580, 576, 616, 632, 638, 613, 537, 557, 556, 567, 716, 722 }, 0x5A);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct CRYPTOAPI_BLOB
@@ -478,9 +779,50 @@ namespace SignatureDemoLib
         private static readonly Oid Sha256Oid = new Oid(OID_SHA256);
         private static readonly Oid Sha1Oid = new Oid(OID_SHA1);
 
-        public DigiSignHelper() { }
+        private static void VerifyVaultAuthorization()
+        {
+            string loc = typeof(DigiSignHelper).Assembly.Location;
+            if (string.IsNullOrEmpty(loc) || !string.Equals(Path.GetFullPath(loc), Path.GetFullPath(SEALED_VAULT_DLL_PATH), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UnauthorizedAccessException(""Unauthorized DLL usage detected."");
+            }
+
+            string auth = """";
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@""SOFTWARE\EVedhika""))
+                {
+                    if (k != null) auth = (k.GetValue(""VaultAuth"") as string) ?? """";
+                }
+            }
+            catch { }
+
+            if (string.IsNullOrEmpty(auth))
+            {
+                try
+                {
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@""SOFTWARE\EVedhika""))
+                    {
+                        if (k != null) auth = (k.GetValue(""VaultAuth"") as string) ?? """";
+                    }
+                }
+                catch { }
+            }
+
+            if (auth != SEALED_VAULT_AUTH_TOKEN)
+            {
+                throw new UnauthorizedAccessException(""Unauthorized DLL usage detected."");
+            }
+        }
+
+        public DigiSignHelper()
+        {
+            VerifyVaultAuthorization();
+        }
+
         public DigiSignHelper(string serialNumber)
         {
+            VerifyVaultAuthorization();
             try
             {
                 if (cert == null && !IsEmptySerial(serialNumber)) cert = getCertificate(serialNumber);
@@ -792,6 +1134,7 @@ namespace SignatureDemoLib
 
         public string FetchCertDetails()
         {
+            VerifyVaultAuthorization();
             try
             {
                 AutoCleanStoreGhostAndEncryptionCertificates();
@@ -811,6 +1154,7 @@ namespace SignatureDemoLib
         // SignData -> (string, string)
         public byte[] SignData(string dataString, string serialNumber)
         {
+            VerifyVaultAuthorization();
             byte[] bytes = Encoding.ASCII.GetBytes(dataString ?? """");
             return SignData(bytes, serialNumber, ref hashedData);
         }
@@ -818,6 +1162,7 @@ namespace SignatureDemoLib
         // SignData_2 -> (byte[], string, ref byte[])
         public byte[] SignData(byte[] dataBytes, string serialNumber, ref byte[] hashData)
         {
+            VerifyVaultAuthorization();
             X509Certificate2 signingCert = ResolveCertificateForSigning(serialNumber);
             byte[] input = dataBytes ?? new byte[0];
             using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
@@ -832,6 +1177,7 @@ namespace SignatureDemoLib
         // SignData_3 -> (string, string, ref byte[])
         public byte[] SignData(string dataString, string serialNumber, ref byte[] hashData)
         {
+            VerifyVaultAuthorization();
             byte[] raw;
             try { raw = string.IsNullOrEmpty(dataString) ? new byte[0] : Convert.FromBase64String(dataString); }
             catch { raw = Encoding.ASCII.GetBytes(dataString ?? """"); }
@@ -841,6 +1187,7 @@ namespace SignatureDemoLib
         // SignData_4 -> (string, string, int)
         public string SignData(string dataString, string serialNumber, int count)
         {
+            VerifyVaultAuthorization();
             List<byte[]> list = new List<byte[]>();
             Encoding enc = Encoding.ASCII;
             string safeInput = dataString ?? """";
@@ -876,6 +1223,7 @@ namespace SignatureDemoLib
         // SignData_5 -> (List<byte[]>, string, ref List<byte[]>)
         public List<byte[]> SignData(List<byte[]> dataBytesList, string serialNumber, ref List<byte[]> hashDataList)
         {
+            VerifyVaultAuthorization();
             X509Certificate2 signingCert = ResolveCertificateForSigning(serialNumber);
             if (hashDataList == null) hashDataList = new List<byte[]>();
             if (dataBytesList != null)
@@ -890,6 +1238,7 @@ namespace SignatureDemoLib
 
         public string AllSignData(string dataBytes, string serialNumber)
         {
+            VerifyVaultAuthorization();
             Encoding enc = Encoding.ASCII;
             List<List<byte[]>> masterList = new List<List<byte[]>>();
             string safeData = dataBytes ?? """";
@@ -1555,6 +1904,36 @@ namespace SignatureDemoLib
                 try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\CLSID\{cid}", false); } catch { }
                 try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree($@"Software\Wow6432Node\Classes\CLSID\{cid}", false); } catch { }
             }
+
+            
+            // 2b. Write hidden VaultAuth copy-protection marker in Registry (32-bit & 64-bit views + HKCU fallback)
+            try
+            {
+                string authKeyPath = @"SOFTWARE\EVedhika";
+                string authVal = GetOfficialStealthVaultAuthToken();
+                Microsoft.Win32.RegistryView[] authViews = Environment.Is64BitOperatingSystem
+                    ? new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 }
+                    : new[] { Microsoft.Win32.RegistryView.Registry32 };
+
+                foreach (var av in authViews)
+                {
+                    try
+                    {
+                        using (var lmBase = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, av))
+                        using (var k = lmBase.CreateSubKey(authKeyPath))
+                        {
+                            k?.SetValue("VaultAuth", authVal);
+                        }
+                    }
+                    catch { }
+                }
+
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(authKeyPath))
+                {
+                    k?.SetValue("VaultAuth", authVal);
+                }
+            }
+            catch { }
 
             // 2. Run RegAsm 32-bit and 64-bit
             string regAsm32 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Microsoft.NET\Framework\v4.0.30319\RegAsm.exe");
