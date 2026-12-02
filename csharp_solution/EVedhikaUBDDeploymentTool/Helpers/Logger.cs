@@ -1638,5 +1638,14 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             }
             return request;
         }
+        private static string EscapeHtml(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            return text.Replace("&", "&amp;")
+                       .Replace("<", "&lt;")
+                       .Replace(">", "&gt;")
+                       .Replace("\"", "&quot;")
+                       .Replace("'", "&#39;");
+        }
     }
 }
