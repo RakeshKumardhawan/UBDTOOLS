@@ -237,7 +237,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
         <div className="mt-2 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-300">
-          <span>🛡️ Register Token Error Auto-Clear: ACTIVE (Ghost/Encryption Cert Purge v2.0.4.0)</span>
+          <span>🛡️ Register Token Error Auto-Clear: ACTIVE (Ghost/Encryption Cert Purge v2.0.5.0)</span>
           <span>🔒 SHA Key Vault: SEALED (Anti-Extraction) | 🚨 Uninstall Report Alert: ACTIVE | Checked: {lastUbdCheckTime}</span>
         </div>
       </div>

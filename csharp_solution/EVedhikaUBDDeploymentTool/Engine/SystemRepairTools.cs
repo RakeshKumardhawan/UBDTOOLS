@@ -40,7 +40,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 RegistryManager.ConfigureActiveXAndTLS();
 
                 // 5. Register SmartCard CSPs + Rebuild Universal CNG+CSP COM-Safe SignatureDemoLib.dll + Heal ActiveX & CAPICOM safely
-                logCallback("Rebuilding Universal CNG+CSP Anti-Tamper COM-Safe Signature Engine (v2.0.3.0) and repairing ActiveX / CAPICOM...");
+                logCallback("Rebuilding Universal CNG+CSP Anti-Tamper COM-Safe Signature Engine (v2.0.5.0) and repairing ActiveX / CAPICOM...");
                 DriverInstaller.RegisterSmartCardAndCspProviders();
                 UBDSigningFixEngine.ApplyUniversalTokenFix(logCallback);
                 DriverInstaller.RegisterActiveXComponents();

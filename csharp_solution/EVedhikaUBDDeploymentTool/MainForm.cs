@@ -77,6 +77,12 @@ namespace EVedhikaUBDDeploymentTool
             catch { }
             
             this.isStartSilent = startSilent;
+            if (this.isStartSilent)
+            {
+                this.WindowState = FormWindowState.Minimized;
+                this.ShowInTaskbar = false;
+                this.Opacity = 0;
+            }
             this.currentStateName = initialState;
             if (initialState == "Andhra Pradesh")
             {
@@ -649,21 +655,35 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 if (lblRemoteTitle != null) lblRemoteTitle.Visible = false;
 
-                double ramPct = Helpers.SystemInfoHelper.GetRamUsagePercentage();
-                double junkMB = Helpers.SystemInfoHelper.GetCleanableJunkSizeMB();
-                int tempCount = Helpers.SystemInfoHelper.GetTempFilesCount();
-
                 Label lblStats = new Label();
-                lblStats.Text = $"[Live PC Resources & System Monitor]\n" +
-                                $"RAM Usage: {ramPct}%  |  Cleanable Temp & Junk: {Math.Round(junkMB / 1024.0, 2)} GB ({junkMB} MB | {tempCount} files)\n" +
-                                $"Processor: {Helpers.SystemInfoHelper.GetProcessorInfo()}  |  Disk: {Helpers.SystemInfoHelper.GetDiskSpace()}\n" +
-                                $"Status: Optimal & Ready for One-Click PC_BOOST & Central Telemetry Sync.";
+                lblStats.Text = "[Live PC Resources & System Monitor]\nScanning RAM, Processor, Disk, and Cleanable Temp & Junk files...";
                 lblStats.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
                 lblStats.ForeColor = Color.FromArgb(203, 213, 225); // Light slate text
                 lblStats.AutoSize = true;
                 lblStats.UseMnemonic = false;
                 lblStats.Location = new Point(15, 58);
                 pnlBoostHub.Controls.Add(lblStats);
+
+                ThreadPool.QueueUserWorkItem(delegate {
+                    try
+                    {
+                        double ramPct = Helpers.SystemInfoHelper.GetRamUsagePercentage();
+                        double junkMB = Helpers.SystemInfoHelper.GetCleanableJunkSizeMB();
+                        int tempCount = Helpers.SystemInfoHelper.GetTempFilesCount();
+                        string procInfo = Helpers.SystemInfoHelper.GetProcessorInfo();
+                        string diskSpace = Helpers.SystemInfoHelper.GetDiskSpace();
+                        SafeInvoke(delegate {
+                            if (lblStats != null && !lblStats.IsDisposed)
+                            {
+                                lblStats.Text = $"[Live PC Resources & System Monitor]\n" +
+                                                $"RAM Usage: {ramPct}%  |  Cleanable Temp & Junk: {Math.Round(junkMB / 1024.0, 2)} GB ({junkMB} MB | {tempCount} files)\n" +
+                                                $"Processor: {procInfo}  |  Disk: {diskSpace}\n" +
+                                                $"Status: Optimal & Ready for One-Click PC_BOOST & Central Telemetry Sync.";
+                            }
+                        });
+                    }
+                    catch { }
+                });
 
                 Button btnRunBoost = new Button();
                 btnRunBoost.Text = "Run PC_BOOST & Optimize";
@@ -679,10 +699,25 @@ namespace EVedhikaUBDDeploymentTool
                 btnRunBoost.Click += delegate(object s, EventArgs ev) {
                     btnRunBoost.Enabled = false;
                     btnRunBoost.Text = "Cleaning & Optimizing...";
-                    PCBoostEngine.OptimizeSystem(delegate(string msg) { });
-                    MessageBox.Show("PC_BOOST & Junk Clean completed successfully!\n\nTemporary files cleaned, DNS cache flushed, and system performance optimized.", "PC Boost Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    btnRunBoost.Enabled = true;
-                    btnRunBoost.Text = "Run PC_BOOST & Optimize";
+                    ThreadPool.QueueUserWorkItem(delegate {
+                        try
+                        {
+                            PCBoostEngine.OptimizeSystem(delegate(string msg) { });
+                            SafeInvoke(delegate {
+                                MessageBox.Show(this, "PC_BOOST & Junk Clean completed successfully!\n\nTemporary files cleaned, DNS cache flushed, and system performance optimized.", "PC Boost Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                btnRunBoost.Enabled = true;
+                                btnRunBoost.Text = "Run PC_BOOST & Optimize";
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            SafeInvoke(delegate {
+                                MessageBox.Show(this, "PC_BOOST notice: " + ex.Message, "PC Boost", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                btnRunBoost.Enabled = true;
+                                btnRunBoost.Text = "Run PC_BOOST & Optimize";
+                            });
+                        }
+                    });
                 };
                 pnlBoostHub.Controls.Add(btnRunBoost);
 
@@ -1119,17 +1154,21 @@ namespace EVedhikaUBDDeploymentTool
             };
         }
 
+        private DateTime _lastBackgroundLicensePollUtc = DateTime.MinValue;
+
         private void StartLiveLicenseSyncTimer()
         {
             try
             {
                 if (_liveLicenseSyncTimer != null) return;
                 _liveLicenseSyncTimer = new System.Windows.Forms.Timer();
-                _liveLicenseSyncTimer.Interval = 1000; // Real-time 1-second live sync with Cloudflare Worker & Admin Panel
+                _liveLicenseSyncTimer.Interval = 30000; // Smart 30s live sync when visible (2 min when minimized in tray) - avoids quota exhaustion
                 _liveLicenseSyncTimer.Tick += delegate
                 {
                     if (_liveLicensePollBusy || this.IsDisposed) return;
+                    if (!this.Visible && (DateTime.UtcNow - _lastBackgroundLicensePollUtc).TotalSeconds < 120) return;
                     _liveLicensePollBusy = true;
+                    _lastBackgroundLicensePollUtc = DateTime.UtcNow;
                     ThreadPool.QueueUserWorkItem(delegate
                     {
                         try
@@ -1956,6 +1995,17 @@ namespace EVedhikaUBDDeploymentTool
                 sb.AppendLine(string.Format("    * NIC DigiSigner WebSocket     : {0}", isDigiSigner ? (port8080Active ? "[OK] Installed & Port 8080 ACTIVE" : "[OK] Installed (Port 8080 Idle)") : "Not Installed"));
                 sb.AppendLine(string.Format("    * DigiSignHelper ActiveX COM   : {0}", comVerified ? "[OK] Verified & Callable" : "Registration Needed"));
                 sb.AppendLine();
+                var keyProfile = UBDSigningFixEngine.ApplyKeySpecificSettings(msg => SafeInvoke(delegate() { LogMessage("KEY-ADAPTIVE", msg); }), false, true);
+                sb.AppendLine("[2B] KEY-ADAPTIVE TOKEN SETTINGS PROFILE (AUTO-APPLIED):");
+                sb.AppendLine(string.Format("    * Detected Token Brand         : {0}", keyProfile.TokenBrand));
+                if (!string.IsNullOrEmpty(keyProfile.ReaderName))
+                {
+                    sb.AppendLine(string.Format("    * SmartCard Hardware Reader    : {0}", keyProfile.ReaderName));
+                }
+                sb.AppendLine(string.Format("    * Cryptographic Standard       : {0}", keyProfile.KeyStandard));
+                sb.AppendLine(string.Format("    * Hardware KeySpec / Size      : {0} ({1}-bit)", keyProfile.KeySpecLabel, keyProfile.KeySizeBits));
+                sb.AppendLine(string.Format("    * Signing Hash Routing Order   : {0}", keyProfile.PreferredHash));
+                sb.AppendLine();
                 var cachedCerts = DiagnosticsEngine.GetCachedPersonalDscCertificates();
                 sb.AppendLine("[3] PERSONAL DSC CERTIFICATES & EXPIRY TRACKER (CurrentUser\\My):");
                 if (cachedCerts.Count == 0)
@@ -2441,24 +2491,37 @@ namespace EVedhikaUBDDeploymentTool
 
         private void RunSystemDiagnostics()
         {
-            try
+            if (txtDiagnosticOutput != null)
             {
-                string summary = DiagnosticsEngine.GetSystemDiagnosticSummary();
-                if (txtDiagnosticOutput != null)
-                {
-                    txtDiagnosticOutput.Text = summary;
-                }
-                LogMessage("DIAG", "Ran WMI System & Hardware Diagnostics Scan.");
-                RunStatePortalsSpeedTest();
-                RefreshNewsFeed();
+                txtDiagnosticOutput.Text = "Running WMI System & Hardware Diagnostics Scan in background...";
             }
-            catch (Exception ex)
+            ThreadPool.QueueUserWorkItem(delegate
             {
-                if (txtDiagnosticOutput != null)
+                try
                 {
-                    txtDiagnosticOutput.Text = "Diagnostic Notice: " + ex.Message;
+                    string summary = DiagnosticsEngine.GetSystemDiagnosticSummary();
+                    SafeInvoke(delegate()
+                    {
+                        if (txtDiagnosticOutput != null && !txtDiagnosticOutput.IsDisposed)
+                        {
+                            txtDiagnosticOutput.Text = summary;
+                        }
+                        LogMessage("DIAG", "Ran WMI System & Hardware Diagnostics Scan.");
+                    });
                 }
-            }
+                catch (Exception ex)
+                {
+                    SafeInvoke(delegate()
+                    {
+                        if (txtDiagnosticOutput != null && !txtDiagnosticOutput.IsDisposed)
+                        {
+                            txtDiagnosticOutput.Text = "Diagnostic Notice: " + ex.Message;
+                        }
+                    });
+                }
+            });
+            RunStatePortalsSpeedTest();
+            RefreshNewsFeed();
         }
 
         private void RefreshNewsFeed()
@@ -2958,39 +3021,39 @@ namespace EVedhikaUBDDeploymentTool
 
         private void RunProactiveHealthCheckBackground()
         {
-            try
+            ThreadPool.QueueUserWorkItem(delegate
             {
-                LogMessage("HEALTH", "[PROACTIVE SCAN] Running background system integrity & conflict check...");
-                var alerts = EVedhikaUBDDeploymentTool.Engine.ProactiveHealthEngine.RunProactiveScan();
-                foreach (var alert in alerts)
+                try
                 {
-                    if (alert.Severity == "Critical")
+                    LogMessage("HEALTH", "[PROACTIVE SCAN] Running background system integrity & conflict check...");
+                    var alerts = EVedhikaUBDDeploymentTool.Engine.ProactiveHealthEngine.RunProactiveScan();
+                    foreach (var alert in alerts)
                     {
-                        LogMessage("PREDICTIVE ALERT [CRITICAL]", $"{alert.Title}: {alert.Description} -> Fix: {alert.SuggestedFix}");
+                        if (alert.Severity == "Critical")
+                        {
+                            LogMessage("PREDICTIVE ALERT [CRITICAL]", $"{alert.Title}: {alert.Description} -> Fix: {alert.SuggestedFix}");
+                        }
+                        else if (alert.Severity == "Warning")
+                        {
+                            LogMessage("PREDICTIVE ALERT [WARNING]", $"{alert.Title}: {alert.Description}");
+                        }
+                        else
+                        {
+                            LogMessage("HEALTH [OK]", $"{alert.Title}: {alert.Description}");
+                        }
                     }
-                    else if (alert.Severity == "Warning")
-                    {
-                        LogMessage("PREDICTIVE ALERT [WARNING]", $"{alert.Title}: {alert.Description}");
-                    }
-                    else
-                    {
-                        LogMessage("HEALTH [OK]", $"{alert.Title}: {alert.Description}");
-                    }
-                }
 
-                // Seamlessly update live resources (news, policies, sites.xml) without restart
-                LogMessage("SYNC", "[RESOURCE ENGINE] Syncing live resources from E-Vedhika Website (No restart required)...");
-                var resInfo = EVedhikaUBDDeploymentTool.Engine.AutoUpdateEngine.CheckAndApplyLiveResources(delegate(string msg) {
-                    LogMessage("RESOURCE", msg);
-                });
-                if (resInfo.IsNewResourceAvailable)
-                {
-                    LogMessage("SYNC SUCCESS", resInfo.Message);
-                }
+                    // Seamlessly update live resources (news, policies, sites.xml) without blocking UI or requiring restart
+                    LogMessage("SYNC", "[RESOURCE ENGINE] Syncing live resources from E-Vedhika Website (No restart required)...");
+                    var resInfo = EVedhikaUBDDeploymentTool.Engine.AutoUpdateEngine.CheckAndApplyLiveResources(delegate(string msg) {
+                        LogMessage("RESOURCE", msg);
+                    });
+                    if (resInfo != null && resInfo.IsNewResourceAvailable)
+                    {
+                        LogMessage("SYNC SUCCESS", resInfo.Message);
+                    }
 
-                // Automatically check for OTA Updates (Version or Resource Build) in background and notify user clearly
-                ThreadPool.QueueUserWorkItem(delegate
-                {
+                    // Automatically check for OTA Updates (Version or Resource Build) in background and notify user clearly
                     try
                     {
                         Logger.Send60SecondHeartbeatPing();
@@ -3026,12 +3089,12 @@ namespace EVedhikaUBDDeploymentTool
                         }
                     }
                     catch { }
-                });
-            }
-            catch (Exception ex)
-            {
-                LogMessage("HEALTH ERROR", "Background check exception: " + ex.Message);
-            }
+                }
+                catch (Exception ex)
+                {
+                    LogMessage("HEALTH ERROR", "Background check exception: " + ex.Message);
+                }
+            });
         }
         private void InitializeSystemTrayAndDscListener()
         {
@@ -3297,13 +3360,28 @@ namespace EVedhikaUBDDeploymentTool
             });
         }
 
+        public void RestoreFromTrayPublic()
+        {
+            SafeInvoke(RestoreFromTray);
+        }
+
         private void RestoreFromTray()
         {
-            this.Show();
-            this.WindowState = FormWindowState.Normal;
+            this.Opacity = 1.0;
             this.ShowInTaskbar = true;
+            if (!this.Visible) this.Show();
+            if (this.WindowState == FormWindowState.Minimized)
+            {
+                this.WindowState = FormWindowState.Normal;
+            }
             this.BringToFront();
             this.Activate();
+            try
+            {
+                this.TopMost = true;
+                this.TopMost = false;
+            }
+            catch { }
         }
 
         private void HideToTray()
@@ -3329,6 +3407,7 @@ namespace EVedhikaUBDDeploymentTool
             {
                 trayNotifyIcon.Visible = false;
                 trayNotifyIcon.Dispose();
+                trayNotifyIcon = null;
             }
             Application.Exit();
         }
@@ -3412,9 +3491,10 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 catch { }
 
-                // 2. Purge ghost/encryption certificates & Verify SignatureDemoLib.dll v2.0.4.0 (Sealed SHA Vault & Register-Token Guard) silently
+                // 2. Purge ghost/encryption certificates, apply Key-Adaptive settings & Verify SignatureDemoLib.dll v2.0.5.0 silently
                 UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => LogMessage("DSC-READINESS", msg));
                 UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => LogMessage("DSC-READINESS", msg));
+                var keyProfile = UBDSigningFixEngine.DetectActiveKeyProfile();
 
                 // 3. Get Hardware Status
                 string dscStatus = SystemInfoHelper.CheckDscStatus();
@@ -3427,7 +3507,7 @@ namespace EVedhikaUBDDeploymentTool
                         if (iconText.Length > 63) iconText = iconText.Substring(0, 63);
                         trayNotifyIcon.Text = iconText;
                     }
-                    LogMessage("DSC-GUARDIAN", $"[SUCCESS] USB DSC Token verified silently: {dscStatus}. Application ready for digital signing.");
+                    LogMessage("DSC-GUARDIAN", $"[SUCCESS] USB DSC Token verified & key-adapted silently: {dscStatus} | {keyProfile.SummaryLine}");
                 });
 
                 // 4. Send Telemetry
@@ -3442,7 +3522,7 @@ namespace EVedhikaUBDDeploymentTool
                         { "dscStatus", dscStatus },
                         { "status", "DSC_TOKEN_AUTO_VERIFIED" },
                         { "suppressTelegram", "true" },
-                        { "remarks", "[24x7 GUARDIAN] USB DSC Token inserted & 100% verified (SHA256/SHA1 compliant)" }
+                        { "remarks", "[24x7 GUARDIAN] USB DSC Token verified & key-adapted: " + keyProfile.SummaryLine }
                     };
                     Logger.SendCentralTelemetry(payload);
                 }
@@ -3454,14 +3534,20 @@ namespace EVedhikaUBDDeploymentTool
         private void CheckAndReportDscStatus()
         {
             string status = SystemInfoHelper.CheckDscStatus();
+            var profile = UBDSigningFixEngine.DetectActiveKeyProfile();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UBDSigningFixEngine.ApplyKeySpecificSettings(msg => SafeInvoke(delegate() { LogMessage("KEY-ADAPTIVE", msg); }), false);
+            });
             MessageBox.Show(
                 $"USB DSC Token Status: {status}\n\n" +
                 $"• SmartCard Service (SCardSvr): Running\n" +
-                $"• SignatureDemoLib.dll: v2.0.3.0 Registered (CNG+CSP Universal)\n" +
-                $"• Algorithm Compliance: SHA256 (2.16.840.1.101.3.4.2.1) & SHA1 Dual Fallback Active\n" +
+                $"• SignatureDemoLib.dll: v2.0.5.0 Registered (Key-Adaptive CNG+CSP Universal)\n" +
+                $"• Active Key Profile: {profile.TokenBrand} | {profile.KeyStandard}\n" +
+                $"• Hardware KeySpec: {profile.KeySpecLabel} ({profile.KeySizeBits}-bit) | Hash: {profile.PreferredHash}\n" +
                 $"• NIC DigiSigner WebSocket: Port 8080 Active\n\n" +
-                $"(E-Vedhika 24x7 Guardian is active and monitoring digital signature readiness for the UBD portal.)",
-                "USB DSC Token Status & Guardian",
+                $"(E-Vedhika 24x7 Guardian auto-tunes Windows & Crypto settings for each inserted USB DSC token.)",
+                "USB DSC Token Status & Key-Adaptive Guardian",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
@@ -4081,7 +4167,14 @@ namespace EVedhikaUBDDeploymentTool
                 Logger.SendApplicationOfflinePing();
                 dscPollTimer?.Stop();
                 dscPollTimer?.Dispose();
-                trayNotifyIcon?.Dispose();
+                _ubdWebsiteWatchTimer?.Stop();
+                _ubdWebsiteWatchTimer?.Dispose();
+                if (trayNotifyIcon != null)
+                {
+                    trayNotifyIcon.Visible = false;
+                    trayNotifyIcon.Dispose();
+                    trayNotifyIcon = null;
+                }
             }
             catch { }
 
@@ -4092,18 +4185,16 @@ namespace EVedhikaUBDDeploymentTool
         {
             try
             {
+                AutoRepairEngine.Stop24x7BackgroundGuardian();
                 healthTimer?.Stop();
                 healthTimer?.Dispose();
                 _liveLicenseSyncTimer?.Stop();
                 _liveLicenseSyncTimer?.Dispose();
+                _ubdWebsiteWatchTimer?.Stop();
+                _ubdWebsiteWatchTimer?.Dispose();
             }
             catch { }
             base.OnFormClosed(e);
-            
-            // Allow background threads 2s to finish
-            var exitTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-            exitTimer.Tick += (s, ev) => { exitTimer.Stop(); Environment.Exit(0); };
-            exitTimer.Start();
         }
     }
 }

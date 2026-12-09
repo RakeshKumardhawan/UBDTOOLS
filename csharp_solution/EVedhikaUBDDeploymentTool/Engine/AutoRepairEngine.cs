@@ -20,22 +20,40 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string exePath = Application.ExecutablePath;
                 string appDir = AppDomain.CurrentDomain.BaseDirectory;
 
-                // 1. Add to Windows Startup Registry Keys (HKCU & HKLM) with -silent flag for 24x7 silent tray boot across Windows 7, 8, 10 & 11
-                using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                // 1. Add strictly ONE Windows Startup Registry entry (HKCU primary, HKLM fallback only) so Windows NEVER launches 2 copies at boot!
+                bool hkcuRegistered = false;
+                try
                 {
-                    if (runKey != null)
+                    using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                     {
-                        runKey.SetValue("EVedhikaUBDGuardian", string.Format("\"{0}\" -silent", exePath), RegistryValueKind.String);
-                        if (logCallback != null) logCallback("[AutoRepair] Registered 'EVedhikaUBDGuardian' (-silent mode) in Windows Startup Registry (HKCU\\...\\Run).");
+                        if (runKey != null)
+                        {
+                            runKey.SetValue("EVedhikaUBDGuardian", string.Format("\"{0}\" -silent", exePath), RegistryValueKind.String);
+                            hkcuRegistered = true;
+                            if (logCallback != null) logCallback("[AutoRepair] Registered 'EVedhikaUBDGuardian' (-silent mode) in HKCU Startup Registry.");
+                        }
                     }
                 }
+                catch { }
+
                 try
                 {
                     using (RegistryKey hklmRun = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true))
                     {
                         if (hklmRun != null)
                         {
-                            hklmRun.SetValue("EVedhikaUBDGuardian", string.Format("\"{0}\" -silent", exePath), RegistryValueKind.String);
+                            if (hkcuRegistered)
+                            {
+                                // Remove duplicate HKLM entry so Windows does NOT start 2 tray instances on boot
+                                if (hklmRun.GetValue("EVedhikaUBDGuardian") != null)
+                                {
+                                    hklmRun.DeleteValue("EVedhikaUBDGuardian", false);
+                                }
+                            }
+                            else
+                            {
+                                hklmRun.SetValue("EVedhikaUBDGuardian", string.Format("\"{0}\" -silent", exePath), RegistryValueKind.String);
+                            }
                         }
                     }
                 }

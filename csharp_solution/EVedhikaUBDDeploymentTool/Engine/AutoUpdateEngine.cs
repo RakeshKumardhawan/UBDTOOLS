@@ -17,8 +17,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R4";
-        public const string ResourceDate = "2026-12-03";
+        public const string CurrentResourceBuild = "2026.12.R5";
+        public const string ResourceDate = "2026-12-09";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
@@ -1757,12 +1757,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string prevBuild = "";
                 string currBuild = CurrentResourceBuild;
                 string relDate = ResourceDate;
-                string relNotes = "[NEW FEATURES v1.1.1 (2026.12.R2)]\n" +
+                string relNotes = $"[NEW FEATURES {CurrentVersion} ({CurrentResourceBuild})]\n" +
+                    "• SignatureDemoLib v2.0.5.0: Fixed 0x80091003 hash OID mismatch & added Key-Adaptive Token Settings per plugged-in DSC token\n" +
                     "• Permanent prevention of '2/2026 Please register the token number in Register Token' error via live token key check & Ghost Cert Auto-Purge\n" +
+                    "• Instant startup & zero background lag (async Proactive Health Check, throttled license sync, smart scan cache)\n" +
                     "• Live UBD Website Status (ONLINE / DOWN / CRASHED) on startup & 24x7 Guardian instant crash notifications\n" +
-                    "• Sealed SHA-256 Hardware Key Vault Protection & instant Uninstall Telemetry to Telegram & Admin Panel\n" +
-                    "• Real-Time Central Cloud Telemetry & Live PC Sync\n" +
-                    "• Accurate District & Mandal Selection (All 33 Telangana & 26 AP Districts)";
+                    "• Real-Time Central Cloud Telemetry & Accurate District / Mandal Selection";
 
                 bool isOtaJustCompleted = false;
                 bool isUpgradeDetected = false;

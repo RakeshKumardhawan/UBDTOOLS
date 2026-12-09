@@ -66,7 +66,7 @@ function MainAppContent() {
       const resolved = resolveRouteFromLocation(window.location.pathname, window.location.search, window.location.hash);
       if (resolved.tab) return resolved.tab as NavigationTab;
     }
-    return 'admin-portal';
+    return 'dashboard';
   });
   const [adminInitialSection, setAdminInitialSection] = useState<'reports' | 'payments'>(() => {
     if (typeof window !== 'undefined') {

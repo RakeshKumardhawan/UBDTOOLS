@@ -1,8 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 using EVedhikaUBDDeploymentTool.Engine;
 using EVedhikaUBDDeploymentTool.Helpers;
@@ -45,19 +47,25 @@ namespace EVedhikaUBDDeploymentTool
             {
                 // Attempt optional Administrator elevation once if not elevated (unless already attempted or running silently)
                 bool elevationAlreadyTried = false;
+                bool startSilent = false;
                 if (args != null)
                 {
                     foreach (string a in args)
                     {
-                        if (string.Equals(a, "--elevated-tried", StringComparison.OrdinalIgnoreCase))
+                        if (string.IsNullOrEmpty(a)) continue;
+                        string lower = a.Trim().ToLowerInvariant();
+                        if (lower == "--elevated-tried")
                         {
                             elevationAlreadyTried = true;
-                            break;
+                        }
+                        else if (lower == "-silent" || lower == "--silent" || lower == "/silent" || lower == "-autostart" || lower == "/autostart" || lower == "-background" || lower == "/background")
+                        {
+                            startSilent = true;
                         }
                     }
                 }
 
-                if (!IsAdministrator() && !elevationAlreadyTried)
+                if (!IsAdministrator() && !elevationAlreadyTried && !startSilent)
                 {
                     try
                     {
@@ -161,58 +169,175 @@ namespace EVedhikaUBDDeploymentTool
                     }
                 }
 
-                // Check for 24x7 Silent Startup / Background Auto-Start flag
-                bool startSilent = false;
-                if (args != null && args.Length > 0)
-                {
-                    foreach (string arg in args)
-                    {
-                        if (string.IsNullOrEmpty(arg)) continue;
-                        string lower = arg.Trim().ToLowerInvariant();
-                        if (lower == "-silent" || lower == "--silent" || lower == "/silent" || lower == "-autostart" || lower == "/autostart" || lower == "-background" || lower == "/background")
-                        {
-                            startSilent = true;
-                            break;
-                        }
-                    }
-                }
+                // 24x7 Silent Startup flag already parsed above before elevation check
 
-                // Ensure EVedhikaUBDGuardian is registered in Windows HKCU Startup Registry for 24x7 Auto-Boot
+                // Single-Instance Mutex & Restore-Window Signal (Prevents 7+ duplicate tray icons & brings minimized tray app to front on re-launch)
+                const string instanceMutexName = @"Local\EVedhikaUBDDeploymentTool_SingleInstance_Mutex_v1";
+                const string restoreEventName = @"Local\EVedhikaUBDDeploymentTool_RestoreWindow_Event_v1";
+
+                Mutex singleInstanceMutex = null;
+                EventWaitHandle restoreWindowEvent = null;
+                bool createdNewInstance = true;
+
                 try
                 {
-                    AutoRepairEngine.RegisterStartupAndShortcuts(null);
+                    var worldSid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+
+                    try
+                    {
+                        var mutexSec = new MutexSecurity();
+                        mutexSec.AddAccessRule(new MutexAccessRule(worldSid, MutexRights.FullControl, AccessControlType.Allow));
+                        singleInstanceMutex = new Mutex(true, instanceMutexName, out createdNewInstance, mutexSec);
+                    }
+                    catch
+                    {
+                        singleInstanceMutex = new Mutex(true, instanceMutexName, out createdNewInstance);
+                    }
+
+                    if (!createdNewInstance)
+                    {
+                        // Another live instance of E-Vedhika is already running!
+                        if (!startSilent)
+                        {
+                            // User clicked shortcut or launched manually -> signal existing tray/minimized instance to pop up cleanly!
+                            try
+                            {
+                                using (var ev = EventWaitHandle.OpenExisting(restoreEventName))
+                                {
+                                    ev.Set();
+                                }
+                            }
+                            catch { }
+                        }
+                        return;
+                    }
+
+                    try
+                    {
+                        var evSec = new EventWaitHandleSecurity();
+                        evSec.AddAccessRule(new EventWaitHandleAccessRule(worldSid, EventWaitHandleRights.FullControl, AccessControlType.Allow));
+                        bool evCreated;
+                        restoreWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, restoreEventName, out evCreated, evSec);
+                    }
+                    catch
+                    {
+                        try { restoreWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, restoreEventName); } catch { }
+                    }
+
+                    // Clean up any older pre-mutex zombie duplicate processes (from previous versions without Mutex)
+                    try
+                    {
+                        int myPid = Process.GetCurrentProcess().Id;
+                        string myProcName = Process.GetCurrentProcess().ProcessName;
+                        foreach (var p in Process.GetProcessesByName(myProcName))
+                        {
+                            try
+                            {
+                                if (p.Id != myPid)
+                                {
+                                    // Give tiny grace if just handing off, otherwise terminate legacy duplicate tray zombie
+                                    if (!p.HasExited)
+                                    {
+                                        p.Kill();
+                                    }
+                                }
+                            }
+                            catch { }
+                            finally
+                            {
+                                try { p.Dispose(); } catch { }
+                            }
+                        }
+                    }
+                    catch { }
                 }
                 catch { }
 
-                string selectedState = SystemInfoHelper.GetConfiguredState("Telangana");
-                bool profileAlreadyConfigured = SystemInfoHelper.IsOfficeProfileConfigured();
-
-                if (!startSilent && !profileAlreadyConfigured)
-                {
-                    // Show State Selection Dialog ONLY on first-time setup!
-                    using (var stateDialog = new StateSelectionDialog())
-                    {
-                        if (stateDialog.ShowDialog() == DialogResult.OK)
-                        {
-                            selectedState = stateDialog.SelectedState;
-                        }
-                        else
-                        {
-                            // User cancelled the initial setup wizard without completing
-                            return;
-                        }
-                    }
-                }
-
-                // Immediately dispatch Fleet Update Telemetry report to Reporting Receiver
                 try
                 {
-                    Logger.SendFleetUpdateReport();
-                }
-                catch { }
+                    // Ensure EVedhikaUBDGuardian is registered strictly once in Windows HKCU Startup Registry
+                    try
+                    {
+                        AutoRepairEngine.RegisterStartupAndShortcuts(null);
+                    }
+                    catch { }
 
-                // Launch main C# Windows Forms Window with elevated rights, selected state, and silent tray flag
-                Application.Run(new MainForm(selectedState, startSilent));
+                    string selectedState = SystemInfoHelper.GetConfiguredState("Telangana");
+                    bool profileAlreadyConfigured = SystemInfoHelper.IsOfficeProfileConfigured();
+
+                    if (!startSilent && !profileAlreadyConfigured)
+                    {
+                        // Show State Selection Dialog ONLY on first-time setup!
+                        using (var stateDialog = new StateSelectionDialog())
+                        {
+                            if (stateDialog.ShowDialog() == DialogResult.OK)
+                            {
+                                selectedState = stateDialog.SelectedState;
+                            }
+                            else
+                            {
+                                // User cancelled the initial setup wizard without completing
+                                return;
+                            }
+                        }
+                    }
+
+                    // Immediately dispatch Fleet Update Telemetry report to Reporting Receiver
+                    try
+                    {
+                        Logger.SendFleetUpdateReport();
+                    }
+                    catch { }
+
+                    var mainForm = new MainForm(selectedState, startSilent);
+
+                    // Listen for secondary normal launches and restore existing window to front immediately
+                    if (restoreWindowEvent != null)
+                    {
+                        var listenerThread = new Thread(delegate()
+                        {
+                            while (!mainForm.IsDisposed)
+                            {
+                                try
+                                {
+                                    if (restoreWindowEvent.WaitOne(1500))
+                                    {
+                                        if (!mainForm.IsDisposed)
+                                        {
+                                            mainForm.RestoreFromTrayPublic();
+                                        }
+                                    }
+                                }
+                                catch
+                                {
+                                    break;
+                                }
+                            }
+                        });
+                        listenerThread.IsBackground = true;
+                        listenerThread.Name = "SingleInstanceRestoreListener";
+                        listenerThread.Start();
+                    }
+
+                    // Launch main C# Windows Forms Window with elevated rights, selected state, and silent tray flag
+                    Application.Run(mainForm);
+                }
+                finally
+                {
+                    try { restoreWindowEvent?.Close(); } catch { }
+                    try
+                    {
+                        if (singleInstanceMutex != null)
+                        {
+                            if (createdNewInstance)
+                            {
+                                try { singleInstanceMutex.ReleaseMutex(); } catch { }
+                            }
+                            singleInstanceMutex.Dispose();
+                        }
+                    }
+                    catch { }
+                }
             }
             catch (Exception ex)
             {

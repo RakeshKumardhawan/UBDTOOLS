@@ -414,7 +414,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
           appVersion: r.appVersion || 'v1.1.1',
-          resourceBuild: r.resourceBuild || '2026.12.R2',
+          resourceBuild: r.resourceBuild || '2026.12.R5',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -532,7 +532,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
             district: r.district || 'Telangana',
             state: r.state || 'Telangana',
             appVersion: r.appVersion || 'v1.1.1',
-            resourceBuild: r.resourceBuild || '2026.12.R2',
+            resourceBuild: r.resourceBuild || '2026.12.R5',
             status: 'APP UNINSTALLED',
             details: r.details || r.remarks || 'Application uninstalled and system settings reverted.',
             uninstalledAt: r.timestampIst || r.timestampUtc || 'Recorded'
@@ -559,7 +559,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
           state: pc.state || existing?.state || 'Telangana',
           osVersion: pc.osVersion || 'Windows 10/11',
           appVersion: pc.appVersion || existing?.appVersion || 'v1.1.1',
-          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R2',
+          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R5',
           status: 'APP UNINSTALLED',
           details: existing?.details || pc.verification || 'Application uninstalled and system settings reverted.',
           uninstalledAt: existing?.uninstalledAt || pc.lastSeenAt || 'Recorded'
@@ -620,7 +620,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         district: 'Mancherial',
         state: 'Telangana',
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R2',
+        resourceBuild: '2026.12.R5',
         status: 'APP UNINSTALLED',
         appState: 'CLOSED',
         timestampIst: nowStr,
@@ -974,7 +974,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R2'
+        resourceBuild: '2026.12.R5'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -1025,7 +1025,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
         const appVersion = (extractField(block, ['Application Version']) || 'v1.1.1').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R2').slice(0, 48);
+        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R5').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
         const isUninstallBlock =
           block.toUpperCase().includes('UNINSTALLED ALERT') ||
@@ -1252,7 +1252,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R2'}
+              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R5'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -2559,7 +2559,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R2'})</span></div>
+                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R5'})</span></div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -2659,7 +2659,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R2)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R5)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.

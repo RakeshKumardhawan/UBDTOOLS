@@ -25,18 +25,27 @@ namespace EVedhikaUBDDeploymentTool.Engine
             // 1. Check DigiSigner Registry COM Object
             try
             {
-                using (RegistryKey key = Registry.ClassesRoot.OpenSubKey("DigiSignHelper.DigiSigner"))
+                bool comFound = false;
+                using (RegistryKey keyNew = Registry.ClassesRoot.OpenSubKey("SignatureDemoLib.DigiSignHelper"))
                 {
-                    if (key == null)
+                    if (keyNew != null) comFound = true;
+                }
+                if (!comFound)
+                {
+                    using (RegistryKey keyLegacy = Registry.ClassesRoot.OpenSubKey("DigiSignHelper.DigiSigner"))
                     {
-                        alerts.Add(new HealthAlert
-                        {
-                            Title = "DigiSignHelper COM Missing",
-                            Description = "NIC DigiSigner automation object not found in Registry. UBD portal signing will fail.",
-                            Severity = "Critical",
-                            SuggestedFix = "Run One-Click Deploy or Step 8 to auto-heal registry."
-                        });
+                        if (keyLegacy != null) comFound = true;
                     }
+                }
+                if (!comFound)
+                {
+                    alerts.Add(new HealthAlert
+                    {
+                        Title = "DigiSignHelper COM Missing",
+                        Description = "NIC DigiSigner automation object not found in Registry. UBD portal signing will fail.",
+                        Severity = "Critical",
+                        SuggestedFix = "Run One-Click Deploy or Step 8 to auto-heal registry."
+                    });
                 }
             }
             catch

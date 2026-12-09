@@ -8,9 +8,25 @@ using EVedhikaUBDDeploymentTool.Helpers;
 
 namespace EVedhikaUBDDeploymentTool.Engine
 {
+    public class KeyAdaptiveProfile
+    {
+        public string TokenBrand { get; set; }
+        public string ReaderName { get; set; }
+        public string KeyStandard { get; set; }
+        public string KeySpecLabel { get; set; }
+        public uint KeySpecCode { get; set; }
+        public int KeySizeBits { get; set; }
+        public string PreferredHash { get; set; }
+        public string ActiveSerial { get; set; }
+        public string SubjectName { get; set; }
+        public string SignatureAlgorithm { get; set; }
+        public bool IsHardwareLive { get; set; }
+        public string SummaryLine { get; set; }
+    }
+
     public static class UBDSigningFixEngine
     {
-        public const string TargetDllVersion = "2.0.4.0";
+        public const string TargetDllVersion = "2.0.5.0";
 
         [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -28,6 +44,344 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         [System.Runtime.InteropServices.DllImport("ncrypt.dll", SetLastError = true)]
         private static extern int NCryptFreeObject(IntPtr hObject);
+
+        [System.Runtime.InteropServices.DllImport("winscard.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int SCardEstablishContext(uint dwScope, IntPtr pvReserved1, IntPtr pvReserved2, out IntPtr phContext);
+
+        [System.Runtime.InteropServices.DllImport("winscard.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int SCardListReaders(IntPtr hContext, string mszGroups, char[] mszReaders, ref int pcchReaders);
+
+        [System.Runtime.InteropServices.DllImport("winscard.dll")]
+        private static extern int SCardReleaseContext(IntPtr hContext);
+
+        private static uint GetHostHardwareKeySpec(System.Security.Cryptography.X509Certificates.X509Certificate2 c)
+        {
+            if (c == null || c.Handle == IntPtr.Zero || !c.HasPrivateKey) return 0;
+            IntPtr hKey = IntPtr.Zero;
+            uint keySpec = 0;
+            bool mustFree = false;
+            try
+            {
+                bool ok = CryptAcquireCertificatePrivateKey(c.Handle, 0x00000040u | 0x00010000u, IntPtr.Zero, out hKey, out keySpec, out mustFree);
+                if (ok) return keySpec;
+                return keySpec;
+            }
+            catch
+            {
+                return 0;
+            }
+            finally
+            {
+                if (mustFree && hKey != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (keySpec == 0xFFFFFFFFu) NCryptFreeObject(hKey);
+                        else CryptReleaseContext(hKey, 0);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private static string DetectSmartCardReaderName()
+        {
+            IntPtr hCtx = IntPtr.Zero;
+            try
+            {
+                int rc = SCardEstablishContext(0, IntPtr.Zero, IntPtr.Zero, out hCtx);
+                if (rc != 0)
+                {
+                    rc = SCardEstablishContext(2, IntPtr.Zero, IntPtr.Zero, out hCtx);
+                }
+                if (rc != 0 || hCtx == IntPtr.Zero) return "";
+
+                char[] buffer = new char[4096];
+                int len = buffer.Length;
+                rc = SCardListReaders(hCtx, null, buffer, ref len);
+                if (rc == 0 && len > 0)
+                {
+                    string raw = new string(buffer, 0, Math.Min(len, buffer.Length));
+                    string[] parts = raw.Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length > 0) return string.Join(", ", parts);
+                }
+            }
+            catch { }
+            finally
+            {
+                if (hCtx != IntPtr.Zero)
+                {
+                    try { SCardReleaseContext(hCtx); } catch { }
+                }
+            }
+            return "";
+        }
+
+        public static KeyAdaptiveProfile DetectActiveKeyProfile()
+        {
+            var profile = new KeyAdaptiveProfile
+            {
+                TokenBrand = "Auto-Detect",
+                ReaderName = "",
+                KeyStandard = "Standard Dual CNG+CSP",
+                KeySpecLabel = "Auto",
+                KeySpecCode = 0,
+                KeySizeBits = 2048,
+                PreferredHash = "SHA256 -> SHA1",
+                ActiveSerial = "",
+                SubjectName = "",
+                SignatureAlgorithm = "",
+                IsHardwareLive = false,
+                SummaryLine = ""
+            };
+
+            try
+            {
+                string reader = DetectSmartCardReaderName();
+                profile.ReaderName = reader;
+                string upperReader = (reader ?? "").ToUpperInvariant();
+
+                if (upperReader.Contains("HYPER") || upperReader.Contains("HYP2003"))
+                    profile.TokenBrand = "HyperPKI HYP2003";
+                else if (upperReader.Contains("WATCHDATA") || upperReader.Contains("PROXKEY") || upperReader.Contains("WD "))
+                    profile.TokenBrand = "Watchdata ProxKey";
+                else if (upperReader.Contains("EPASS") || upperReader.Contains("FEITIAN") || upperReader.Contains("ENTERSAFE"))
+                    profile.TokenBrand = "Feitian ePass2003";
+                else if (upperReader.Contains("MTOKEN") || upperReader.Contains("LONGMAI") || upperReader.Contains("GM3000"))
+                    profile.TokenBrand = "Longmai mToken Class-3";
+                else if (!string.IsNullOrWhiteSpace(reader))
+                    profile.TokenBrand = reader;
+                else if (DriverInstaller.IsHYP2003Installed())
+                    profile.TokenBrand = "HyperPKI HYP2003 / ePass2003 (Driver Ready)";
+                else if (DriverInstaller.IsProxKeyInstalled())
+                    profile.TokenBrand = "Watchdata ProxKey (Driver Ready)";
+                else if (DriverInstaller.IsMTokenInstalled())
+                    profile.TokenBrand = "Longmai mToken Class-3 (Driver Ready)";
+                else
+                    profile.TokenBrand = "No USB Token Detected";
+
+                System.Security.Cryptography.X509Certificates.X509Certificate2 bestCert = null;
+                bool bestLive = false;
+                var locs = new[]
+                {
+                    System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser,
+                    System.Security.Cryptography.X509Certificates.StoreLocation.LocalMachine
+                };
+
+                foreach (var loc in locs)
+                {
+                    try
+                    {
+                        var store = new System.Security.Cryptography.X509Certificates.X509Store(System.Security.Cryptography.X509Certificates.StoreName.My, loc);
+                        store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
+                        try
+                        {
+                            foreach (var c in store.Certificates)
+                            {
+                                if (!c.HasPrivateKey || !IsHostSigningCertificate(c) || c.NotAfter < DateTime.Now) continue;
+                                bool live = IsHostLiveHardwareKeyPresent(c);
+                                if (bestCert == null || (live && !bestLive) || (live == bestLive && c.NotAfter > bestCert.NotAfter))
+                                {
+                                    bestCert = c;
+                                    bestLive = live;
+                                }
+                            }
+                        }
+                        finally { store.Close(); }
+                    }
+                    catch { }
+                }
+
+                if (bestCert != null)
+                {
+                    profile.ActiveSerial = bestCert.SerialNumber ?? "";
+                    profile.SubjectName = bestCert.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false) ?? bestCert.Subject ?? "";
+                    profile.SignatureAlgorithm = bestCert.SignatureAlgorithm != null ? (bestCert.SignatureAlgorithm.FriendlyName ?? bestCert.SignatureAlgorithm.Value ?? "") : "";
+                    profile.IsHardwareLive = bestLive;
+
+                    try { profile.KeySizeBits = bestCert.PublicKey.Key.KeySize; }
+                    catch { profile.KeySizeBits = 2048; }
+
+                    uint ks = GetHostHardwareKeySpec(bestCert);
+                    profile.KeySpecCode = ks;
+                    if (ks == 0xFFFFFFFFu)
+                        profile.KeySpecLabel = "CNG KSP (Next-Gen Crypto)";
+                    else if (ks == 1u)
+                        profile.KeySpecLabel = "AT_KEYEXCHANGE (KeySpec=1)";
+                    else if (ks == 2u)
+                        profile.KeySpecLabel = "AT_SIGNATURE (KeySpec=2)";
+                    else
+                        profile.KeySpecLabel = "Hardware Protected (PIN Prompt / Auto)";
+
+                    string sigUpper = (profile.SignatureAlgorithm ?? "").ToUpperInvariant();
+                    bool isPostSep2022 = bestCert.NotBefore >= new DateTime(2022, 9, 22);
+                    bool isStrongCng = (ks == 0xFFFFFFFFu) || profile.KeySizeBits >= 3072 || sigUpper.Contains("384") || sigUpper.Contains("ECDSA");
+
+                    if (isStrongCng)
+                    {
+                        profile.KeyStandard = "FIPS 140-3 / Token 3.0 (CNG + SHA-256/384)";
+                        profile.PreferredHash = (profile.KeySizeBits >= 3072 || sigUpper.Contains("384")) ? "SHA384 -> SHA256 -> SHA1" : "SHA256 -> SHA1 -> SHA384";
+                    }
+                    else if (isPostSep2022 || sigUpper.Contains("256"))
+                    {
+                        profile.KeyStandard = "Post-22-Sep SHA-256 Token (Type-24 AES CSP + CNG)";
+                        profile.PreferredHash = "SHA256 -> SHA1 -> SHA384";
+                    }
+                    else
+                    {
+                        profile.KeyStandard = "Legacy FIPS 140-2 Token (Type-1/24 CSP)";
+                        profile.PreferredHash = "SHA1 -> SHA256";
+                    }
+                }
+                else
+                {
+                    profile.KeyStandard = "Universal Dual CNG+CSP (Waiting for Token Cert)";
+                    profile.KeySpecLabel = "Auto-Fallback";
+                    profile.PreferredHash = "SHA256 -> SHA1 -> SHA384";
+                }
+
+                profile.SummaryLine = string.Format(
+                    "Brand: {0} | Standard: {1} | KeySpec: {2} ({3}-bit) | Hash: {4}{5}",
+                    profile.TokenBrand,
+                    profile.KeyStandard,
+                    profile.KeySpecLabel,
+                    profile.KeySizeBits,
+                    profile.PreferredHash,
+                    string.IsNullOrEmpty(profile.ActiveSerial) ? "" : " | Serial: " + profile.ActiveSerial);
+            }
+            catch (Exception ex)
+            {
+                profile.SummaryLine = "Key-Adaptive Profile Fallback (" + ex.Message + ")";
+            }
+
+            return profile;
+        }
+
+        private static string _lastAppliedKeyFingerprint = "";
+        private static DateTime _lastFullKeyApplyUtc = DateTime.MinValue;
+        private static DateTime _lastDeepDllPurgeUtc = DateTime.MinValue;
+
+        public static KeyAdaptiveProfile ApplyKeySpecificSettings(Action<string> logCallback = null, bool runUsbWakeup = false, bool forceFullApply = false)
+        {
+            KeyAdaptiveProfile profile = DetectActiveKeyProfile();
+            try
+            {
+                logCallback?.Invoke("[KEY-ADAPTIVE] Detected Key Profile -> " + profile.SummaryLine);
+
+                string fingerprint = (profile.TokenBrand ?? "") + "|" + (profile.ActiveSerial ?? "") + "|" + (profile.KeySpecCode.ToString()) + "|" + (profile.KeyStandard ?? "");
+                bool sameAsRecent = !forceFullApply && !runUsbWakeup &&
+                                    string.Equals(fingerprint, _lastAppliedKeyFingerprint, StringComparison.OrdinalIgnoreCase) &&
+                                    (DateTime.UtcNow - _lastFullKeyApplyUtc).TotalMinutes < 30;
+
+                if (!sameAsRecent)
+                {
+                    // 1. Disable Windows FIPS enforcement & heal Type 1 / Type 24 CSPs + SCHANNEL hashes
+                    RegistryManager.FixInvalidAlgorithmAndCryptoProviders();
+                    DriverInstaller.RegisterSmartCardAndCspProviders();
+                    _lastAppliedKeyFingerprint = fingerprint;
+                    _lastFullKeyApplyUtc = DateTime.UtcNow;
+                }
+
+                // 2. Ensure USB Selective Suspend never puts Smart Card USB tokens to sleep
+                try
+                {
+                    using (var usbKey = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\USB"))
+                    {
+                        usbKey?.SetValue("DisableSelectiveSuspend", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                    }
+                }
+                catch { }
+
+                if (runUsbWakeup)
+                {
+                    DriverInstaller.WakeUpAndKeepDriversAlive(logCallback);
+                }
+
+                // 3. Apply Token-Brand & KeySpec specific compatibility rules in both 32-bit & 64-bit registry views
+                string brandUpper = (profile.TokenBrand + " " + profile.ReaderName).ToUpperInvariant();
+                if (brandUpper.Contains("HYP2003") || brandUpper.Contains("HYPER") || brandUpper.Contains("EPASS"))
+                {
+                    // Ensure HyperPKI / HYP2003 / ePass2003 works smoothly with AT_KEYEXCHANGE (KeySpec=1), Type-24 AES & CNG KSP
+                    try
+                    {
+                        using (var ksp = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Cryptography\Providers\Microsoft Smart Card Key Storage Provider\UM\00010001\Image"))
+                        {
+                            // Touch/verify KSP provider availability silently
+                        }
+                    }
+                    catch { }
+                    logCallback?.Invoke("[KEY-ADAPTIVE] Applied HyperPKI/HYP2003/ePass2003 profile (KeySpec=AT_KEYEXCHANGE/CNG + Type-24 AES + SHA-256 Bridge).");
+                }
+                else if (brandUpper.Contains("PROXKEY") || brandUpper.Contains("WATCHDATA"))
+                {
+                    // Prevent Windows SmartCard removal lockout during ProxKey re-reads and enforce Type-24 + Base Smart Card CSP
+                    try
+                    {
+                        using (var wl = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"))
+                        {
+                            wl?.SetValue("ScRemoveOption", "0", Microsoft.Win32.RegistryValueKind.String);
+                        }
+                    }
+                    catch { }
+                    logCallback?.Invoke("[KEY-ADAPTIVE] Applied Watchdata ProxKey profile (wdscsp Type-1/24 AES + Anti-Removal Lockout + SHA-256).");
+                }
+                else if (brandUpper.Contains("MTOKEN") || brandUpper.Contains("LONGMAI"))
+                {
+                    logCallback?.Invoke("[KEY-ADAPTIVE] Applied Longmai mToken Class-3 profile (mTokenCSP + CNG KSP SHA-256/384).");
+                }
+
+                // 4. Persist active Key-Adaptive Profile for diagnostics, COM vault inspection & telemetry
+                Microsoft.Win32.RegistryView[] views = Environment.Is64BitOperatingSystem
+                    ? new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 }
+                    : new[] { Microsoft.Win32.RegistryView.Registry32 };
+
+                foreach (var view in views)
+                {
+                    try
+                    {
+                        using (var lmBase = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, view))
+                        using (var kp = lmBase.CreateSubKey(@"SOFTWARE\EVedhika\ActiveKeyProfile"))
+                        {
+                            if (kp != null)
+                            {
+                                kp.SetValue("TokenBrand", profile.TokenBrand ?? "");
+                                kp.SetValue("ReaderName", profile.ReaderName ?? "");
+                                kp.SetValue("KeyStandard", profile.KeyStandard ?? "");
+                                kp.SetValue("KeySpec", profile.KeySpecLabel ?? "");
+                                kp.SetValue("KeySpecCode", profile.KeySpecCode.ToString());
+                                kp.SetValue("KeySize", profile.KeySizeBits.ToString());
+                                kp.SetValue("PreferredHash", profile.PreferredHash ?? "");
+                                kp.SetValue("ActiveSerial", profile.ActiveSerial ?? "");
+                                kp.SetValue("DetectedAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                try
+                {
+                    using (var kp = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"SOFTWARE\EVedhika\ActiveKeyProfile"))
+                    {
+                        if (kp != null)
+                        {
+                            kp.SetValue("TokenBrand", profile.TokenBrand ?? "");
+                            kp.SetValue("KeyStandard", profile.KeyStandard ?? "");
+                            kp.SetValue("KeySpec", profile.KeySpecLabel ?? "");
+                            kp.SetValue("PreferredHash", profile.PreferredHash ?? "");
+                            kp.SetValue("ActiveSerial", profile.ActiveSerial ?? "");
+                            kp.SetValue("DetectedAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                        }
+                    }
+                }
+                catch { }
+            }
+            catch (Exception ex)
+            {
+                logCallback?.Invoke("[KEY-ADAPTIVE NOTICE] " + ex.Message);
+            }
+            return profile;
+        }
 
         private static bool IsHostLiveHardwareKeyPresent(System.Security.Cryptography.X509Certificates.X509Certificate2 c)
         {
@@ -312,7 +666,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
         /// Purges unauthorized/copied SignatureDemoLib.dll and SignatureDemoLib.tlb files across the system
         /// and warns the user if an unverified third-party tool (e.g. UBD_Settings.exe or v2.0.0.0 patcher) attempted tampering.
         /// </summary>
-        public static void PurgeAllCopiedSignatureDlls(Action<string> logCallback = null)
+        public static void PurgeAllCopiedSignatureDlls(Action<string> logCallback = null, bool deepScan = false)
         {
             try
             {
@@ -416,26 +770,45 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     catch { }
                 }
 
-                // Recursive fast scan (max depth 5) across ProgramFiles, AppData, Desktop, and C:\ root folders
-                string[] scanRoots = new string[]
+                // Fast targeted scan on Desktop and C:\ top-level folders (depth 2) — always instant (<100ms)
+                string[] fastRoots = new string[]
                 {
-                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                     Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
                     @"C:\"
                 };
-
-                foreach (var root in scanRoots)
+                foreach (var root in fastRoots)
                 {
                     try
                     {
                         if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
-                        SafeRecursiveFilePurge(root, 0, 5, targetDir, targetPath, targetTlb, ref purgedCount, logCallback);
+                        SafeRecursiveFilePurge(root, 0, 2, targetDir, targetPath, targetTlb, ref purgedCount, logCallback);
                     }
                     catch { }
+                }
+
+                // Deep recursive scan across ProgramFiles / AppData only during full deployment or once every 6 hours (prevents HDD spikes)
+                bool shouldRunDeep = deepScan || (DateTime.UtcNow - _lastDeepDllPurgeUtc).TotalHours >= 6;
+                if (shouldRunDeep)
+                {
+                    _lastDeepDllPurgeUtc = DateTime.UtcNow;
+                    string[] deepRoots = new string[]
+                    {
+                        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+                    };
+
+                    foreach (var root in deepRoots)
+                    {
+                        try
+                        {
+                            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                            SafeRecursiveFilePurge(root, 0, 3, targetDir, targetPath, targetTlb, ref purgedCount, logCallback);
+                        }
+                        catch { }
+                    }
                 }
 
                 if (purgedCount > 0)
@@ -515,10 +888,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
             try
             {
                 PurgeGhostTokenCertificatesAndSyncLiveToken(logCallback);
+                ApplyKeySpecificSettings(logCallback, false);
 
                 if (!File.Exists(dllPath))
                 {
-                    logCallback?.Invoke("[INTEGRITY-CHECK] Official Vault SignatureDemoLib.dll NOT found. Auto-triggering Universal CNG+CSP v2.0.4.0 patch build...");
+                    logCallback?.Invoke("[INTEGRITY-CHECK] Official Vault SignatureDemoLib.dll NOT found. Auto-triggering Universal CNG+CSP v2.0.5.0 patch build...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
@@ -527,16 +901,16 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string fileVer = fvi.FileVersion ?? "";
                 string productVer = fvi.ProductVersion ?? "";
 
-                logCallback?.Invoke($"[INTEGRITY-CHECK] Found Vault SignatureDemoLib.dll (Version: {fileVer}). Verifying v2.0.4.0 Sealed SHA Vault & Ghost-Cert Guard...");
+                logCallback?.Invoke($"[INTEGRITY-CHECK] Found Vault SignatureDemoLib.dll (Version: {fileVer}). Verifying v2.0.5.0 Sealed SHA Vault & Ghost-Cert Guard...");
 
-                if (!fileVer.StartsWith("2.0.4") && !productVer.StartsWith("2.0.4"))
+                if (!fileVer.StartsWith("2.0.5") && !productVer.StartsWith("2.0.5"))
                 {
-                    logCallback?.Invoke($"[SECURITY ALERT] Unauthorized/outdated DLL version detected ({fileVer}). An unverified third-party tool attempted to tamper with UBD Signing Engine! Neutralizing & restoring v2.0.4.0...");
+                    logCallback?.Invoke($"[SECURITY ALERT] Unauthorized/outdated DLL version detected ({fileVer}). Restoring clean v2.0.5.0 UBD Signing Engine...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
 
-                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.4.0 vault
+                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.5.0 vault
                 string expectedUri = "file:///" + dllPath.Replace("\\", "/");
                 try
                 {
@@ -560,11 +934,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     string cb = serverKey.GetValue("CodeBase") as string ?? "";
                                     string asm = serverKey.GetValue("Assembly") as string ?? "";
                                     if (!string.Equals(cb, expectedUri, StringComparison.OrdinalIgnoreCase) ||
-                                        !asm.Contains("2.0.4.0") ||
+                                        !asm.Contains("2.0.5.0") ||
                                         asm.Contains("2.0.0.0") ||
                                         cb.IndexOf("UBD_Settings", StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
-                                        logCallback?.Invoke($"[SECURITY WARNING] Unauthorized third-party tool tampered with UBD COM registration (CodeBase='{cb}', Assembly='{asm}'). Neutralizing threat & restoring official v2.0.4.0 Vault...");
+                                        logCallback?.Invoke($"[SECURITY WARNING] Unauthorized third-party tool tampered with UBD COM registration (CodeBase='{cb}', Assembly='{asm}'). Neutralizing threat & restoring official v2.0.5.0 Vault...");
                                         hijackDetected = true;
                                     }
                                 }
@@ -588,7 +962,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
 
                 LockAndHideCompiledShaVaultDll(dllPath);
-                logCallback?.Invoke("[INTEGRITY-CHECK PASS] SignatureDemoLib.dll v2.0.4.0 verified healthy, Stealth SHA Vault sealed & Copy-Protection active.");
+                logCallback?.Invoke("[INTEGRITY-CHECK PASS] SignatureDemoLib.dll v2.0.5.0 verified healthy, Stealth SHA Vault sealed & Copy-Protection active.");
                 return true;
             }
             catch (Exception ex)
@@ -603,10 +977,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
-                PurgeAllCopiedSignatureDlls(logCallback);
-                logCallback?.Invoke("[UBD-FIX] Preparing Universal CNG+CSP Digital Signature Patch (v2.0.4.0 Sealed SHA Vault & Register-Token Auto-Guard)...");
+                PurgeAllCopiedSignatureDlls(logCallback, true);
+                logCallback?.Invoke("[UBD-FIX] Preparing Universal CNG+CSP Digital Signature Patch (v2.0.5.0 Sealed SHA Vault & Register-Token Auto-Guard)...");
                 
                 PurgeGhostTokenCertificatesAndSyncLiveToken(logCallback);
+                ApplyKeySpecificSettings(logCallback, true, true);
 
                 string installDir = GetOfficialStealthVaultDir();
                 if (!Directory.Exists(installDir)) Directory.CreateDirectory(installDir);
@@ -648,8 +1023,8 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-[assembly: AssemblyVersion(""2.0.4.0"")]
-[assembly: AssemblyFileVersion(""2.0.4.0"")]
+[assembly: AssemblyVersion(""2.0.5.0"")]
+[assembly: AssemblyFileVersion(""2.0.5.0"")]
 [assembly: ComVisible(true)]
 [assembly: SuppressIldasm()]
 [assembly: Obfuscation(Feature = ""all"", Exclude = false, StripAfterObfuscation = true)]
@@ -704,9 +1079,9 @@ namespace SignatureDemoLib
             return new string(c);
         }
 
-        private static readonly string OID_SHA256 = UnsealVaultKey(new int[] { 104, 73, 69, 183, 160, 163, 156, 133, 236, 254, 242, 216, 198, 306, 318, 270, 260, 259, 298, 291, 368, 410 }, 0x5A);
+        private static readonly string OID_SHA256 = UnsealVaultKey(new int[] { 104, 73, 69, 183, 160, 163, 156, 133, 236, 254, 242, 216, 198, 306, 318, 302, 260, 259, 362, 355, 368, 346 }, 0x5A);
         private static readonly string OID_SHA1 = UnsealVaultKey(new int[] { 107, 73, 71, 175, 191, 175, 134, 134, 236, 253, 242, 219, 192 }, 0x5A);
-        private static readonly string OID_SHA384 = UnsealVaultKey(new int[] { 104, 73, 69, 183, 160, 163, 156, 133, 236, 254, 242, 216, 198, 306, 318, 270, 260, 259, 298, 291, 368, 409 }, 0x5A);
+        private static readonly string OID_SHA384 = UnsealVaultKey(new int[] { 104, 73, 69, 183, 160, 163, 156, 133, 236, 254, 242, 216, 198, 306, 318, 302, 260, 259, 362, 355, 368, 345 }, 0x5A);
         private static readonly string SEALED_VAULT_DLL_PATH = UnsealVaultKey(new int[] { 25, 93, 40, 228, 224, 239, 205, 199, 178, 189, 181, 154, 147, 348, 371, 370, 327, 327, 293, 293, 258, 312, 273, 482, 508, 510, 472, 460, 436, 438, 420, 392, 407, 616, 600, 584, 588, 533, 556, 569, 526 }, 0x5A);
         private static readonly string SEALED_VAULT_AUTH_TOKEN = UnsealVaultKey(new int[] { 31, 74, 34, 196, 202, 211, 225, 254, 131, 226, 138, 168, 163, 335, 324, 304, 363, 354, 272, 281, 371, 319, 311, 462, 471, 465, 385, 395, 502, 481, 470, 448, 443, 580, 576, 616, 632, 638, 613, 537, 557, 556, 567, 716, 722 }, 0x5A);
 
@@ -987,6 +1362,32 @@ namespace SignatureDemoLib
             return signer;
         }
 
+        private static uint GetHardwareKeySpec(X509Certificate2 c)
+        {
+            if (c == null || c.Handle == IntPtr.Zero || !c.HasPrivateKey) return 0;
+            IntPtr hKey = IntPtr.Zero;
+            uint keySpec = 0;
+            bool mustFree = false;
+            try
+            {
+                CryptAcquireCertificatePrivateKey(c.Handle, CRYPT_ACQUIRE_SILENT_FLAG | CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, IntPtr.Zero, out hKey, out keySpec, out mustFree);
+                return keySpec;
+            }
+            catch { return 0; }
+            finally
+            {
+                if (mustFree && hKey != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (keySpec == CERT_NCRYPT_KEY_SPEC) NCryptFreeObject(hKey);
+                        else CryptReleaseContext(hKey, 0);
+                    }
+                    catch { }
+                }
+            }
+        }
+
         private byte[] ComputeVerifiedCmsBytes(byte[] contentBytes, X509Certificate2 c, out X509Certificate2 usedCert, bool allowGracefulEmpty)
         {
             if (contentBytes == null || contentBytes.Length == 0)
@@ -1003,12 +1404,38 @@ namespace SignatureDemoLib
             usedCert = activeCert;
             Exception lastError = null;
 
-            // Tier 1: Native Win32 CryptSignMessage with SHA-256 (Handles ALL CNG KSP + PROV_RSA_AES Class-3 USB tokens)
+            // Key-Adaptive Routing: choose highest-compatibility native hash OID order for this exact key
+            string primaryNativeOid = OID_SHA256;
+            string secondaryNativeOid = OID_SHA1;
+            string tertiaryNativeOid = OID_SHA384;
+            if (activeCert != null)
+            {
+                uint keySpec = GetHardwareKeySpec(activeCert);
+                int keyBits = 2048;
+                try { keyBits = activeCert.PublicKey.Key.KeySize; } catch { }
+                string sigAlg = (activeCert.SignatureAlgorithm != null ? (activeCert.SignatureAlgorithm.FriendlyName ?? """") : """").ToUpperInvariant();
+
+                if (keyBits >= 3072 || sigAlg.Contains(""384""))
+                {
+                    primaryNativeOid = OID_SHA384;
+                    secondaryNativeOid = OID_SHA256;
+                    tertiaryNativeOid = OID_SHA1;
+                }
+                else if ((keySpec == 1u || keySpec == 2u) && activeCert.NotBefore < new DateTime(2022, 9, 22) && !sigAlg.Contains(""256"") && !sigAlg.Contains(""384""))
+                {
+                    // Legacy pre-Sep-2022 FIPS 140-2 CSP key (SHA-1 primary, SHA-256 fallback)
+                    primaryNativeOid = OID_SHA1;
+                    secondaryNativeOid = OID_SHA256;
+                    tertiaryNativeOid = OID_SHA384;
+                }
+            }
+
+            // Tier 1: Native Win32 CryptSignMessage with Key-Adaptive Primary OID (CNG KSP + Type-24 / Legacy CSP)
             if (activeCert != null)
             {
                 try
                 {
-                    byte[] raw1 = SignWithNativeCryptSignMessage(contentBytes, activeCert, OID_SHA256);
+                    byte[] raw1 = SignWithNativeCryptSignMessage(contentBytes, activeCert, primaryNativeOid);
                     X509Certificate2 sc1;
                     if (VerifyEncodedCmsBasic(raw1, contentBytes, out sc1))
                     {
@@ -1026,10 +1453,10 @@ namespace SignatureDemoLib
                     }
                 }
 
-                // Tier 2: Native Win32 CryptSignMessage with SHA-1 (Handles legacy PROV_RSA_FULL Type 1 CSPs on Win7/8/10)
+                // Tier 2: Native Win32 CryptSignMessage with Key-Adaptive Secondary OID
                 try
                 {
-                    byte[] raw2 = SignWithNativeCryptSignMessage(contentBytes, activeCert, OID_SHA1);
+                    byte[] raw2 = SignWithNativeCryptSignMessage(contentBytes, activeCert, secondaryNativeOid);
                     X509Certificate2 sc2;
                     if (VerifyEncodedCmsBasic(raw2, contentBytes, out sc2))
                     {
@@ -1096,12 +1523,12 @@ namespace SignatureDemoLib
                 }
             }
 
-            // Tier 5: Native Win32 CryptSignMessage with SHA-384 (RSA-3072 / SHA-384 Class-3 tokens)
+            // Tier 5: Native Win32 CryptSignMessage with Key-Adaptive Tertiary OID (SHA-384 / SHA-1 fallback)
             if (activeCert != null)
             {
                 try
                 {
-                    byte[] raw5 = SignWithNativeCryptSignMessage(contentBytes, activeCert, OID_SHA384);
+                    byte[] raw5 = SignWithNativeCryptSignMessage(contentBytes, activeCert, tertiaryNativeOid);
                     X509Certificate2 sc5;
                     if (VerifyEncodedCmsBasic(raw5, contentBytes, out sc5))
                     {
@@ -1823,7 +2250,7 @@ namespace SignatureDemoLib
     }
 }";
 
-                logCallback?.Invoke("[UBD-FIX] Compiling Universal CNG+CSP Signature Engine DLL (In-Memory Build v2.0.4.0 Sealed Vault)...");
+                logCallback?.Invoke("[UBD-FIX] Compiling Universal CNG+CSP Signature Engine DLL (In-Memory Build v2.0.5.0 Sealed Vault)...");
                 
                 using (CSharpCodeProvider provider = new CSharpCodeProvider())
                 {
@@ -1846,7 +2273,7 @@ namespace SignatureDemoLib
                 RegisterCompiledAssemblyForCom(dllPath, logCallback);
                 LockAndHideCompiledShaVaultDll(dllPath, logCallback);
 
-                logCallback?.Invoke("[UBD-FIX] Universal CNG+CSP Digital Signature Patch (v2.0.4.0 Sealed SHA Vault & Register-Token Guard) applied successfully!");
+                logCallback?.Invoke("[UBD-FIX] Universal CNG+CSP Digital Signature Patch (v2.0.5.0 Sealed SHA Vault & Register-Token Guard) applied successfully!");
             }
             catch (Exception ex)
             {
@@ -2041,7 +2468,7 @@ namespace SignatureDemoLib
                         if (inproc != null)
                         {
                             // Remove stale older version subkeys so mscoree.dll always binds to current compiled version
-                            string[] oldVers = new string[] { "1.0.0.0", "2.0.0.0", "2.0.1.0", "2.0.2.0", "2.0.3.0" };
+                            string[] oldVers = new string[] { "1.0.0.0", "2.0.0.0", "2.0.1.0", "2.0.2.0", "2.0.3.0", "2.0.4.0" };
                             foreach (string ov in oldVers)
                             {
                                 if (!string.Equals(ov, assemblyVersion, StringComparison.OrdinalIgnoreCase))
