@@ -11,7 +11,7 @@
   "updateRequired": false,
   "silent": true,
   "downloadSize": "136.1 MB",
-  "sha256": "",
+  "sha256": "121a69bad2615a00f4d2cb8dad554b2083c126f7cb5c745fca371477d1cbcb8e",
   "publisherThumbprint": "B7A896EDE68EC5244EB7BA5178B1BA5872D338A8",
   "releaseNotes": "NEW FEATURES:\n- Instant Live Update Detection: Faster update alerts right when a new resource build is released\n- Automatic Desktop Tray Notifications & [NEW] Sidebar Badges for Admin Notices, Live Polls, and Technician Live Support Replies\n- Built-in Live Posts, Interactive Polls & Live Support Chat inside the app\n\nBUG FIXES:\n- Faster startup speed and smoother Microsoft Edge IE Mode & USB DSC Token digital signing\n- Improved update download reliability so upgrades complete cleanly and restart automatically",
   "publisher": "E-Vedhika Team",
