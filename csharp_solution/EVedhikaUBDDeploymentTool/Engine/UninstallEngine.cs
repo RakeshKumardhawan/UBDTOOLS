@@ -210,7 +210,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 string iconVal = File.Exists(icoPath) ? icoPath : string.Format("\"{0}\",0", exePath);
                                 k.SetValue("DisplayName", "E-Vedhika UBD Tool (v1.1.1)", RegistryValueKind.String);
                                 k.SetValue("DisplayVersion", "1.1.1", RegistryValueKind.String);
-                                k.SetValue("Publisher", "E-Vedhika Development Community (Rakesh Dhawan)", RegistryValueKind.String);
+                                k.SetValue("Publisher", "E-Vedhika Team", RegistryValueKind.String);
                                 k.SetValue("DisplayIcon", iconVal, RegistryValueKind.String);
                             }
                         }
@@ -242,7 +242,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     {
                         keyLM.SetValue("DisplayName", "E-Vedhika UBD Tool (v1.1.1)", RegistryValueKind.String);
                         keyLM.SetValue("DisplayVersion", "1.1.1", RegistryValueKind.String);
-                        keyLM.SetValue("Publisher", "E-Vedhika Development Community (Rakesh Dhawan)", RegistryValueKind.String);
+                        keyLM.SetValue("Publisher", "E-Vedhika Team", RegistryValueKind.String);
                         keyLM.SetValue("UninstallString", string.Format("\"{0}\" --uninstall", exePath), RegistryValueKind.String);
                         keyLM.SetValue("QuietUninstallString", string.Format("\"{0}\" --uninstall --silent", exePath), RegistryValueKind.String);
                         keyLM.SetValue("DisplayIcon", standaloneIconVal, RegistryValueKind.String);

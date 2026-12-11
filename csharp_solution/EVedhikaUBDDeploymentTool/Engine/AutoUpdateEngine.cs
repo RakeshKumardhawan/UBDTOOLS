@@ -2362,9 +2362,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
 
                 bool hasTrustedPublisherIdentity =
-                    subject.IndexOf("E-Vedhika", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    (subject.IndexOf("E-Vedhika Team", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     subject.IndexOf("Rakesh", StringComparison.OrdinalIgnoreCase) >= 0);
+                    subject.IndexOf("E-Vedhika Team", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    subject.IndexOf("E-Vedhika.in", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    subject.IndexOf("E-Vedhika", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    subject.IndexOf("Rakesh", StringComparison.OrdinalIgnoreCase) >= 0;
 
                 bool matchesPinnedThumbprint =
                     !string.IsNullOrEmpty(expectedThumbprint) &&

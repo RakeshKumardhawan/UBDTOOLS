@@ -77,7 +77,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: .ci-signing-cache
-        key: evedhika-stable-publisher-cert-v1
+        key: evedhika-stable-publisher-cert-v2
 
     - name: Sign Binaries, Compile Installer & Verify Signatures (Strict Gate - Fails Release on Error)
       shell: powershell
@@ -150,7 +150,7 @@ jobs:
             else {
                 Write-Host "Initializing persistent RSA-2048 SHA-256 E-Vedhika Publisher Certificate (cached for future builds)..."
                 if (-not (Test-Path $cacheDir)) { New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null }
-                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=E-Vedhika Development Community, O=E-Vedhika Government Solutions, C=IN" -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(10)
+                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=E-Vedhika Team, O=E-Vedhika Team, C=IN" -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(10)
                 $pfxPass = ConvertTo-SecureString -String $pfxPasswordPlain -Force -AsPlainText
                 Export-PfxCertificate -Cert $cert -FilePath $cachedPfxPath -Password $pfxPass | Out-Null
                 Export-Certificate -Cert $cert -FilePath $cachedCerPath | Out-Null

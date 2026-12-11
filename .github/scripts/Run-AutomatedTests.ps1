@@ -245,6 +245,7 @@ try {
 }
 catch {
     Log-Test "FATAL TEST FAILURE: $($_.Exception.Message)"
+    Write-Host "::error::E-Vedhika Automated Tests Failed: $($_.Exception.Message)"
     $testLog | Out-File -FilePath $summaryFile -Encoding utf8
     exit 1
 }

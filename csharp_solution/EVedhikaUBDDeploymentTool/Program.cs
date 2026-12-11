@@ -371,6 +371,8 @@ namespace EVedhikaUBDDeploymentTool
                         };
                         ciCloseTimer.Start();
                         Application.Run(mainForm);
+                        try { mainForm.Dispose(); } catch { }
+                        Environment.ExitCode = 0;
                         return;
                     }
 

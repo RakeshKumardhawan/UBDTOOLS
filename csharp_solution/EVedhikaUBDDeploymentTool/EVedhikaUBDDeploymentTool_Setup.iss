@@ -308,6 +308,17 @@ begin
   GUninstallReason := '';
   GReasonFilePath := '';
 
+  if UninstallSilent and (GetEnv('EVEDHIKA_CI_TEST') = '1') then
+  begin
+    GUninstallReason := 'CI Automated Upgrade Cleanup Test';
+    ProgDataDir := ExpandConstant('{commonappdata}\EVedhika');
+    ForceDirectories(ProgDataDir);
+    GReasonFilePath := ProgDataDir + '\pending_uninstall_reason.txt';
+    SaveStringToFile(GReasonFilePath, GUninstallReason, False);
+    Result := True;
+    Exit;
+  end;
+
   Form := CreateCustomForm();
   try
     Form.ClientWidth := 480;
