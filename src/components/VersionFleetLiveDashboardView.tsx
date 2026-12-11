@@ -1590,7 +1590,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
               value={telegramRawText}
               onChange={e => setTelegramRawText(e.target.value)}
               rows={9}
-              placeholder={`Paste PC report messages copied from Telegram here...\n\nExample:\n🖥️ PC Name: DESKTOP-GP01\n🆔 Machine ID: EVD-PC-8A12-9F01\n👤 User Name: PANCHAYAT SECRETARY\n📍 Office: Khammam GP\n📦 Version: v1.1.1 (2026.12.R5)`}
+              placeholder={`Paste PC report messages copied from Telegram here...\n\nExample:\n🖥️ PC Name: DESKTOP-GP01\n🆔 Machine ID: EVD-PC-8A12-9F01\n👤 User Name: PANCHAYAT SECRETARY\n📍 Office: Khammam GP\n📦 Version: v1.1.1 (2026.12.R6)`}
               className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
             />
 

@@ -43,10 +43,10 @@ export interface ResourceManifest {
 
 export const VERSION_HISTORY = [
   {
-    version: 'v1.1.1 (Resource Build 2026.12.R5)',
+    version: 'v1.1.1 (Resource Build 2026.12.R6)',
     date: 'December 2026',
     changes: [
-      'SignatureDemoLib v2.0.5.0 Universal CNG+CSP Engine: Fixed 0x80091003 OID mismatch & added Key-Adaptive Token Settings per plugged-in DSC key',
+      'E-Vedhika Universal CNG+CSP Digital Signing Engine: Fixed 0x80091003 hash error & added Key-Adaptive Token Settings per plugged-in DSC key',
       'Instant startup & zero background lag: async Proactive Health Check, throttled license sync, and smart disk scan caching',
       'Smart Selective Patch Engine: Automatically detects and downloads ONLY required patches instead of re-downloading the entire 8.5 MB installer',
       'Strict Mandal Selection & Designation-based dynamic name mapping (Operator / Panchayat Secretary)',
@@ -62,7 +62,7 @@ export const VERSION_HISTORY = [
       'Telegram Bot configuration persistence fix with CORS/ISP-resilient verification',
       'Pop-up blocker-free direct setup installer download',
       'Security Patch Update: Latest security hardening, stability improvements, and system protection updates applied',
-      'SignatureDemoLib v2.0.3.0 Universal CNG+CSP Engine (Native Win32 CryptSignMessage fixes Read Token, MeeSeva Approvals, Bulk Signing & Anti-Tamper)',
+      'Universal CNG+CSP Digital Signing Engine (Native Win32 signing fixes Read Token, MeeSeva Approvals, Bulk Signing & Anti-Tamper)',
       'Real-Time Central Cloud Admin & PC Monitoring Hub backed by Google Cloud Firestore'
     ]
   },
@@ -168,7 +168,7 @@ export const CURRENT_APP_VERSION = 'v1.1.1';
 export const DEFAULT_GITHUB_RAW_URL = 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/tag/latest';
 
 export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
-  manifestVersion: '2026.12.R5',
+  manifestVersion: '2026.12.R6',
   appVersion: 'v1.1.1',
   lastSyncTimestamp: new Date().toISOString(),
   totalResources: 5,
@@ -178,8 +178,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'ubd-sites-xml',
       name: 'UBD Sites Enterprise List (sites.xml)',
       category: 'Portal Policy',
-      currentVersion: '2026.12.R5',
-      latestVersion: '2026.12.R5',
+      currentVersion: '2026.12.R6',
+      latestVersion: '2026.12.R6',
       hash: 'c5f8e1a203d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0',
       latestHash: 'c5f8e1a203d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0',
       lastUpdated: '2026-12-09',
@@ -191,8 +191,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'zone2-registry-policy',
       name: 'Zone 2 Trusted Sites & ActiveX Flags',
       category: 'Registry Policy',
-      currentVersion: '2026.12.R5',
-      latestVersion: '2026.12.R5',
+      currentVersion: '2026.12.R6',
+      latestVersion: '2026.12.R6',
       hash: 'd6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7',
       latestHash: 'd6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7',
       lastUpdated: '2026-12-09',
@@ -204,8 +204,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'live-announcements-feed',
       name: 'Live Government Notices & Bulletins Feed',
       category: 'Live Feed',
-      currentVersion: '2026.12.R5',
-      latestVersion: '2026.12.R5',
+      currentVersion: '2026.12.R6',
+      latestVersion: '2026.12.R6',
       hash: 'e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
       latestHash: 'e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
       lastUpdated: '2026-12-09',
@@ -217,8 +217,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'dsc-driver-catalog',
       name: 'DSC Token & SmartCard Driver Catalog',
       category: 'Driver Catalog',
-      currentVersion: '2026.12.R5',
-      latestVersion: '2026.12.R5',
+      currentVersion: '2026.12.R6',
+      latestVersion: '2026.12.R6',
       hash: 'f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9',
       latestHash: 'f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9',
       lastUpdated: '2026-12-09',
@@ -230,8 +230,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'nic-digisigner-bridge',
       name: 'NIC DigiSigner Port 8080/8443 Bridge Rules',
       category: 'Bridge Config',
-      currentVersion: '2026.12.R5',
-      latestVersion: '2026.12.R5',
+      currentVersion: '2026.12.R6',
+      latestVersion: '2026.12.R6',
       hash: 'a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
       latestHash: 'a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
       lastUpdated: '2026-12-09',
@@ -509,7 +509,7 @@ export async function checkForUpdates(
   };
 }
 
-export const LOCAL_BUILD_VERSION = '2026.12.R5';
+export const LOCAL_BUILD_VERSION = '2026.12.R6';
 
 export interface SelectivePatchDownloadResult {
   success: boolean;

@@ -428,7 +428,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             }
             catch (Exception ex)
             {
-                if (logCallback != null) logCallback("[Audit Repair] SignatureDemoLib check error: " + ex.Message);
+                if (logCallback != null) logCallback("[Audit Repair] UBD Signing Engine check error: " + ex.Message);
             }
 
             // 4c. Verify Microsoft Edge presence and trigger auto-install/update if missing or outdated

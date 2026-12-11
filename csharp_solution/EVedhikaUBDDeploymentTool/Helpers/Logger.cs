@@ -1501,7 +1501,9 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         /// Immediately and synchronously dispatches an Uninstall Report to Telegram (@UBD_ins_bot)
         /// and Central Cloud Telemetry (Firestore + /api/telemetry) before files/ProgramData are removed.
         /// </summary>
-        public static void SendImmediateUninstallReport(string triggerSource = "Windows Control Panel / Uninstaller")
+        public static void SendImmediateUninstallReport(
+            string triggerSource = "Windows Control Panel / Uninstaller",
+            string uninstallReason = "")
         {
             try
             {
@@ -1524,6 +1526,10 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 string appVersion = Engine.AutoUpdateEngine.CurrentVersion;
                 string resourceBuild = Engine.AutoUpdateEngine.CurrentResourceBuild;
                 string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+                string cleanReason = string.IsNullOrWhiteSpace(uninstallReason)
+                    ? "Not Specified"
+                    : uninstallReason.Trim().Replace("\r", " ").Replace("\n", " ");
+                if (cleanReason.Length > 450) cleanReason = cleanReason.Substring(0, 450);
 
                 // 1. Send synchronous Telegram Alert directly to Admin Bot
                 bool tgSent = false;
@@ -1533,6 +1539,8 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     string chatId = "431228008";
                     var msgSb = new StringBuilder();
                     msgSb.AppendLine("🚨🗑️ <b>E-VEDHIKA APPLICATION UNINSTALLED ALERT</b>");
+                    msgSb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━");
+                    msgSb.AppendLine($"📝 <b>Uninstall Reason:</b> {EscapeHtml(cleanReason)}");
                     msgSb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━");
                     msgSb.AppendLine($"🖥️ <b>PC Name:</b> {EscapeHtml(pcName)}");
                     msgSb.AppendLine($"🆔 <b>PC ID:</b> <code>{EscapeHtml(pcId)}</code>");
@@ -1584,10 +1592,11 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     { "verification", "UNINSTALLED (System Reverted)" },
                     { "healthScore", "0" },
                     { "lastReportUploadTime", timestamp },
+                    { "uninstallReason", cleanReason },
                     { "directTelegramSent", tgSent ? "true" : "false" },
                     { "suppressTelegram", tgSent ? "true" : "false" },
                     { "forceTelegram", tgSent ? "false" : "true" },
-                    { "remarks", $"[UNINSTALL REPORT] E-Vedhika v{appVersion} uninstalled on {pcName} ({officeLocation}) by {operatorName} via {triggerSource}." }
+                    { "remarks", $"[UNINSTALL REPORT] REASON: {cleanReason} || E-Vedhika v{appVersion} uninstalled on {pcName} ({officeLocation}) by {operatorName} via {triggerSource}." }
                 };
 
                 var sb = new StringBuilder();

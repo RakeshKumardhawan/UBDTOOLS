@@ -670,7 +670,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
-                logCallback?.Invoke("[ANTI-THEFT] Scanning & purging unauthorized/copied SignatureDemoLib instances across system...");
+                logCallback?.Invoke("[SECURITY SHIELD] Scanning & purging unauthorized signing component copies across system...");
                 string targetPath = GetOfficialStealthVaultDllPath();
                 string targetTlb = GetOfficialStealthVaultTlbPath();
                 string targetDir = GetOfficialStealthVaultDir();
@@ -702,7 +702,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     File.SetAttributes(f, FileAttributes.Normal);
                                     File.Delete(f);
                                     purgedCount++;
-                                    logCallback?.Invoke($"[SECURITY WARNING] Unauthorized/unverified SignatureDemoLib file detected and neutralized at: {f}");
+                                    logCallback?.Invoke("[SECURITY WARNING] Unauthorized third-party signing file detected and neutralized.");
                                 }
                                 catch
                                 {
@@ -711,7 +711,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                         string disabled = f + ".disabled_" + Environment.TickCount;
                                         File.Move(f, disabled);
                                         purgedCount++;
-                                        logCallback?.Invoke($"[SECURITY WARNING] Locked unauthorized SignatureDemoLib quarantined to: {disabled}");
+                                        logCallback?.Invoke("[SECURITY WARNING] Locked unauthorized signing copy quarantined.");
                                     }
                                     catch { }
                                 }
@@ -745,7 +745,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                             string localPath = uri.LocalPath;
                                             if (!string.Equals(Path.GetFullPath(localPath), Path.GetFullPath(targetPath), StringComparison.OrdinalIgnoreCase))
                                             {
-                                                logCallback?.Invoke($"[SECURITY ALERT] Unauthorized third-party tool hijacked COM CodeBase to '{localPath}'. Neutralizing threat...");
+                                                logCallback?.Invoke("[SECURITY ALERT] Unauthorized third-party tool modified UBD signing registration. Neutralizing threat...");
                                                 if (File.Exists(localPath))
                                                 {
                                                     try
@@ -813,7 +813,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 if (purgedCount > 0)
                 {
-                    logCallback?.Invoke($"[SECURITY SHIELD] Neutralized {purgedCount} unauthorized/copied SignatureDemoLib instance(s) from unverified third-party tools.");
+                    logCallback?.Invoke($"[SECURITY SHIELD] Neutralized {purgedCount} unauthorized third-party signing instance(s).");
                 }
             }
             catch (Exception ex)
@@ -851,7 +851,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             File.SetAttributes(f, FileAttributes.Normal);
                             File.Delete(f);
                             purgedCount++;
-                            logCallback?.Invoke($"[SECURITY WARNING] Deleted unauthorized/copied SignatureDemoLib file from unverified tool: {f}");
+                            logCallback?.Invoke("[SECURITY WARNING] Removed unauthorized third-party signing copy.");
                         }
                     }
                     catch
@@ -861,7 +861,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             string disabled = f + ".disabled_" + Environment.TickCount;
                             File.Move(f, disabled);
                             purgedCount++;
-                            logCallback?.Invoke($"[SECURITY WARNING] Quarantined locked unauthorized SignatureDemoLib copy: {disabled}");
+                            logCallback?.Invoke("[SECURITY WARNING] Quarantined locked unauthorized signing copy.");
                         }
                         catch { }
                     }
@@ -892,7 +892,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 if (!File.Exists(dllPath))
                 {
-                    logCallback?.Invoke("[INTEGRITY-CHECK] Official Vault SignatureDemoLib.dll NOT found. Auto-triggering Universal CNG+CSP v2.0.5.0 patch build...");
+                    logCallback?.Invoke("[INTEGRITY-CHECK] Official UBD Digital Signing Engine not initialized. Auto-configuring Universal CNG+CSP engine...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
@@ -901,11 +901,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string fileVer = fvi.FileVersion ?? "";
                 string productVer = fvi.ProductVersion ?? "";
 
-                logCallback?.Invoke($"[INTEGRITY-CHECK] Found Vault SignatureDemoLib.dll (Version: {fileVer}). Verifying v2.0.5.0 Sealed SHA Vault & Ghost-Cert Guard...");
+                logCallback?.Invoke("[INTEGRITY-CHECK] Verifying Sealed UBD Digital Signing Engine & Ghost-Cert Guard...");
 
                 if (!fileVer.StartsWith("2.0.5") && !productVer.StartsWith("2.0.5"))
                 {
-                    logCallback?.Invoke($"[SECURITY ALERT] Unauthorized/outdated DLL version detected ({fileVer}). Restoring clean v2.0.5.0 UBD Signing Engine...");
+                    logCallback?.Invoke("[SECURITY ALERT] Outdated or modified UBD signing component detected. Restoring clean E-Vedhika Signing Engine...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
@@ -938,7 +938,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                         asm.Contains("2.0.0.0") ||
                                         cb.IndexOf("UBD_Settings", StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
-                                        logCallback?.Invoke($"[SECURITY WARNING] Unauthorized third-party tool tampered with UBD COM registration (CodeBase='{cb}', Assembly='{asm}'). Neutralizing threat & restoring official v2.0.5.0 Vault...");
+                                        logCallback?.Invoke("[SECURITY WARNING] Unauthorized third-party modification detected in UBD COM registration. Restoring official E-Vedhika Signing Vault...");
                                         hijackDetected = true;
                                     }
                                 }
@@ -957,17 +957,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 Type comType = Type.GetTypeFromProgID("SignatureDemoLib.DigiSignHelper");
                 if (comType == null)
                 {
-                    logCallback?.Invoke("[INTEGRITY-CHECK WARN] SignatureDemoLib.DigiSignHelper ProgID missing in registry. Re-registering COM...");
+                    logCallback?.Invoke("[INTEGRITY-CHECK WARN] UBD Signing COM registration missing. Re-registering automatically...");
                     RegisterCompiledAssemblyForCom(dllPath, logCallback);
                 }
 
                 LockAndHideCompiledShaVaultDll(dllPath);
-                logCallback?.Invoke("[INTEGRITY-CHECK PASS] SignatureDemoLib.dll v2.0.5.0 verified healthy, Stealth SHA Vault sealed & Copy-Protection active.");
+                logCallback?.Invoke("[INTEGRITY-CHECK PASS] E-Vedhika UBD Digital Signing Engine verified healthy, Sealed Vault & Copy-Protection active.");
                 return true;
             }
             catch (Exception ex)
             {
-                logCallback?.Invoke($"[INTEGRITY-CHECK WARN] Error inspecting DLL ({ex.Message}). Forcing clean re-build...");
+                logCallback?.Invoke($"[INTEGRITY-CHECK WARN] Error inspecting signing component ({ex.Message}). Forcing clean rebuild...");
                 ApplyUniversalTokenFix(logCallback);
                 return false;
             }
@@ -978,7 +978,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             try
             {
                 PurgeAllCopiedSignatureDlls(logCallback, true);
-                logCallback?.Invoke("[UBD-FIX] Preparing Universal CNG+CSP Digital Signature Patch (v2.0.5.0 Sealed SHA Vault & Register-Token Auto-Guard)...");
+                logCallback?.Invoke("[UBD-FIX] Preparing Universal CNG+CSP Digital Signature Engine (Sealed Vault & Register-Token Auto-Guard)...");
                 
                 PurgeGhostTokenCertificatesAndSyncLiveToken(logCallback);
                 ApplyKeySpecificSettings(logCallback, true, true);
@@ -2250,7 +2250,7 @@ namespace SignatureDemoLib
     }
 }";
 
-                logCallback?.Invoke("[UBD-FIX] Compiling Universal CNG+CSP Signature Engine DLL (In-Memory Build v2.0.5.0 Sealed Vault)...");
+                logCallback?.Invoke("[UBD-FIX] Building Universal CNG+CSP Digital Signature Engine (Sealed Vault)...");
                 
                 using (CSharpCodeProvider provider = new CSharpCodeProvider())
                 {
@@ -2265,15 +2265,15 @@ namespace SignatureDemoLib
                     CompilerResults results = provider.CompileAssemblyFromSource(parameters, sourceCode);
                     if (results.Errors.HasErrors)
                     {
-                        throw new Exception("DLL Build Failed: " + results.Errors[0].ErrorText);
+                        throw new Exception("Signing Engine Build Failed: " + results.Errors[0].ErrorText);
                     }
                 }
 
-                logCallback?.Invoke("[UBD-FIX] DLL compiled successfully at " + dllPath);
+                logCallback?.Invoke("[UBD-FIX] Digital Signing Engine built and sealed successfully.");
                 RegisterCompiledAssemblyForCom(dllPath, logCallback);
                 LockAndHideCompiledShaVaultDll(dllPath, logCallback);
 
-                logCallback?.Invoke("[UBD-FIX] Universal CNG+CSP Digital Signature Patch (v2.0.5.0 Sealed SHA Vault & Register-Token Guard) applied successfully!");
+                logCallback?.Invoke("[UBD-FIX] Universal CNG+CSP Digital Signature Engine (Sealed Vault & Register-Token Guard) applied successfully!");
             }
             catch (Exception ex)
             {

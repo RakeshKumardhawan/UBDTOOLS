@@ -8,10 +8,12 @@ import {
   onSnapshot,
   setDoc,
   deleteDoc,
+  getDocs,
   serverTimestamp,
   query,
   orderBy,
-  limit
+  limit,
+  where
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -98,8 +100,10 @@ export {
   onSnapshot,
   setDoc,
   deleteDoc,
+  getDocs,
   serverTimestamp,
   query,
   orderBy,
-  limit
+  limit,
+  where
 };

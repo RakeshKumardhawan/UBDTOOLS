@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   FileText, Download, Search, RefreshCw,
-  Laptop, FileSpreadsheet, Code, Copy, Sparkles, Star, Send, Trash2, ShieldCheck, LogOut, AlertTriangle, CheckSquare
+  Laptop, FileSpreadsheet, Code, Copy, Sparkles, Star, Send, Trash2, ShieldCheck, LogOut, AlertTriangle, CheckSquare, Megaphone, Headphones
 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { useToast } from './Toast';
@@ -61,9 +61,17 @@ interface ReportEvent {
 
 export interface ReportCenterProps {
   initialMainSection?: 'installed-pcs' | 'live-pcs' | 'uninstalled-pcs' | 'feedback' | 'reports' | 'updates' | 'website-code';
+  onOpenPosts?: () => void;
+  onOpenLiveChat?: () => void;
+  unreadSupportCount?: number;
 }
 
-export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection = 'installed-pcs' }) => {
+export const ReportCenter: React.FC<ReportCenterProps> = ({
+  initialMainSection = 'installed-pcs',
+  onOpenPosts,
+  onOpenLiveChat,
+  unreadSupportCount = 0
+}) => {
   const { showInfo, showSuccess, showError } = useToast();
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [mainSection, setMainSection] = useState<'installed-pcs' | 'live-pcs' | 'uninstalled-pcs' | 'feedback' | 'reports' | 'updates' | 'website-code'>(initialMainSection);
@@ -71,6 +79,11 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [simulatingUninstall, setSimulatingUninstall] = useState<boolean>(false);
+  const [showTestUninstallModal, setShowTestUninstallModal] = useState<boolean>(false);
+  const [testUninstallCategory, setTestUninstallCategory] = useState<string>('');
+  const [testUninstallNote, setTestUninstallNote] = useState<string>('');
+  const [selectedReasonFilter, setSelectedReasonFilter] = useState<string>('ALL');
+  const [apiUninstalledLogs, setApiUninstalledLogs] = useState<any[]>([]);
 
   useEffect(() => {
     if (initialMainSection) {
@@ -129,7 +142,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
     runningApps: 0,
     closedApps: 0,
     latestVersion: 'v1.1.1',
-    latestResourceBuild: '2026.11.28.R2',
+    latestResourceBuild: '2026.12.R6',
     totalDeployments: 0,
     successfulDeployments: 0,
     failedDeployments: 0,
@@ -182,7 +195,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
       runningApps: 3,
       closedApps: 2,
       latestVersion: 'v1.1.1',
-      latestResourceBuild: '2026.11.28.R2',
+      latestResourceBuild: '2026.12.R6',
       totalDeployments: 5,
       successfulDeployments: 4,
       failedDeployments: 1,
@@ -414,7 +427,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
           appVersion: r.appVersion || 'v1.1.1',
-          resourceBuild: r.resourceBuild || '2026.12.R5',
+          resourceBuild: r.resourceBuild || '2026.12.R6',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -504,11 +517,46 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
     ).length;
   }, [reports]);
 
-  // Dedicated Uninstalled PCs Master List (combines pc_reports APP_UNINSTALLED events & installed_pcs with UNINSTALLED status)
+  const UNINSTALL_REASON_OPTIONS = [
+    'DSC / USB Token సమస్య (Watchdata / ProxKey / ePass not detected)',
+    'UBD పోర్టల్ Edge IE Mode సరిగా ఓపెన్ అవ్వడం లేదు (IE Mode / Portal Issue)',
+    'ActiveX / Digital Signature సంతకం (Sign) అవ్వడం లేదు (Signing Error)',
+    'అప్లికేషన్ ఓపెన్ అవ్వడం లేదు లేదా క్రాష్ అవుతుంది (App Crash / Error)',
+    'కంప్యూటర్ ఫార్మాట్ / Windows రీ-ఇన్‌స్టాల్ చేస్తున్నాము (PC Format / OS Reinstall)',
+    'కొత్త వెర్షన్ రీ-ఇన్‌స్టాల్ / అప్‌గ్రేడ్ చేస్తున్నాము (Reinstalling / Upgrading App)',
+    'ఆఫీస్ ట్రాన్స్‌ఫర్ / కంప్యూటర్ మార్పు (Office Transfer / PC Changed)',
+    'ప్రస్తుతం UBD పని అవసరం లేదు (No Longer Needed)',
+    'సిస్టమ్ స్లో అవుతుంది / Antivirus బ్లాక్ చేస్తుంది (Slow PC / Antivirus Block)',
+    'ఇతర కారణం (Other Reason — దయచేసి క్రింద వివరంగా రాయండి)'
+  ];
+
+  const extractUninstallReasonFromText = (rawText: string): string => {
+    const text = String(rawText || '').trim();
+    const matchPipe = text.match(/REASON:\s*([\s\S]+?)\s*\|\|/i);
+    if (matchPipe && matchPipe[1]) return matchPipe[1].trim();
+    const matchPlain = text.match(/REASON:\s*([^\n]+)/i);
+    if (matchPlain && matchPlain[1]) return matchPlain[1].trim();
+    return '';
+  };
+
+  const splitUninstallReason = (rawReason: string): { category: string; note: string } => {
+    const clean = String(rawReason || '').trim();
+    if (!clean) return { category: '', note: '' };
+    const noteMatch = clean.match(/^([\s\S]+?)\s*\|\s*Note:\s*([\s\S]+)$/i);
+    if (noteMatch) {
+      return {
+        category: noteMatch[1].trim(),
+        note: noteMatch[2].trim()
+      };
+    }
+    return { category: clean, note: '' };
+  };
+
+  // Dedicated Uninstalled PCs Master List (combines pc_reports APP_UNINSTALLED events, /api/uninstall-report, & installed_pcs with UNINSTALLED status)
   const uninstalledPcs = useMemo(() => {
     const map = new Map<string, any>();
 
-    // 1. Scan all report events for uninstall triggers
+    // 1. Scan all Firestore + API report events for uninstall triggers
     reports.forEach((r) => {
       const rType = String(r.reportType || '').toUpperCase();
       const rStat = String(r.status || '').toUpperCase();
@@ -522,6 +570,9 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
       if (isUninstall) {
         const key = String(r.pcId || r.pcName || r.reportId || '').toUpperCase();
         if (!key) return;
+        const fullDetails = r.details || r.remarks || 'Application uninstalled and system settings reverted.';
+        const parsedReason = extractUninstallReasonFromText(fullDetails);
+        const split = splitUninstallReason(parsedReason);
         if (!map.has(key)) {
           map.set(key, {
             reportId: r.reportId || r.eventId || `UNINST-${key}`,
@@ -532,16 +583,51 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
             district: r.district || 'Telangana',
             state: r.state || 'Telangana',
             appVersion: r.appVersion || 'v1.1.1',
-            resourceBuild: r.resourceBuild || '2026.12.R5',
+            resourceBuild: r.resourceBuild || '2026.12.R6',
             status: 'APP UNINSTALLED',
-            details: r.details || r.remarks || 'Application uninstalled and system settings reverted.',
+            uninstallReason: parsedReason,
+            reasonCategory: split.category,
+            reasonNote: split.note,
+            details: fullDetails,
             uninstalledAt: r.timestampIst || r.timestampUtc || 'Recorded'
           });
         }
       }
     });
 
-    // 2. Scan installedPcs where current state/verification is marked UNINSTALLED
+    // 2. Merge Express /api/uninstall-report logs
+    apiUninstalledLogs.forEach((item) => {
+      const key = String(item.pcId || item.pcName || item.id || '').toUpperCase();
+      if (!key) return;
+      const existing = map.get(key);
+      const rawReason =
+        String(item.uninstallReason || '').trim() ||
+        extractUninstallReasonFromText(String(item.reason || '')) ||
+        String(item.reason || '').trim();
+      const chosenReason = existing?.uninstallReason || rawReason;
+      const split = splitUninstallReason(chosenReason);
+      map.set(key, {
+        reportId: existing?.reportId || item.id || `UNINST-${key}`,
+        pcId: item.pcId || existing?.pcId || key,
+        pcName: item.pcName || existing?.pcName || 'GP-OFFICE-PC',
+        userName: item.userName || existing?.userName || 'Operator',
+        officeLocation: item.officeLocation || existing?.officeLocation || 'Grama Panchayat Office',
+        district: item.district || existing?.district || 'Telangana',
+        state: item.state || existing?.state || 'Telangana',
+        appVersion: item.appVersion || existing?.appVersion || 'v1.1.1',
+        resourceBuild: item.resourceBuild || existing?.resourceBuild || '2026.12.R6',
+        status: 'APP UNINSTALLED',
+        uninstallReason: chosenReason,
+        reasonCategory: split.category,
+        reasonNote: split.note,
+        details: existing?.details || item.reason || 'Application uninstalled and system settings reverted.',
+        uninstalledAt:
+          existing?.uninstalledAt ||
+          (item.timestamp ? new Date(item.timestamp).toLocaleString() : item.date || 'Recorded')
+      });
+    });
+
+    // 3. Scan installedPcs where current state/verification is marked UNINSTALLED
     installedPcs.forEach((pc) => {
       const verif = String(pc.verification || '').toUpperCase();
       const stat = String(pc.status || '').toUpperCase();
@@ -549,6 +635,9 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         const key = String(pc.pcId || pc.pcName || '').toUpperCase();
         if (!key) return;
         const existing = map.get(key);
+        const fullDetails = existing?.details || pc.verification || 'Application uninstalled and system settings reverted.';
+        const chosenReason = existing?.uninstallReason || extractUninstallReasonFromText(fullDetails);
+        const split = splitUninstallReason(chosenReason);
         map.set(key, {
           reportId: existing?.reportId || `UNINST-${key}`,
           pcId: pc.pcId || pc.pcName,
@@ -559,38 +648,80 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
           state: pc.state || existing?.state || 'Telangana',
           osVersion: pc.osVersion || 'Windows 10/11',
           appVersion: pc.appVersion || existing?.appVersion || 'v1.1.1',
-          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R5',
+          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R6',
           status: 'APP UNINSTALLED',
-          details: existing?.details || pc.verification || 'Application uninstalled and system settings reverted.',
+          uninstallReason: chosenReason,
+          reasonCategory: split.category,
+          reasonNote: split.note,
+          details: fullDetails,
           uninstalledAt: existing?.uninstalledAt || pc.lastSeenAt || 'Recorded'
         });
       }
     });
 
     return Array.from(map.values());
-  }, [reports, installedPcs]);
+  }, [reports, apiUninstalledLogs, installedPcs]);
+
+  const uninstallReasonBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    uninstalledPcs.forEach((u) => {
+      const cat = String(u.reasonCategory || '').trim() || 'Legacy / Unspecified';
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    });
+    const total = uninstalledPcs.length || 1;
+    return Array.from(counts.entries())
+      .map(([category, count]) => ({
+        category,
+        count,
+        pct: Math.round((count / total) * 100)
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [uninstalledPcs]);
 
   const filteredUninstalledPcs = useMemo(() => {
-    if (!searchTerm.trim()) return uninstalledPcs;
-    const q = searchTerm.toLowerCase();
-    return uninstalledPcs.filter(
-      (u) =>
+    return uninstalledPcs.filter((u) => {
+      if (selectedReasonFilter !== 'ALL') {
+        const cat = String(u.reasonCategory || '').trim() || 'Legacy / Unspecified';
+        if (cat !== selectedReasonFilter) return false;
+      }
+      if (!searchTerm.trim()) return true;
+      const q = searchTerm.toLowerCase();
+      return (
         String(u.pcId || '').toLowerCase().includes(q) ||
         String(u.pcName || '').toLowerCase().includes(q) ||
         String(u.userName || '').toLowerCase().includes(q) ||
         String(u.officeLocation || '').toLowerCase().includes(q) ||
         String(u.district || '').toLowerCase().includes(q) ||
+        String(u.uninstallReason || '').toLowerCase().includes(q) ||
         String(u.details || '').toLowerCase().includes(q)
-    );
-  }, [uninstalledPcs, searchTerm]);
+      );
+    });
+  }, [uninstalledPcs, searchTerm, selectedReasonFilter]);
+
+  const isOtherTestReason = testUninstallCategory === UNINSTALL_REASON_OPTIONS[9];
+  const isTestReasonValid =
+    Boolean(testUninstallCategory) &&
+    (!isOtherTestReason || testUninstallNote.trim().length >= 10);
 
   const handleRecordTestUninstallReport = async () => {
+    if (!isTestReasonValid) {
+      showError(
+        'కారణం నమోదు చేయకుండా Uninstall రిపోర్ట్ రికార్డ్ అవ్వదు! దయచేసి కారణం ఎంచుకోండి.',
+        'Mandatory Reason Required'
+      );
+      return;
+    }
+
     setSimulatingUninstall(true);
     try {
+      const cleanNote = testUninstallNote.trim().replace(/\s+/g, ' ');
+      const finalReason = cleanNote
+        ? `${testUninstallCategory} | Note: ${cleanNote}`
+        : testUninstallCategory;
       const nowStr = new Date().toLocaleString();
       const testPcId = `EVD-TS-UNINST-TEST-${Math.floor(1000 + Math.random() * 9000)}`;
       const testReportId = `UNINST-${Date.now()}`;
-      const detailsMsg = `[UNINSTALL REPORT] E-Vedhika v1.1.1 uninstalled on GP-OFFICE-PC (Telangana) via Windows Control Panel. All security zones & policies reverted.`;
+      const detailsMsg = `[UNINSTALL REPORT] REASON: ${finalReason} || E-Vedhika v1.1.1 uninstalled on GP-OFFICE-PC (Telangana) via Windows Control Panel. All security zones & policies reverted.`.slice(0, 990);
 
       if (isVerifiedAdmin) {
         await setDoc(doc(db, 'pc_reports', testReportId), {
@@ -609,6 +740,25 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         });
       }
 
+      // Mirror to Express /api/uninstall-report if available
+      try {
+        await fetch('/api/uninstall-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pcId: testPcId,
+            pcName: 'GP-OFFICE-UNINSTALL-TEST',
+            userName: 'Panchayat Secretary (Test)',
+            district: 'Mancherial',
+            state: 'Telangana',
+            officeLocation: 'Mancherial - GP Office (Telangana)',
+            uninstallReason: finalReason,
+            reason: detailsMsg,
+            eventType: 'APP_UNINSTALLED'
+          })
+        });
+      } catch {}
+
       const newEvt: ReportEvent = {
         eventId: testReportId,
         reportId: testReportId,
@@ -620,7 +770,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         district: 'Mancherial',
         state: 'Telangana',
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R5',
+        resourceBuild: '2026.12.R6',
         status: 'APP UNINSTALLED',
         appState: 'CLOSED',
         timestampIst: nowStr,
@@ -629,9 +779,12 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         remarks: detailsMsg
       };
       setFsReports((prev) => [newEvt, ...prev]);
+      setShowTestUninstallModal(false);
+      setTestUninstallCategory('');
+      setTestUninstallNote('');
       showSuccess(
-        `✅ టెస్ట్ Uninstall PC Report (${testPcId}) విజయవంతంగా రికార్డ్ చేయబడింది! మీరు క్రింద టేబుల్‌లో మరియు Delete బటన్‌తో మేనేజ్ చేయవచ్చు.`,
-        'Uninstall Report Verified'
+        `✅ టెస్ట్ Uninstall PC Report (${testPcId}) కారణంతో సహా విజయవంతంగా రికార్డ్ చేయబడింది!`,
+        'Uninstall Report & Reason Verified'
       );
     } catch (e: any) {
       showError(e?.message || 'Could not record test uninstall report', 'Test Error');
@@ -719,6 +872,17 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         }
       }
 
+      try {
+        const uninsRes = await fetchWithLiveGateway('/api/uninstall-report?t=' + Date.now());
+        if (uninsRes) {
+          const uninsData = await uninsRes.json();
+          const list = uninsData.uninstalledPcs || uninsData.logs || [];
+          if (Array.isArray(list)) {
+            setApiUninstalledLogs(list);
+          }
+        }
+      } catch {}
+
       const updRes = await fetchWithLiveGateway('/api/reports/update-history?t=' + Date.now());
       if (updRes) {
         const updData = await updRes.json();
@@ -735,8 +899,8 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
               {
                 releaseId: `REL-${vd.latestVersion || 'v1.1.1'}`,
                 version: vd.latestVersion || 'v1.1.1',
-                resourceBuild: vd.latestResourceBuild || '2026.11.28.R2',
-                releaseDate: vd.releaseDate || '2026-11-28',
+                resourceBuild: vd.latestResourceBuild || '2026.12.R6',
+                releaseDate: vd.releaseDate || '2026-12-10',
                 packageSize: vd.downloadSize || '25.0 MB',
                 signatureStatus: 'SHA-256 + Authenticode Signed',
                 sha256: vd.sha256 || 'AUTO-VERIFIED-IN-GITHUB-ACTIONS',
@@ -974,7 +1138,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R5'
+        resourceBuild: '2026.12.R6'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -1025,7 +1189,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
         const appVersion = (extractField(block, ['Application Version']) || 'v1.1.1').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R5').slice(0, 48);
+        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R6').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
         const isUninstallBlock =
           block.toUpperCase().includes('UNINSTALLED ALERT') ||
@@ -1252,7 +1416,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R5'}
+              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R6'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -1429,7 +1593,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow">
           <span className="text-[10px] text-slate-400 block font-bold">LATEST RESOURCE BUILD</span>
-          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.11.28.R2'}</span>
+          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.12.R6'}</span>
           <span className="text-[10px] text-emerald-400/90 font-mono mt-0.5 block">v1.1.1 Active</span>
         </div>
 
@@ -1516,6 +1680,35 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
           <Code className="w-4 h-4" />
           <span>7. Website Admin Code (ubd_monitoring.php)</span>
         </button>
+
+        {onOpenPosts && (
+          <button
+            type="button"
+            onClick={onOpenPosts}
+            className="px-4 py-2.5 rounded-xl font-bold transition flex items-center gap-2 cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-lg ring-2 ring-amber-300/40"
+            title="Open Admin Posts, Live Polls & Real-Time Likes/Reactions/Comments"
+          >
+            <Megaphone className="w-4 h-4 text-slate-950" />
+            <span>8. 📢 Posts &amp; Live Polls (పోస్ట్స్ &amp; లైవ్ పోల్స్)</span>
+          </button>
+        )}
+
+        {onOpenLiveChat && (
+          <button
+            type="button"
+            onClick={onOpenLiveChat}
+            className="px-4 py-2.5 rounded-xl font-bold transition flex items-center gap-2 cursor-pointer bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-lg ring-2 ring-emerald-300/40"
+            title="Open Real-Time Live Technician Support Chat Desk"
+          >
+            <Headphones className="w-4 h-4 text-slate-950" />
+            <span>9. 💬 Live Support Chat</span>
+            {unreadSupportCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none animate-pulse">
+                {unreadSupportCount}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* SECTION: UNINSTALLED PCs REPORT (అన్‌ఇన్‌స్టాల్ చేసిన PCల రిపోర్ట్) */}
@@ -1526,14 +1719,17 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-sm sm:text-base font-black text-white uppercase flex items-center gap-2">
                   <Trash2 className="w-4 h-4 text-rose-400" />
-                  <span>🚨 UNINSTALLED PCs LIVE AUDIT REPORT (మన అప్లికేషన్‌ను Uninstall చేసిన PCల రిపోర్ట్)</span>
+                  <span>🚨 UNINSTALLED PCs LIVE AUDIT REPORT (కారణంతో సహా రిపోర్ట్)</span>
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[10px] font-bold">
                   Total Uninstalled: {uninstalledPcs.length}
                 </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold">
+                  🔒 Mandatory Reason Gate ON (కారణం లేకుండా Uninstall అవ్వదు)
+                </span>
               </div>
               <p className="text-xs text-slate-300 mt-1 font-sans">
-                ఏదైనా గ్రామ పంచాయతీ లేదా మండల ఆఫీస్ కంప్యూటర్‌లో మన E-Vedhika అప్లికేషన్‌ను Uninstall చేసిన వెంటనే ఆ PC ID, ఆపరేటర్ పేరు, మండలం మరియు సమయం ఇక్కడ మరియు Telegram (<code className="text-cyan-300">@UBD_ins_bot</code>) లో రికార్డ్ అవుతాయి.
+                ఏదైనా కంప్యూటర్‌లో యూజర్ అప్లికేషన్‌ను Uninstall చేయాలంటే ముందుగా <b>కారణం (Uninstall Reason) తప్పనిసరిగా</b> ఎంచుకోవాలి లేదా రాయాలి — కారణం ఇవ్వకుండా అసలు Uninstall అవ్వదు. నమోదైన కారణం ఇక్కడ &amp; Telegram (<code className="text-cyan-300">@UBD_ins_bot</code>) లో లైవ్‌లో రికార్డ్ అవుతుంది.
               </p>
             </div>
 
@@ -1544,21 +1740,72 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search uninstalled PC, ID, Mandal..."
+                  placeholder="Search PC, Mandal, or Reason..."
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500"
                 />
               </div>
               <button
                 type="button"
-                onClick={handleRecordTestUninstallReport}
+                onClick={() => setShowTestUninstallModal(true)}
                 disabled={simulatingUninstall}
                 className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow cursor-pointer transition disabled:opacity-50"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{simulatingUninstall ? 'Recording...' : '🧪 Test Uninstall Report'}</span>
+                <span>🧪 Test Mandatory Uninstall Gate</span>
               </button>
             </div>
           </div>
+
+          {/* Uninstall Reasons Analytics Summary & Click-to-Filter Bar */}
+          {uninstalledPcs.length > 0 && (
+            <div className="px-4 py-3 bg-slate-950/90 border-b border-slate-800 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-black text-amber-300 uppercase tracking-wide">
+                  📊 ఎందుకు UNINSTALL చేశారు — కారణాల వారీగా సారాంశం (Uninstall Reasons Breakdown):
+                </span>
+                {selectedReasonFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedReasonFilter('ALL')}
+                    className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 underline cursor-pointer"
+                  >
+                    Clear Reason Filter
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedReasonFilter('ALL')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                    selectedReasonFilter === 'ALL'
+                      ? 'bg-rose-600 text-white border-rose-400'
+                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                  }`}
+                >
+                  All Reasons ({uninstalledPcs.length})
+                </button>
+                {uninstallReasonBreakdown.map((item) => (
+                  <button
+                    key={item.category}
+                    type="button"
+                    onClick={() =>
+                      setSelectedReasonFilter(
+                        selectedReasonFilter === item.category ? 'ALL' : item.category
+                      )
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-sans font-bold border transition cursor-pointer ${
+                      selectedReasonFilter === item.category
+                        ? 'bg-amber-500 text-slate-950 border-amber-300'
+                        : 'bg-slate-900 text-amber-200 border-amber-500/30 hover:border-amber-400'
+                    }`}
+                  >
+                    📝 {item.category} — <span className="font-mono">{item.count} ({item.pct}%)</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -1569,7 +1816,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
                   <th className="p-3.5">OPERATOR NAME</th>
                   <th className="p-3.5">OFFICE / MANDAL &amp; DISTRICT</th>
                   <th className="p-3.5">VERSION</th>
-                  <th className="p-3.5">UNINSTALL STATUS &amp; DETAILS</th>
+                  <th className="p-3.5">📝 MANDATORY UNINSTALL REASON (కారణం)</th>
                   <th className="p-3.5">UNINSTALLED TIME</th>
                   <th className="p-3.5 text-center">ACTIONS</th>
                 </tr>
@@ -1582,7 +1829,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
                         ✅ ప్రస్తుతం ఎవరూ మన అప్లికేషన్‌ను Uninstall చేయలేదు (0 Uninstalled PCs)
                       </div>
                       <p className="text-xs text-slate-400 font-sans max-w-xl mx-auto">
-                        ఎవరైనా Control Panel లేదా Uninstaller ద్వారా మన అప్లికేషన్‌ను Uninstall చేసిన వెంటనే ఆ PC రిపోర్ట్ ఆటోమేటిక్‌గా ఇక్కడ కనిపిస్తుంది. పైన ఉన్న <strong>&quot;🧪 Test Uninstall Report&quot;</strong> బటన్ నొక్కి మీరు టెస్ట్ చేసి చూడవచ్చు.
+                        ఎవరైనా Control Panel లేదా In-App Uninstaller ద్వారా Uninstall చేయడానికి ప్రయత్నిస్తే, ముందుగా 10 ఆప్షన్లతో కారణం అడుగుతుంది — కారణం ఇస్తేనే Uninstall అయి ఆ కారణం ఇక్కడ కనిపిస్తుంది. పైన ఉన్న <strong>&quot;🧪 Test Mandatory Uninstall Gate&quot;</strong> క్లిక్ చేసి లైవ్‌లో టెస్ట్ చేయవచ్చు.
                       </p>
                     </td>
                   </tr>
@@ -1614,11 +1861,29 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
                           {u.appVersion}
                         </span>
                       </td>
-                      <td className="p-3.5 max-w-md">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-black mb-1">
+                      <td className="p-3.5 max-w-md space-y-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-black">
                           🗑️ APP UNINSTALLED
                         </span>
-                        <div className="text-[11px] text-slate-300 font-sans leading-relaxed">{u.details}</div>
+                        {u.reasonCategory ? (
+                          <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 space-y-1 font-sans">
+                            <div className="text-xs font-black text-amber-200 leading-snug">
+                              🏷️ కారణం: {u.reasonCategory}
+                            </div>
+                            {u.reasonNote && (
+                              <div className="text-[11px] text-cyan-200 bg-slate-950/70 border border-cyan-500/30 rounded-lg px-2 py-1 leading-relaxed">
+                                💬 యూజర్ వివరణ: {u.reasonNote}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-400 italic font-sans">
+                            Legacy Uninstall (Pre-Reason Gate)
+                          </div>
+                        )}
+                        <div className="text-[10px] text-slate-400 font-sans leading-relaxed line-clamp-2">
+                          {u.details}
+                        </div>
                       </td>
                       <td className="p-3.5 text-rose-300 whitespace-nowrap font-bold">{u.uninstalledAt}</td>
                       <td className="p-3.5 text-center">
@@ -1650,6 +1915,104 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
               </tbody>
             </table>
           </div>
+
+          {/* Interactive Mandatory Uninstall Reason Gate Test Modal */}
+          {showTestUninstallModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-slate-900 border-2 border-rose-500/60 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl font-sans">
+                <div className="bg-rose-950/90 px-5 py-4 border-b border-rose-500/40">
+                  <h3 className="text-sm sm:text-base font-black text-white">
+                    ⚠️ MANDATORY UNINSTALL REASON (కారణం తప్పనిసరి)
+                  </h3>
+                  <p className="text-xs text-rose-200 mt-1">
+                    కారణం ఎంచుకోకుండా లేదా రాయకుండా E-Vedhika UBD Tool అసలు Uninstall అవ్వదు.
+                  </p>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-bold text-amber-300">
+                      1. Uninstall చేయడానికి గల కారణం ఎంచుకోండి (Select Reason) *:
+                    </label>
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                      {UNINSTALL_REASON_OPTIONS.map((opt) => (
+                        <label
+                          key={opt}
+                          className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition text-xs ${
+                            testUninstallCategory === opt
+                              ? 'bg-rose-500/20 border-rose-400 text-white font-bold'
+                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-600'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="testUninstallReason"
+                            checked={testUninstallCategory === opt}
+                            onChange={() => setTestUninstallCategory(opt)}
+                            className="mt-0.5 accent-rose-500 cursor-pointer"
+                          />
+                          <span>{opt}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-cyan-300 mb-1">
+                      2. అదనపు వివరాలు ({isOtherTestReason ? 'కనీసం 10 అక్షరాలు తప్పనిసరి *' : 'Optional'}):
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={testUninstallNote}
+                      onChange={(e) => setTestUninstallNote(e.target.value)}
+                      maxLength={350}
+                      placeholder="మీ సమస్య లేదా కారణాన్ని ఇక్కడ రాయండి..."
+                      className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-rose-500 p-3 text-xs text-white outline-none resize-none"
+                    />
+                  </div>
+
+                  <div
+                    className={`text-xs font-bold px-3 py-2 rounded-lg border ${
+                      isTestReasonValid
+                        ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                        : 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                    }`}
+                  >
+                    {!testUninstallCategory
+                      ? '🔒 Uninstall బటన్ లాక్‌లో ఉంది — ముందుగా పైన ఒక కారణం ఎంచుకోండి.'
+                      : isOtherTestReason && testUninstallNote.trim().length < 10
+                        ? `⚠️ 'Other Reason' కోసం కనీసం 10 అక్షరాలు రాయండి (ఇంకా ${10 - testUninstallNote.trim().length} అక్షరాలు అవసరం).`
+                        : '✅ కారణం నమోదైంది — ఇప్పుడు Confirm & Proceed Uninstall క్లిక్ చేయవచ్చు.'}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTestUninstallModal(false);
+                        setTestUninstallCategory('');
+                        setTestUninstallNote('');
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                    >
+                      Cancel (Keep App)
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!isTestReasonValid || simulatingUninstall}
+                      onClick={handleRecordTestUninstallReport}
+                      className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer transition"
+                    >
+                      {simulatingUninstall
+                        ? 'Recording...'
+                        : '🗑️ Confirm & Proceed Uninstall'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2559,7 +2922,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R5'})</span></div>
+                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R6'})</span></div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -2659,7 +3022,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({ initialMainSection =
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R5)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R6)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.

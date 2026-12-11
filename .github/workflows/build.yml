@@ -122,8 +122,8 @@ jobs:
           csharp_solution/EVedhikaUBDDeploymentTool/Output/*.exe
           csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48/*.exe
           public/downloads/Unblock_EVedhika_Antivirus_Exclusion.bat
-        name: Latest Stable Build v1.1.0 (Guardian Build - Resource Build 2026.11.20.R14)
-        body: "Automatic build from GitHub Actions. Enterprise v1.1.0 Guardian Build (Resource Build 2026.11.20.R14) - Fixes Inno Setup CreateProcess code 740 elevation error (enforced admin PrivilegesRequired + shellexec), Upgraded Payment Mode (true PAID_MONTHLY enforcement with resilient offline license cache, live 10s desktop auto-unlock, Copy UPI ID, live UTR tracker, Admin revenue KPIs, UTR search, CSV export, and 30d/90d/365d duration presets), SignatureDemoLib v2.0.3.0 Universal CNG+CSP Engine (Native Win32 CryptSignMessage fixes Read Token, Bulk Signing, MeeSeva Approvals & Anti-Tamper), Old DSC Cert Cleaner, Strict State-Isolated UBD sites.xml, and Automatic OTA Upgrade."
+        name: Latest Stable Build v1.1.1 (Guardian Build - Resource Build 2026.12.R6)
+        body: "Automatic build from GitHub Actions. Enterprise v1.1.1 Guardian Build (Resource Build 2026.12.R6) - Includes Mandatory Uninstall Reason Gate (10 options + custom note synced to Admin UNINSTALLED PCs & Telegram), Solo-Technician Live Support Chat & FIFO Waiting Queue (#1, #2, #3...), Admin Posts & Live Polls CRUD, 100% Universal Windows 7/8/10/11 Compatibility, SignatureDemoLib v2.0.3.0 CNG+CSP Engine, and Automatic OTA Upgrade."
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

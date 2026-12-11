@@ -3,7 +3,7 @@ export const GITHUB_ADMIN_LIVE_LINK = 'https://rakeshkumardhawan.github.io/UBDTO
 const DIRECT_TABS = [
   'dashboard', 'posts', 'post-detail', 'deploy', 'csharp', 'repair', 'diagnostics', 'remote',
   'drivers', 'browser', 'registry', 'auditor', 'dsc', 'ai',
-  'downloads', 'backups', 'pcboost', 'settings', 'help', 'about', 'telemetry-dashboard', 'report-center', 'pay-checkout', 'admin-portal'
+  'downloads', 'backups', 'pcboost', 'settings', 'help', 'about', 'telemetry-dashboard', 'report-center', 'pay-checkout', 'admin-portal', 'quick-utility'
 ] as const;
 
 export interface ResolvedUrlRoute {

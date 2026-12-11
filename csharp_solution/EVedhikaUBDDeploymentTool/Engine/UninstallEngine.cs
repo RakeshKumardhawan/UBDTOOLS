@@ -269,19 +269,30 @@ namespace EVedhikaUBDDeploymentTool.Engine
         /// Performs a complete clean uninstall, removing all registry keys, Control Panel entries,
         /// shortcuts, Edge IE Mode policies, and ProgramData files.
         /// </summary>
-        public static bool PerformFullUninstall(Action<string> logCallback = null)
+        public static bool PerformFullUninstall(
+            Action<string> logCallback = null,
+            string uninstallReason = null,
+            string triggerSource = "Application Uninstaller / Control Panel")
         {
+            string cleanReason = (uninstallReason ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(cleanReason) || cleanReason.Length < 5)
+            {
+                if (logCallback != null) logCallback("[UNINSTALL BLOCKED] Mandatory uninstall reason was not provided. Uninstall aborted.");
+                return false;
+            }
+
             bool success = true;
             if (logCallback != null) logCallback("==========================================================================");
             if (logCallback != null) logCallback("[UNINSTALL] Starting Complete Clean Uninstall & System Revert Process...");
+            if (logCallback != null) logCallback("  Recorded Reason: " + cleanReason);
             if (logCallback != null) logCallback("  Target: Reverting all registry, zone settings, policies & files to original state.");
             if (logCallback != null) logCallback("==========================================================================");
 
-            // 0A. DISPATCH IMMEDIATE SYNCHRONOUS UNINSTALL REPORT BEFORE PROGRAMDATA IS CLEANED
+            // 0A. DISPATCH IMMEDIATE SYNCHRONOUS UNINSTALL REPORT WITH MANDATORY REASON BEFORE PROGRAMDATA IS CLEANED
             try
             {
-                if (logCallback != null) logCallback("[0/10] Dispatching immediate Uninstall Report to Central Telemetry & Admin Telegram...");
-                Helpers.Logger.SendImmediateUninstallReport("Application Uninstaller / Control Panel");
+                if (logCallback != null) logCallback("[0/10] Dispatching immediate Uninstall Report (with Reason) to Central Telemetry & Admin Telegram...");
+                Helpers.Logger.SendImmediateUninstallReport(triggerSource, cleanReason);
             }
             catch { }
 
@@ -480,7 +491,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     }
                     catch { }
                     Directory.Delete(compatDir, true);
-                    if (logCallback != null) logCallback(@"[4/10] Unregistered & Deleted SignatureDemoLib.dll and Enterprise Site List (C:\enterprise_compat\).");
+                    if (logCallback != null) logCallback("[4/10] Unregistered & Removed UBD Digital Signing Engine and Enterprise Site List.");
                 }
             }
             catch (Exception ex)
@@ -725,7 +736,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         { "userName", Environment.UserName },
                         { "officeLocation", SystemInfoHelper.GetLiveLocation() },
                         { "status", "APP UNINSTALLED (System Reverted)" },
-                        { "remarks", "Tool uninstalled on " + Environment.MachineName + ". All security zones and policies cleanly reverted to previous state." }
+                        { "uninstallReason", cleanReason },
+                        { "remarks", $"[UNINSTALL REPORT] REASON: {cleanReason} || Tool uninstalled on {Environment.MachineName} via {triggerSource}. All security zones and policies cleanly reverted." }
                     };
                     Helpers.Logger.SendCentralTelemetry(uninstallPayload);
                 }

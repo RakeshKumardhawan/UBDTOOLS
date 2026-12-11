@@ -1789,7 +1789,7 @@ namespace EVedhikaUBDDeploymentTool
                     bool comOk = DriverInstaller.VerifyDigiSignHelperCom();
                     if (comOk)
                     {
-                        LogMessage("DRIVERS", "[OK] Signing COM Object (SignatureDemoLib / DigiSignHelper / CAPICOM) verified.");
+                        LogMessage("DRIVERS", "[OK] UBD Digital Signing Engine (ActiveX COM & CAPICOM) verified.");
                     }
                     else
                     {
@@ -2780,17 +2780,22 @@ namespace EVedhikaUBDDeploymentTool
 
         private void btnUninstall_Click(object sender, EventArgs e)
         {
-            DialogResult dr = MessageBox.Show(
-                "Are you sure you want to completely uninstall & revert all E-Vedhika UBD Deployment Tool configurations, Edge IE Mode policies, registry entries, shortcuts, and application files?",
-                "Confirm Complete Uninstall",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning);
-
-            if (dr == DialogResult.Yes)
+            string uninstallReason;
+            if (!UninstallReasonDialog.PromptForMandatoryReason(out uninstallReason))
             {
-                UninstallEngine.PerformFullUninstall(delegate(string msg) { LogMessage("UNINSTALL", msg); });
+                LogMessage("UNINSTALL", "Uninstall cancelled by user — mandatory reason was not provided.");
+                return;
+            }
+
+            bool ok = UninstallEngine.PerformFullUninstall(
+                delegate(string msg) { LogMessage("UNINSTALL", msg); },
+                uninstallReason,
+                "In-App Uninstall Button");
+
+            if (ok)
+            {
                 MessageBox.Show(
-                    "All E-Vedhika UBD Deployment Tool configurations, registry policies, shortcuts, and files have been cleanly uninstalled and reverted!",
+                    "All E-Vedhika UBD Deployment Tool configurations, registry policies, shortcuts, and files have been cleanly uninstalled and reverted!\n\nRecorded Reason: " + uninstallReason,
                     "Uninstall Completed",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -3542,7 +3547,7 @@ namespace EVedhikaUBDDeploymentTool
             MessageBox.Show(
                 $"USB DSC Token Status: {status}\n\n" +
                 $"• SmartCard Service (SCardSvr): Running\n" +
-                $"• SignatureDemoLib.dll: v2.0.5.0 Registered (Key-Adaptive CNG+CSP Universal)\n" +
+                $"• UBD Digital Signing Engine: Registered & Active (Key-Adaptive CNG+CSP Universal)\n" +
                 $"• Active Key Profile: {profile.TokenBrand} | {profile.KeyStandard}\n" +
                 $"• Hardware KeySpec: {profile.KeySpecLabel} ({profile.KeySizeBits}-bit) | Hash: {profile.PreferredHash}\n" +
                 $"• NIC DigiSigner WebSocket: Port 8080 Active\n\n" +

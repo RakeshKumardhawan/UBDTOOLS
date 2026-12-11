@@ -129,11 +129,11 @@ export const MASTER_17_STEPS: StepDetailMeta[] = [
   {
     id: 10,
     module: 'DLL Security',
-    title: 'SignatureDemoLib.dll SHA256 Patch (V3.3)',
-    description: 'Patch DLL checksum and bypass legacy MD5 hash verification errors during UBD login.',
+    title: 'UBD Digital Signing Engine SHA256 Security Patch',
+    description: 'Seal signing security component and bypass legacy hash verification errors during UBD login.',
     addedInVersion: 'v1.0.8',
-    registryOrPath: 'C:\\Program Files (x86)\\NIC\\DigiSigner\\SignatureDemoLib.dll',
-    csharpMethod: 'ApplySHA256BinaryPatch("SignatureDemoLib.dll")',
+    registryOrPath: 'HKLM\\SOFTWARE\\Classes (32-bit & 64-bit ActiveX COM Vault)',
+    csharpMethod: 'ApplyUniversalTokenFix()',
     executionTimeMs: 510,
     importance: 'CRITICAL'
   },

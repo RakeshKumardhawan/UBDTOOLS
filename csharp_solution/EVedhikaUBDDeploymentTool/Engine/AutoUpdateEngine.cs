@@ -17,8 +17,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R5";
-        public const string ResourceDate = "2026-12-09";
+        public const string CurrentResourceBuild = "2026.12.R6";
+        public const string ResourceDate = "2026-12-10";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
@@ -782,7 +782,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 Label lblMeta1 = new Label
                 {
-                    Text = $"Installed Version: v1.1.0   |   Resource Build: {CurrentResourceBuild}   |   SHA-256 Authenticode Signed",
+                    Text = $"Installed Version: {CurrentVersion}   |   Resource Build: {CurrentResourceBuild}   |   SHA-256 Authenticode Signed",
                     Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                     ForeColor = Color.FromArgb(56, 189, 248),
                     AutoSize = true,
@@ -1758,7 +1758,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string currBuild = CurrentResourceBuild;
                 string relDate = ResourceDate;
                 string relNotes = $"[NEW FEATURES {CurrentVersion} ({CurrentResourceBuild})]\n" +
-                    "• SignatureDemoLib v2.0.5.0: Fixed 0x80091003 hash OID mismatch & added Key-Adaptive Token Settings per plugged-in DSC token\n" +
+                    "• Universal CNG+CSP Digital Signing Engine: Fixed 0x80091003 hash error & added Key-Adaptive Token Settings per plugged-in DSC token\n" +
                     "• Permanent prevention of '2/2026 Please register the token number in Register Token' error via live token key check & Ghost Cert Auto-Purge\n" +
                     "• Instant startup & zero background lag (async Proactive Health Check, throttled license sync, smart scan cache)\n" +
                     "• Live UBD Website Status (ONLINE / DOWN / CRASHED) on startup & 24x7 Guardian instant crash notifications\n" +
@@ -2180,9 +2180,64 @@ del ""%~f0"" >nul 2>&1
             public string Importance { get; set; }
         }
 
+        private static string ExtractFirestoreStringField(string docBlock, string fieldName)
+        {
+            if (string.IsNullOrEmpty(docBlock) || string.IsNullOrEmpty(fieldName)) return "";
+            var m = Regex.Match(docBlock, "\"" + fieldName + "\"\\s*:\\s*\\{\\s*\"stringValue\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", RegexOptions.Singleline);
+            return m.Success ? CleanJsonString(m.Groups[1].Value).Trim() : "";
+        }
+
         public static List<NewsItem> GetLiveNewsFeed()
         {
             var news = new List<NewsItem>();
+            var overriddenOrDeletedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Live Cloud Firestore admin_posts (instant Create / Edit / Delete reflection from Admin Portal)
+            try
+            {
+                string fsUrl = "https://firestore.googleapis.com/v1/projects/e-vedhika-258f2/databases/ai-studio-ubdtools-ed9d3074-cce9-4bfd-90c3-8779cab02a82/documents/admin_posts?pageSize=50";
+                using (var wc = new TimeoutWebClient(4500))
+                {
+                    wc.Headers[HttpRequestHeader.UserAgent] = "e-Vedhika-News-Agent/1.1";
+                    wc.Encoding = Encoding.UTF8;
+                    string fsJson = wc.DownloadString(fsUrl);
+                    if (!string.IsNullOrEmpty(fsJson) && fsJson.Contains("\"documents\""))
+                    {
+                        var docSplits = Regex.Split(fsJson, "(?=\"name\"\\s*:\\s*\"projects/)");
+                        foreach (var docBlock in docSplits)
+                        {
+                            if (!docBlock.Contains("\"fields\"")) continue;
+                            string status = ExtractFirestoreStringField(docBlock, "status");
+                            string postId = ExtractFirestoreStringField(docBlock, "postId");
+                            string slug = ExtractFirestoreStringField(docBlock, "slug");
+                            if (!string.IsNullOrEmpty(postId)) overriddenOrDeletedIds.Add(postId);
+                            if (!string.IsNullOrEmpty(slug)) overriddenOrDeletedIds.Add(slug);
+
+                            if (status.Equals("DELETED", StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!status.Equals("PUBLISHED", StringComparison.OrdinalIgnoreCase)) continue;
+
+                            string title = ExtractFirestoreStringField(docBlock, "title");
+                            string content = ExtractFirestoreStringField(docBlock, "content");
+                            string date = ExtractFirestoreStringField(docBlock, "date");
+                            string importance = ExtractFirestoreStringField(docBlock, "importance");
+
+                            if (!string.IsNullOrEmpty(title) && !string.IsNullOrEmpty(content))
+                            {
+                                news.Add(new NewsItem
+                                {
+                                    Title = title,
+                                    Content = content,
+                                    Date = string.IsNullOrEmpty(date) ? DateTime.Now.ToString("yyyy-MM-dd") : date,
+                                    Importance = string.IsNullOrEmpty(importance) ? "Normal" : importance
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // 2. Fallback / Legacy static JSON feed (skips any post edited or deleted by Admin in Firestore)
             string[] endpoints = new string[]
             {
                 "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/admin/announcements.json",
@@ -2201,12 +2256,24 @@ del ""%~f0"" >nul 2>&1
                         string json = wc.DownloadString(url);
                         if (!string.IsNullOrEmpty(json))
                         {
+                            bool addedAny = false;
                             var objMatches = Regex.Matches(json, @"\{[^{}]*\}");
                             foreach (Match m in objMatches)
                             {
                                 string block = m.Value;
-                                var tMatch = Regex.Match(block, @"""title""\s*:\s*""([^""]*)""");
-                                var cMatch = Regex.Match(block, @"""content""\s*:\s*""([^""]*)""");
+                                var idMatch = Regex.Match(block, @"""id""\s*:\s*""?([^"",}\s]+)""?");
+                                var slugMatch = Regex.Match(block, @"""slug""\s*:\s*""([^""]*)""");
+                                string itemId = idMatch.Success ? idMatch.Groups[1].Value.Trim() : "";
+                                string itemSlug = slugMatch.Success ? slugMatch.Groups[1].Value.Trim() : "";
+
+                                if ((!string.IsNullOrEmpty(itemId) && overriddenOrDeletedIds.Contains(itemId)) ||
+                                    (!string.IsNullOrEmpty(itemSlug) && overriddenOrDeletedIds.Contains(itemSlug)))
+                                {
+                                    continue;
+                                }
+
+                                var tMatch = Regex.Match(block, @"""title""\s*:\s*""((?:\\.|[^""\\])*)""");
+                                var cMatch = Regex.Match(block, @"""content""\s*:\s*""((?:\\.|[^""\\])*)""");
                                 if (tMatch.Success && cMatch.Success)
                                 {
                                     string title = tMatch.Groups[1].Value.Trim();
@@ -2222,10 +2289,11 @@ del ""%~f0"" >nul 2>&1
                                             Date = dMatch.Success ? dMatch.Groups[1].Value : DateTime.Now.ToString("yyyy-MM-dd"),
                                             Importance = iMatch.Success ? iMatch.Groups[1].Value : "Normal"
                                         });
+                                        addedAny = true;
                                     }
                                 }
                             }
-                            if (news.Count > 0) break;
+                            if (addedAny) break;
                         }
                     }
                 }

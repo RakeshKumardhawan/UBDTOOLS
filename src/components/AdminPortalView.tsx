@@ -1,11 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut, Sparkles, Wrench, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, CreditCard, ShieldCheck, ArrowLeft, AlertTriangle, Lock, LogOut, Sparkles, Wrench, Trash2, Megaphone, Headphones, MessageSquare } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, googleProvider, signInWithPopup, signOut, ADMIN_EMAIL } from '../firebase';
 import { ReportCenter } from './ReportCenter';
 import { PaymentLicenseHubView } from './PaymentLicenseHubView';
 import { PcHoroscopeView } from './PcHoroscopeView';
 import { OperatorQuickToolsCard } from './OperatorQuickToolsCard';
+import { AdminPostPublisherView } from './AdminPostPublisherView';
+import { AdminSupportChatDesk } from './AdminSupportChatDesk';
+import {
+  SupportChatSession,
+  playSupportChime,
+  subscribeToAllAdminSupportChats
+} from '../services/supportChatService';
 
 interface AdminErrorBoundaryState {
   hasError: boolean;
@@ -50,7 +57,7 @@ class AdminErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 }
 
 interface AdminPortalViewProps {
-  initialSection?: 'reports' | 'payments' | 'pc-lookup';
+  initialSection?: 'reports' | 'payments' | 'pc-lookup' | 'posts' | 'live-chat';
   onExitAdmin?: () => void;
 }
 
@@ -68,10 +75,16 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   const [reportSubSection, setReportSubSection] = useState<'installed-pcs' | 'uninstalled-pcs'>('installed-pcs');
 
-  const [section, setSection] = useState<'reports' | 'payments' | 'pc-lookup' | 'quick-tools'>(() => {
+  const [section, setSection] = useState<'reports' | 'payments' | 'pc-lookup' | 'quick-tools' | 'posts' | 'live-chat'>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const pathLower = window.location.pathname.toLowerCase();
+      if (params.get('section') === 'live-chat' || params.get('section') === 'support-chat' || params.get('section') === 'chat') {
+        return 'live-chat';
+      }
+      if (params.get('section') === 'posts' || params.get('section') === 'broadcasts' || pathLower.endsWith('/admin/posts') || pathLower.endsWith('/admin/post')) {
+        return 'posts';
+      }
       if (params.get('section') === 'quick-tools') {
         return 'quick-tools';
       }
@@ -104,10 +117,54 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   // 🛠️ DEV MODE: localhost & 127.0.0.1 lo auth bypass — production lo disable avutundi
   const isLocalDev = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-  const isVerifiedAdmin = isLocalDev || Boolean(
+  const isFirebaseAdminSignedIn = Boolean(
     authReady &&
     firebaseUser &&
     firebaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+  );
+
+  const isVerifiedAdmin = isLocalDev || isFirebaseAdminSignedIn;
+
+  // Single real-time Firestore listener for all operator support chats across the entire Admin Portal
+  const [supportChats, setSupportChats] = useState<SupportChatSession[]>([]);
+  const [supportChatListenerError, setSupportChatListenerError] = useState<string>('');
+  const prevSupportUnreadRef = useRef<number>(0);
+  const hasLoadedSupportChatsRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (!isFirebaseAdminSignedIn) {
+      setSupportChats([]);
+      setSupportChatListenerError('');
+      hasLoadedSupportChatsRef.current = false;
+      prevSupportUnreadRef.current = 0;
+      return;
+    }
+    const unsub = subscribeToAllAdminSupportChats(
+      (list) => {
+        const unreadSum = list.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0);
+        if (hasLoadedSupportChatsRef.current && unreadSum > prevSupportUnreadRef.current) {
+          playSupportChime('incoming');
+        }
+        hasLoadedSupportChatsRef.current = true;
+        prevSupportUnreadRef.current = unreadSum;
+        setSupportChats(list);
+        setSupportChatListenerError('');
+      },
+      (err) => {
+        setSupportChatListenerError(err.message || 'Live support sync paused.');
+      }
+    );
+    return () => unsub();
+  }, [isFirebaseAdminSignedIn]);
+
+  const totalUnreadSupportMsgs = useMemo(
+    () => supportChats.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0),
+    [supportChats]
+  );
+
+  const activeSupportChatsCount = useMemo(
+    () => supportChats.filter((c) => c.status !== 'RESOLVED').length,
+    [supportChats]
   );
 
   // Unlock native html/body scrolling while Admin Portal is open so mouse wheel,
@@ -158,6 +215,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     try {
       const params = new URLSearchParams(window.location.search);
       const sec = params.get('section');
+      if (sec === 'live-chat' || sec === 'support-chat' || sec === 'chat') {
+        setSection('live-chat');
+        return;
+      }
+      if (sec === 'posts' || sec === 'broadcasts') {
+        setSection('posts');
+        return;
+      }
       if (sec === 'payments' || sec === 'admin-license' || params.get('pay') === '1') {
         setSection('payments');
         return;
@@ -172,21 +237,26 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   useEffect(() => {
     const prevTitle = document.title;
+    const unreadPrefix = totalUnreadSupportMsgs > 0 ? `(${totalUnreadSupportMsgs}) ` : '';
     document.title = !isVerifiedAdmin
       ? 'E-Vedhika Admin Portal — Secure Login'
-      : section === 'quick-tools'
-        ? 'E-Vedhika Admin Portal — Quick Tools & Server Ping'
-        : section === 'pc-lookup'
-          ? 'E-Vedhika Admin Portal — PC Horoscope'
-          : section === 'payments'
-            ? 'E-Vedhika Admin Portal — Payments & License Control'
-            : 'E-Vedhika Admin Portal — Live PC Reports';
+      : section === 'live-chat'
+        ? `${unreadPrefix}E-Vedhika Admin Portal — Live Support Chat`
+        : section === 'posts'
+          ? `${unreadPrefix}E-Vedhika Admin Portal — Posts & Broadcast Manager`
+          : section === 'quick-tools'
+            ? `${unreadPrefix}E-Vedhika Admin Portal — Quick Tools & Server Ping`
+            : section === 'pc-lookup'
+              ? `${unreadPrefix}E-Vedhika Admin Portal — PC Horoscope`
+              : section === 'payments'
+                ? `${unreadPrefix}E-Vedhika Admin Portal — Payments & License Control`
+                : `${unreadPrefix}E-Vedhika Admin Portal — Live PC Reports`;
     return () => {
       document.title = prevTitle;
     };
-  }, [section, isVerifiedAdmin]);
+  }, [section, isVerifiedAdmin, totalUnreadSupportMsgs]);
 
-  const switchSection = (next: 'reports' | 'payments' | 'pc-lookup' | 'quick-tools', pcId?: string) => {
+  const switchSection = (next: 'reports' | 'payments' | 'pc-lookup' | 'quick-tools' | 'posts' | 'live-chat', pcId?: string) => {
     setSection(next);
     if (pcId) setTargetPcId(pcId);
     try {
@@ -195,7 +265,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       const basePrefix = lowerP.startsWith('/ubdtools') ? '/UBDTOOLS' : '';
       url.pathname = `${basePrefix}/admin/`;
 
-      if (next === 'payments') {
+      if (next === 'live-chat') {
+        url.searchParams.set('section', 'live-chat');
+        url.searchParams.delete('pc');
+      } else if (next === 'posts') {
+        url.searchParams.set('section', 'posts');
+        url.searchParams.delete('pc');
+      } else if (next === 'payments') {
         url.searchParams.set('section', 'payments');
         url.searchParams.delete('pc');
       } else if (next === 'pc-lookup') {
@@ -332,10 +408,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#07090F] text-slate-100 flex flex-col relative z-10">
-      {/* Dedicated Compact Admin Header (Only Reports & Payments) */}
+      {/* Dedicated 2-Row Admin Header so ALL tabs (including Posts & Polls) are 100% visible on every screen */}
       <header className="sticky top-0 z-30 bg-[#0B0F19]/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-4 lg:px-5 py-2.5">
-        <div className="max-w-[1440px] mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="flex items-center justify-between gap-3">
+        <div className="max-w-[1440px] mx-auto flex flex-col gap-2.5">
+          {/* Row 1: Brand Title + Utility Actions */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center shadow-lg shrink-0">
                 <ShieldCheck className="w-5 h-5 text-slate-950" />
@@ -346,26 +423,57 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     E-VEDHIKA ADMIN PORTAL
                   </span>
                   <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono font-bold text-emerald-300">
-                    REPORTS • PAYMENTS • PC HOROSCOPE
+                    REPORTS • PAYMENTS • POSTS &amp; POLLS • PC HOROSCOPE
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Live PC Reports, Payments &amp; PC Horoscope — Admin: {firebaseUser?.email}
+                  Live PC Reports, Payments, Posts &amp; Live Polls — Admin: {firebaseUser?.email}
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleExitMainTool}
-              className="lg:hidden px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 flex items-center gap-1.5 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Main Tool</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  switchSection('payments');
+                  setTimeout(() => {
+                    const el = document.getElementById('admin-telegram-bot-settings');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }, 150);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-sky-950/80 hover:bg-sky-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-200 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
+                title="Change Telegram Bot Token & Username (@UBD_ins_bot)"
+              >
+                <span>🤖 Telegram Bot</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-800 border border-rose-500/40 text-xs font-mono text-rose-200 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
+                title="Sign out of Admin Portal"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>Sign Out</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExitMainTool}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>Main Tool</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
+          {/* Row 2: Primary Admin Navigation Tabs (Always Wraps Cleanly — Never Clips) */}
+          <nav
+            aria-label="Admin Portal Sections"
+            className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80"
+          >
             <button
               type="button"
               onClick={() => {
@@ -384,19 +492,41 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                setReportSubSection('uninstalled-pcs');
-                switchSection('reports');
-              }}
-              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
-                section === 'reports' && reportSubSection === 'uninstalled-pcs'
-                  ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400/40'
-                  : 'bg-rose-950/60 text-rose-300 hover:text-white border border-rose-500/40'
+              onClick={() => switchSection('posts')}
+              className={`px-3.5 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                section === 'posts'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-lg ring-2 ring-amber-300/60'
+                  : 'bg-amber-950/60 text-amber-200 hover:text-white border border-amber-500/50'
               }`}
-              title="View Uninstalled PCs Audit Report"
+              title="Create, Edit & Delete Admin Posts, Live Polls & View Real-Time Likes, Reactions & Comments"
             >
-              <Trash2 className="w-4 h-4 shrink-0 text-rose-300" />
-              <span>🗑️ Uninstalled PCs</span>
+              <Megaphone className={`w-4 h-4 shrink-0 ${section === 'posts' ? 'text-slate-950' : 'text-amber-300'}`} />
+              <span>📢 Posts &amp; Live Polls</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchSection('live-chat')}
+              className={`relative px-3.5 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                section === 'live-chat'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-lg ring-2 ring-emerald-300/60'
+                  : 'bg-emerald-950/60 text-emerald-200 hover:text-white border border-emerald-500/50'
+              }`}
+              title="Real-Time Live Support Chat with Panchayat & Mandal Operators"
+            >
+              <Headphones className={`w-4 h-4 shrink-0 ${section === 'live-chat' ? 'text-slate-950' : 'text-emerald-300'}`} />
+              <span>💬 Live Support Chat</span>
+              {totalUnreadSupportMsgs > 0 ? (
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none animate-pulse">
+                  {totalUnreadSupportMsgs}
+                </span>
+              ) : activeSupportChatsCount > 0 ? (
+                <span className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                  section === 'live-chat' ? 'bg-slate-950/20 text-slate-950' : 'bg-emerald-500/25 text-emerald-200'
+                }`}>
+                  {activeSupportChatsCount}
+                </span>
+              ) : null}
             </button>
 
             <button
@@ -410,6 +540,23 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             >
               <CreditCard className="w-4 h-4 shrink-0" />
               <span>Payments &amp; License Control</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setReportSubSection('uninstalled-pcs');
+                switchSection('reports');
+              }}
+              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                section === 'reports' && reportSubSection === 'uninstalled-pcs'
+                  ? 'bg-rose-600 text-white shadow-lg ring-2 ring-rose-400/40'
+                  : 'bg-rose-950/60 text-rose-300 hover:text-white border border-rose-500/40'
+              }`}
+              title="View Uninstalled PCs Audit Report"
+            >
+              <Trash2 className="w-4 h-4 shrink-0 text-rose-300" />
+              <span>🗑️ Uninstalled PCs</span>
             </button>
 
             <button
@@ -439,51 +586,33 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               <Wrench className="w-4 h-4 shrink-0 text-indigo-300" />
               <span>Quick Tools &amp; Ping</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                switchSection('payments');
-                setTimeout(() => {
-                  const el = document.getElementById('admin-telegram-bot-settings');
-                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }, 150);
-              }}
-              className="px-3 py-1.5 rounded-xl bg-sky-950/80 hover:bg-sky-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-200 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
-              title="Change Telegram Bot Token & Username (@UBD_ins_bot)"
-            >
-              <span>🤖 Telegram Bot</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-800 border border-rose-500/40 text-xs font-mono text-rose-200 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer transition"
-              title="Sign out of Admin Portal"
-            >
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span>Sign Out</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExitMainTool}
-              className="hidden lg:inline-flex px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300 whitespace-nowrap items-center gap-1.5 cursor-pointer transition"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-              <span>Main Tool</span>
-            </button>
-          </div>
+          </nav>
         </div>
       </header>
 
-      {/* Main Content: Reports, Payments, PC Horoscope, OR Quick Tools */}
+      {/* Main Content: Reports, Payments, Posts, Live Support Chat, PC Horoscope, OR Quick Tools */}
       <main className="flex-1 w-full">
         <AdminErrorBoundary>
           {section === 'reports' ? (
-            <ReportCenter initialMainSection={reportSubSection} />
+            <ReportCenter
+              initialMainSection={reportSubSection}
+              onOpenPosts={() => switchSection('posts')}
+              onOpenLiveChat={() => switchSection('live-chat')}
+              unreadSupportCount={totalUnreadSupportMsgs}
+            />
+          ) : section === 'live-chat' ? (
+            <AdminSupportChatDesk
+              chats={supportChats}
+              adminName={firebaseUser?.displayName || 'E-Vedhika Technician'}
+              isFirebaseAuthenticated={isFirebaseAdminSignedIn}
+              onRequestGoogleLogin={handleGoogleAdminLogin}
+              onInspectPc={(pcId) => switchSection('pc-lookup', pcId)}
+              listenerError={supportChatListenerError}
+            />
           ) : section === 'payments' ? (
             <PaymentLicenseHubView defaultSubTab="admin-controls" />
+          ) : section === 'posts' ? (
+            <AdminPostPublisherView embeddedInAdmin={true} />
           ) : section === 'quick-tools' ? (
             <div className="max-w-7xl mx-auto p-4 sm:p-6">
               <OperatorQuickToolsCard />
@@ -504,6 +633,27 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           )}
         </AdminErrorBoundary>
       </main>
+
+      {/* Floating Admin Live Support Quick-Reply Alert when Admin is viewing another tab */}
+      {section !== 'live-chat' && (
+        <button
+          type="button"
+          onClick={() => switchSection('live-chat')}
+          className={`fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-full shadow-2xl border transition-all cursor-pointer ${
+            totalUnreadSupportMsgs > 0
+              ? 'bg-gradient-to-r from-rose-600 via-orange-600 to-emerald-600 border-rose-300/60 text-white animate-bounce'
+              : 'bg-[#0D1628]/95 hover:bg-emerald-950 border-emerald-500/50 text-emerald-200'
+          }`}
+          title="Open Real-Time Live Technician Support Desk"
+        >
+          <MessageSquare className="w-4 h-4 shrink-0" />
+          <span className="text-xs font-mono font-extrabold whitespace-nowrap">
+            {totalUnreadSupportMsgs > 0
+              ? `🔔 ${totalUnreadSupportMsgs} New Support Chat — Reply Now`
+              : `💬 Live Support (${activeSupportChatsCount})`}
+          </span>
+        </button>
+      )}
     </div>
   );
 };

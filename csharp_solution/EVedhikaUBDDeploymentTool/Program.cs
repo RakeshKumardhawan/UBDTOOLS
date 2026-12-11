@@ -136,31 +136,79 @@ namespace EVedhikaUBDDeploymentTool
                     }
                 }
 
-                // Check if launched from Windows Control Panel "Uninstall" command
+                // Check if launched from Windows Control Panel / Inno Setup "Uninstall" command
                 if (args != null && args.Length > 0)
                 {
                     string arg = args[0].Trim().ToLowerInvariant();
                     if (arg == "--uninstall" || arg == "/uninstall" || arg == "-uninstall")
                     {
-                        bool silent = args.Length > 1 && (args[1].ToLowerInvariant() == "--silent" || args[1].ToLowerInvariant() == "/silent");
-                        
-                        if (!silent)
-                        {
-                            DialogResult dr = MessageBox.Show(
-                                "Are you sure you want to uninstall E-Vedhika UBD Deployment Tool and revert its settings from Control Panel?",
-                                "E-Vedhika UBD Control Panel Uninstall",
-                                MessageBoxButtons.YesNo,
-                                MessageBoxIcon.Question);
+                        bool silent = false;
+                        string uninstallReason = string.Empty;
+                        string triggerSource = "Windows Control Panel / Uninstaller";
 
-                            if (dr != DialogResult.Yes) return;
+                        for (int i = 1; i < args.Length; i++)
+                        {
+                            string token = (args[i] ?? string.Empty).Trim();
+                            string lowerToken = token.ToLowerInvariant();
+                            if (lowerToken == "--silent" || lowerToken == "/silent")
+                            {
+                                silent = true;
+                            }
+                            else if (lowerToken.StartsWith("--reason="))
+                            {
+                                uninstallReason = token.Substring("--reason=".Length).Trim().Trim('"');
+                                triggerSource = "Windows Control Panel (Inno Uninstaller)";
+                            }
+                            else if (lowerToken.StartsWith("--reason-file="))
+                            {
+                                string reasonFilePath = token.Substring("--reason-file=".Length).Trim().Trim('"');
+                                try
+                                {
+                                    if (!string.IsNullOrEmpty(reasonFilePath) && File.Exists(reasonFilePath))
+                                    {
+                                        uninstallReason = File.ReadAllText(reasonFilePath, Encoding.UTF8).Trim();
+                                        triggerSource = "Windows Control Panel (Inno Uninstaller)";
+                                    }
+                                }
+                                catch { }
+                            }
                         }
 
-                        UninstallEngine.PerformFullUninstall();
+                        // Fallback check for Inno Setup saved mandatory reason file
+                        if (string.IsNullOrWhiteSpace(uninstallReason))
+                        {
+                            try
+                            {
+                                string pendingReasonFile = Path.Combine(
+                                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                                    "EVedhika",
+                                    "pending_uninstall_reason.txt");
+                                if (File.Exists(pendingReasonFile))
+                                {
+                                    uninstallReason = File.ReadAllText(pendingReasonFile, Encoding.UTF8).Trim();
+                                    triggerSource = "Windows Control Panel (Inno Uninstaller)";
+                                }
+                            }
+                            catch { }
+                        }
 
-                        if (!silent)
+                        // STRICT MANDATORY GATE: Never uninstall without a valid reason!
+                        if (string.IsNullOrWhiteSpace(uninstallReason) || uninstallReason.Length < 5)
+                        {
+                            if (!UninstallReasonDialog.PromptForMandatoryReason(out uninstallReason))
+                            {
+                                Environment.ExitCode = 1602; // ERROR_INSTALL_USEREXIT
+                                return;
+                            }
+                            silent = false;
+                        }
+
+                        bool uninstalled = UninstallEngine.PerformFullUninstall(null, uninstallReason, triggerSource);
+
+                        if (uninstalled && !silent)
                         {
                             MessageBox.Show(
-                                "E-Vedhika UBD Deployment Tool has been successfully uninstalled from your PC!",
+                                "E-Vedhika UBD Deployment Tool has been successfully uninstalled from your PC!\n\nRecorded Reason: " + uninstallReason,
                                 "Uninstall Complete",
                                 MessageBoxButtons.OK,
                                 MessageBoxIcon.Information);

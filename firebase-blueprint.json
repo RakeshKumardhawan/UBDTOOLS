@@ -354,6 +354,266 @@
         }
       },
       "required": ["claimId", "utrNumber", "pcId", "pcName", "amountInr", "status", "createdAt"]
+    },
+    "AdminPost": {
+      "title": "AdminPost",
+      "description": "Official Admin broadcast announcement synced live across Admin Panel, Website Dashboard, and C# Desktop Tool (supports Create, Edit, and Delete/Tombstone).",
+      "type": "object",
+      "properties": {
+        "postId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "importance": {
+          "type": "string",
+          "enum": ["High", "Normal", "Low"]
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PUBLISHED", "DELETED"]
+        },
+        "sendTelegram": {
+          "type": "boolean"
+        },
+        "pollQuestion": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "pollOptions": {
+          "type": "array",
+          "description": "Up to 6 poll option labels"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["postId", "title", "content", "date", "importance", "status", "updatedAt"]
+    },
+    "PostEngagement": {
+      "title": "PostEngagement",
+      "description": "Live user likes, emoji reactions, poll votes, and comments on Admin posts/polls synced in real time to the Admin Panel.",
+      "type": "object",
+      "properties": {
+        "engagementId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postTitle": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "enum": ["LIKE", "REACTION", "POLL_VOTE", "COMMENT"]
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "officeLocation": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "emoji": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "pollOptionIndex": {
+          "type": "number"
+        },
+        "pollOptionText": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "commentText": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["engagementId", "postId", "type", "deviceId", "createdAt"]
+    },
+    "SupportChat": {
+      "title": "SupportChat",
+      "description": "Real-time live technician support session between an E-Vedhika operator and Admin.",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pcName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "operatorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "officeLocation": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "district": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "issueCategory": {
+          "type": "string",
+          "enum": ["DSC_TOKEN", "EDGE_IE_MODE", "ACTIVEX_SIGNING", "INSTALLATION", "PAYMENT_LICENSE", "GENERAL"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["NORMAL", "URGENT"]
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "lastSenderRole": {
+          "type": "string",
+          "enum": ["USER", "ADMIN", "SYSTEM"]
+        },
+        "unreadByAdmin": {
+          "type": "number"
+        },
+        "unreadByUser": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["chatId", "deviceId", "pcName", "operatorName", "issueCategory", "status", "priority", "lastSenderRole", "unreadByAdmin", "unreadByUser", "createdAt", "updatedAt"]
+    },
+    "SupportChatMessage": {
+      "title": "SupportChatMessage",
+      "description": "Immutable real-time chat message inside a live technician support conversation.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chatId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["USER", "ADMIN", "SYSTEM"]
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["messageId", "chatId", "senderRole", "senderName", "text", "createdAt"]
+    },
+    "SupportDeskConfig": {
+      "title": "SupportDeskConfig",
+      "description": "Solo technician live availability status (ONLINE/BUSY/OFFLINE) and opaque waiting queue order stored at /app_settings/support_desk.",
+      "type": "object",
+      "properties": {
+        "policyId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["ONLINE", "BUSY", "OFFLINE"]
+        },
+        "statusMessage": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "activeChatId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "waitingChatIds": {
+          "type": "array",
+          "description": "Up to 50 opaque waiting chatIds in FIFO order"
+        },
+        "waitingCount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["policyId", "availability", "waitingCount", "updatedAt"]
     }
   },
   "firestore": {
@@ -384,6 +644,22 @@
     "/payment_claims/{claimId}": {
       "schema": { "$ref": "#/entities/PaymentClaim" },
       "description": "Anti-duplicate UPI UTR payment claim queue (create-once per UTR)"
+    },
+    "/admin_posts/{postId}": {
+      "schema": { "$ref": "#/entities/AdminPost" },
+      "description": "Live official announcements & polls published, edited, and deleted exclusively by Admin"
+    },
+    "/post_engagements/{engagementId}": {
+      "schema": { "$ref": "#/entities/PostEngagement" },
+      "description": "Real-time user likes, emoji reactions, poll votes, and comments streamed live to Admin Panel"
+    },
+    "/support_chats/{chatId}": {
+      "schema": { "$ref": "#/entities/SupportChat" },
+      "description": "Real-time live support chat sessions between operators and Admin technicians"
+    },
+    "/support_chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportChatMessage" },
+      "description": "Subcollection of real-time immutable messages for each live support chat session"
     }
   }
 }

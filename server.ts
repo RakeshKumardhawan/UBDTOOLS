@@ -145,15 +145,20 @@ async function startServer() {
   const ANNOUNCEMENTS_FILE_PATH = path.join(process.cwd(), 'public', 'admin', 'announcements.json');
   let liveAnnouncements: any[] = [];
 
+  let loadedFromDisk = false;
   if (fs.existsSync(ANNOUNCEMENTS_FILE_PATH)) {
     try {
-      liveAnnouncements = JSON.parse(fs.readFileSync(ANNOUNCEMENTS_FILE_PATH, 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(ANNOUNCEMENTS_FILE_PATH, 'utf8'));
+      if (Array.isArray(parsed)) {
+        liveAnnouncements = parsed;
+        loadedFromDisk = true;
+      }
     } catch (e) {
       console.warn('[ANNOUNCEMENTS] Failed to parse announcements.json, using defaults:', e);
     }
   }
 
-  if (!Array.isArray(liveAnnouncements) || liveAnnouncements.length === 0) {
+  if (!loadedFromDisk && (!Array.isArray(liveAnnouncements) || liveAnnouncements.length === 0)) {
     liveAnnouncements = [
       {
         id: 1,
@@ -1230,7 +1235,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R2'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R6'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -1457,7 +1462,7 @@ async function startServer() {
     const userName = record.userName || 'Operator';
     const officeLocation = record.officeLocation || 'Gram Panchayat / Mandal Office';
     const eventType = record.eventType || record.status || 'APP UNINSTALLED';
-    const reason = record.reason || record.remarks || 'User initiated complete uninstallation and system reversion.';
+    const reason = record.uninstallReason || record.reason || record.remarks || 'User initiated complete uninstallation and system reversion.';
 
     const plainTextAlert = 
       `🚨 *E-VEDHIKA LIVE ALERT: APPLICATION UNINSTALLED* 🚨\n` +
@@ -2389,20 +2394,20 @@ async function startServer() {
     currentVersion: 'v1.1.1',
     latestVersion: 'v1.1.1',
     versionCode: 10101,
-    releaseDate: '2026-11-30',
+    releaseDate: '2026-12-10',
     downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.1.exe',
     githubRepo: 'https://github.com/RakeshKumardhawan/UBDTOOLS',
     updateRequired: false,
     silent: false,
     downloadSize: '8.5 MB',
     sha256: '',
-    releaseNotes: 'v1.1.1 Smart Selective Patch & Build Update (2026.12.R2):\n- Smart Selective Patch Engine: Automatically detects and downloads ONLY required patches instead of re-downloading the entire 8.5 MB installer\n- 100% English UI across Admin Portal, PC Horoscope, Licensing & Setup Wizard\n- Strict Mandal Selection & Designation-based dynamic name mapping (Operator / Panchayat Secretary)\n- Resilient Telegram Bot configuration & auto-healing token monitor\n- Security hardening & updated Zone 2 ActiveX policy rules',
+    releaseNotes: 'v1.1.1 Resource Update (2026.12.R6):\n- Admin Panel Posts & Broadcasts Manager: Full Create, Edit & Permanent Delete synced live via Cloud Firestore + Website + C# Desktop App\n- Watchdata ProxKey Fix: Auto-provisions missing watchsafe.ini alongside wdscsp.dll to eliminate Verify signature(watchsafe.ini) failed popup\n- E-Vedhika Universal CNG+CSP Digital Signing Engine: Fixed 0x80091003 hash error & Key-Adaptive Token Settings\n- Instant startup & zero background lag: async Proactive Health Check, throttled license sync, and smart disk scan caching',
     publisher: 'E-Vedhika.in (Rakesh Dhawan)',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R2',
-    resourceBuildDate: '2026-11-30',
-    resourceBuild: '2026.12.R2',
-    manifestVersion: '2026.12.R2',
+    latestResourceBuild: '2026.12.R6',
+    resourceBuildDate: '2026-12-10',
+    resourceBuild: '2026.12.R6',
+    manifestVersion: '2026.12.R6',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2472,11 +2477,11 @@ async function startServer() {
             currentVersionConfig.versionCode = highestWeight;
             currentVersionConfig.downloadUrl = highestDownloadUrl;
             currentVersionConfig.executableName = highestExeName;
-            currentVersionConfig.latestResourceBuild = '2026.12.R2';
-            currentVersionConfig.resourceBuildDate = '2026-11-30';
-            currentVersionConfig.resourceBuild = '2026.12.R2';
-            currentVersionConfig.manifestVersion = '2026.12.R2';
-            currentVersionConfig.releaseDate = '2026-11-30';
+            currentVersionConfig.latestResourceBuild = '2026.12.R6';
+            currentVersionConfig.resourceBuildDate = '2026-12-10';
+            currentVersionConfig.resourceBuild = '2026.12.R6';
+            currentVersionConfig.manifestVersion = '2026.12.R6';
+            currentVersionConfig.releaseDate = '2026-12-10';
             
             try {
               fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
@@ -3472,13 +3477,13 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: 'v1.1.1',
-      currentResourceBuild: '2026.12.R2',
+      currentResourceBuild: '2026.12.R6',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.12.R2',
-          releaseId: 'REL-2026-11-30-R1',
-          releaseDate: '2026-11-30',
+          resourceBuild: '2026.12.R6',
+          releaseId: 'REL-2026-12-10-R6',
+          releaseDate: '2026-12-10',
           packageSize: '8.5 MB',
           sha256: '4d54ba00f532b15793a70e0d4c03ca03d81b1cc23f0e6a1fa0cba4860f0720c9',
           signatureStatus: 'Verified (E-Vedhika Authenticode)',
@@ -3673,13 +3678,22 @@ async function startServer() {
 
   app.post(['/api/v1/posts/feed', '/api/announcements', '/api/news'], async (req, res) => {
     try {
-      const { title, content, importance, category, author, sendTelegram } = req.body || {};
+      const { id, slug, title, content, importance, category, author, sendTelegram, pollQuestion, pollOptions } = req.body || {};
       if (!title || !content) {
         return res.status(400).json({ success: false, error: 'Title and content are required' });
       }
 
-      const newPost = {
-        id: Date.now(),
+      const cleanPollOptions = Array.isArray(pollOptions)
+        ? pollOptions.map((o: any) => String(o || '').trim().slice(0, 160)).filter(Boolean).slice(0, 6)
+        : [];
+      const cleanPollQuestion = cleanPollOptions.length >= 2
+        ? String(pollQuestion || 'మీ ఓటు నమోదు చేయండి (Live Poll):').trim().slice(0, 300)
+        : undefined;
+
+      const postId = id ? String(id).trim() : String(Date.now());
+      const newPost: any = {
+        id: postId,
+        slug: slug ? String(slug).trim() : postId,
         title: String(title).trim(),
         content: String(content).trim(),
         date: new Date().toISOString().slice(0, 10),
@@ -3689,18 +3703,25 @@ async function startServer() {
         author: author || 'Rakesh Dhawan (Admin)',
         sendTelegram: !!sendTelegram
       };
+      if (cleanPollOptions.length >= 2) {
+        newPost.pollQuestion = cleanPollQuestion;
+        newPost.pollOptions = cleanPollOptions;
+      }
 
-      liveAnnouncements.unshift(newPost);
+      liveAnnouncements = [newPost, ...liveAnnouncements.filter(item => String(item.id) !== postId)];
       saveAnnouncements();
 
       if (telegramConfig.autoNotifyOnTelemetry && sendTelegram && telegramConfig.botToken && telegramConfig.chatId) {
+        const pollNotice = cleanPollOptions.length >= 2
+          ? `\n📊 <b>LIVE POLL:</b> ${cleanPollQuestion}\n` + cleanPollOptions.map((o: string, i: number) => `  ${i + 1}. ${o}`).join('\n') + '\n'
+          : '';
         const teleMsg = `📢 <b>NEW OFFICIAL ANNOUNCEMENT / BROADCAST</b>\n` +
           `━━━━━━━━━━━━━━━━━━━\n` +
           `📌 <b>Title:</b> ${newPost.title}\n` +
           `⚡ <b>Priority:</b> ${newPost.importance === 'High' ? '🔴 High Priority' : '🔵 Normal'}\n` +
           `🏷️ <b>Category:</b> ${newPost.category}\n` +
           `📅 <b>Date:</b> ${newPost.date}\n\n` +
-          `📝 <b>Details:</b>\n${newPost.content}\n\n` +
+          `📝 <b>Details:</b>\n${newPost.content}\n${pollNotice}\n` +
           `🌐 <i>Published from E-Vedhika Website Admin Portal (www.e-vedhika.in)</i>`;
 
         sendTelegramMessage(teleMsg, telegramConfig.botToken, telegramConfig.chatId).catch((e) => {
@@ -3718,18 +3739,157 @@ async function startServer() {
     }
   });
 
+  const handleUpdateAnnouncement = (req: any, res: any) => {
+    try {
+      const targetId = decodeURIComponent(String(req.params.id || '')).trim();
+      const { title, content, importance, category, author, date, sendTelegram, pollQuestion, pollOptions } = req.body || {};
+      if (!title || !content) {
+        return res.status(400).json({ success: false, error: 'Title and content are required' });
+      }
+
+      const cleanPollOptions = Array.isArray(pollOptions)
+        ? pollOptions.map((o: any) => String(o || '').trim().slice(0, 160)).filter(Boolean).slice(0, 6)
+        : undefined;
+
+      const idx = liveAnnouncements.findIndex(
+        item => String(item.id) === targetId || (item.slug && String(item.slug) === targetId)
+      );
+
+      if (idx !== -1) {
+        const existing = liveAnnouncements[idx];
+        const updated: any = {
+          ...existing,
+          title: String(title).trim(),
+          content: String(content).trim(),
+          importance: importance || existing.importance || 'High',
+          category: category || existing.category || 'General Notice',
+          author: author || existing.author || 'Rakesh Dhawan (Admin)',
+          date: date || existing.date || new Date().toISOString().slice(0, 10),
+          time: new Date().toLocaleTimeString(),
+          sendTelegram: sendTelegram !== undefined ? !!sendTelegram : existing.sendTelegram,
+          editedAt: new Date().toISOString()
+        };
+        if (cleanPollOptions !== undefined) {
+          if (cleanPollOptions.length >= 2) {
+            updated.pollQuestion = String(pollQuestion || 'మీ ఓటు నమోదు చేయండి (Live Poll):').trim().slice(0, 300);
+            updated.pollOptions = cleanPollOptions;
+          } else {
+            delete updated.pollQuestion;
+            delete updated.pollOptions;
+          }
+        }
+        liveAnnouncements[idx] = updated;
+        saveAnnouncements();
+        return res.json({ success: true, message: 'Announcement updated successfully', announcement: updated });
+      }
+
+      // If edited from cloud/Firestore post not yet in local memory, upsert cleanly
+      const upserted: any = {
+        id: targetId,
+        slug: targetId,
+        title: String(title).trim(),
+        content: String(content).trim(),
+        date: date || new Date().toISOString().slice(0, 10),
+        time: new Date().toLocaleTimeString(),
+        importance: importance || 'High',
+        category: category || 'General Notice',
+        author: author || 'Rakesh Dhawan (Admin)',
+        sendTelegram: !!sendTelegram,
+        editedAt: new Date().toISOString()
+      };
+      if (cleanPollOptions && cleanPollOptions.length >= 2) {
+        upserted.pollQuestion = String(pollQuestion || 'మీ ఓటు నమోదు చేయండి (Live Poll):').trim().slice(0, 300);
+        upserted.pollOptions = cleanPollOptions;
+      }
+      liveAnnouncements.unshift(upserted);
+      saveAnnouncements();
+      return res.json({ success: true, message: 'Announcement synced & updated successfully', announcement: upserted });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  };
+
+  app.put(['/api/v1/posts/feed/:id', '/api/announcements/:id', '/api/news/:id'], handleUpdateAnnouncement);
+  app.patch(['/api/v1/posts/feed/:id', '/api/announcements/:id', '/api/news/:id'], handleUpdateAnnouncement);
+
   app.delete(['/api/v1/posts/feed/:id', '/api/announcements/:id', '/api/news/:id'], (req, res) => {
     try {
-      const { id } = req.params;
+      const targetId = decodeURIComponent(String(req.params.id || '')).trim();
       const initialCount = liveAnnouncements.length;
-      liveAnnouncements = liveAnnouncements.filter(item => String(item.id) !== String(id));
+      liveAnnouncements = liveAnnouncements.filter(
+        item => String(item.id) !== targetId && (!item.slug || String(item.slug) !== targetId)
+      );
       
       if (liveAnnouncements.length < initialCount) {
         saveAnnouncements();
-        return res.json({ success: true, message: 'Announcement deleted successfully' });
+        return res.json({ success: true, message: 'Announcement deleted successfully', deletedId: targetId });
       } else {
-        return res.status(404).json({ success: false, error: 'Announcement not found' });
+        return res.json({ success: true, alreadyRemoved: true, message: 'Announcement already removed', deletedId: targetId });
       }
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // Live Post Engagements (Likes, Reactions, Poll Votes & Comments) Express Mirror
+  const ENGAGEMENTS_FILE_PATH = path.join(process.cwd(), 'public', 'admin', 'post_engagements.json');
+  let livePostEngagements: any[] = [];
+  try {
+    if (fs.existsSync(ENGAGEMENTS_FILE_PATH)) {
+      const parsedEng = JSON.parse(fs.readFileSync(ENGAGEMENTS_FILE_PATH, 'utf8'));
+      if (Array.isArray(parsedEng)) livePostEngagements = parsedEng;
+    }
+  } catch {}
+
+  const savePostEngagements = () => {
+    try {
+      const dir = path.dirname(ENGAGEMENTS_FILE_PATH);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(ENGAGEMENTS_FILE_PATH, JSON.stringify(livePostEngagements.slice(0, 500), null, 2), 'utf8');
+    } catch {}
+  };
+
+  app.get('/api/v1/posts/engagements', (_req, res) => {
+    return res.json({ success: true, count: livePostEngagements.length, engagements: livePostEngagements });
+  });
+
+  app.post('/api/v1/posts/engagements', (req, res) => {
+    try {
+      const body = req.body || {};
+      const engagementId = String(body.engagementId || '').trim();
+      const postId = String(body.postId || '').trim();
+      const type = String(body.type || '').trim();
+      if (!engagementId || !postId || !['LIKE', 'REACTION', 'POLL_VOTE', 'COMMENT'].includes(type)) {
+        return res.status(400).json({ success: false, error: 'Invalid engagement payload' });
+      }
+      const record = {
+        engagementId,
+        postId,
+        postTitle: body.postTitle ? String(body.postTitle).slice(0, 300) : undefined,
+        type,
+        deviceId: String(body.deviceId || 'unknown').slice(0, 128),
+        userName: body.userName ? String(body.userName).slice(0, 100) : 'Operator',
+        officeLocation: body.officeLocation ? String(body.officeLocation).slice(0, 160) : undefined,
+        emoji: body.emoji ? String(body.emoji).slice(0, 16) : undefined,
+        pollOptionIndex: typeof body.pollOptionIndex === 'number' ? body.pollOptionIndex : undefined,
+        pollOptionText: body.pollOptionText ? String(body.pollOptionText).slice(0, 160) : undefined,
+        commentText: body.commentText ? String(body.commentText).slice(0, 1000) : undefined,
+        createdAtMs: Number(body.createdAtMs) || Date.now()
+      };
+      livePostEngagements = [record, ...livePostEngagements.filter((e) => String(e.engagementId) !== engagementId)].slice(0, 500);
+      savePostEngagements();
+      return res.json({ success: true, engagement: record });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  app.delete('/api/v1/posts/engagements/:id', (req, res) => {
+    try {
+      const targetId = decodeURIComponent(String(req.params.id || '')).trim();
+      livePostEngagements = livePostEngagements.filter((e) => String(e.engagementId) !== targetId);
+      savePostEngagements();
+      return res.json({ success: true, deletedId: targetId });
     } catch (e: any) {
       return res.status(500).json({ success: false, error: e.message });
     }
@@ -4091,7 +4251,8 @@ async function startServer() {
       const pcName = body.pcName || 'HOST-PC';
       const userName = body.userName || 'Operator';
       const officeLocation = body.officeLocation || body.office || 'Gram Panchayat / Mandal Office';
-      const reason = body.reason || body.remarks || 'User initiated complete uninstallation and system reversion.';
+      const uninstallReason = String(body.uninstallReason || body.reason || '').trim();
+      const reason = uninstallReason || body.remarks || 'User initiated complete uninstallation and system reversion.';
       const timestamp = new Date().toISOString();
 
       const uninstallRecord = {
@@ -4101,6 +4262,7 @@ async function startServer() {
         userName,
         officeLocation,
         state: body.state || (String(officeLocation).toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana'),
+        uninstallReason: uninstallReason || reason,
         reason,
         timestamp,
         date: new Date().toISOString().slice(0, 10),
@@ -4142,6 +4304,57 @@ async function startServer() {
       logs: uninstallationLogsStore,
       uninstalledPcs: uninstallationLogsStore
     });
+  });
+
+  // =========================================================================
+  // LIVE SUPPORT CHAT INSTANT TELEGRAM ALERT (/api/support-chat/notify)
+  // =========================================================================
+  app.post('/api/support-chat/notify', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const escHtml = (v: unknown) =>
+        String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+
+      const operatorName = escHtml(body.operatorName || 'Operator').slice(0, 100);
+      const pcName = escHtml(body.pcName || 'Web Dashboard').slice(0, 100);
+      const officeLocation = escHtml(body.officeLocation || 'Not Specified').slice(0, 160);
+      const district = escHtml(body.district || 'Telangana / AP').slice(0, 100);
+      const issueCategory = escHtml(body.issueCategory || 'GENERAL').slice(0, 48);
+      const priority = body.priority === 'URGENT' ? 'URGENT' : 'NORMAL';
+      const messageText = escHtml(body.messageText || '').slice(0, 500);
+      const isNewTicket = Boolean(body.isNewTicket);
+
+      if (!messageText) {
+        return res.status(400).json({ success: false, error: 'messageText is required' });
+      }
+
+      const priorityTag = priority === 'URGENT' ? '🚨 <b>URGENT LIVE CHAT</b>' : '💬 <b>LIVE SUPPORT CHAT</b>';
+      const headerTag = isNewTicket ? `${priorityTag} (NEW TICKET)` : priorityTag;
+      const timeIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+
+      const tgAlert =
+        `${headerTag}\n` +
+        `━━━━━━━━━━━━━━━━━━━━━━\n` +
+        `👤 <b>Operator:</b> ${operatorName}\n` +
+        `🏢 <b>Office:</b> ${officeLocation} (${district})\n` +
+        `🖥️ <b>PC:</b> <code>${pcName}</code>\n` +
+        `🏷️ <b>Category:</b> ${issueCategory}\n` +
+        `💬 <b>Message:</b>\n${messageText}\n` +
+        `━━━━━━━━━━━━━━━━━━━━━━\n` +
+        `🕒 ${timeIst}\n` +
+        `🔗 Open Admin Portal → 💬 Live Support Chat to reply instantly!`;
+
+      if (telegramConfig.botToken && telegramConfig.chatId) {
+        sendTelegramMessage(tgAlert, telegramConfig.botToken, telegramConfig.chatId).catch(() => {});
+      }
+
+      return res.json({ success: true, notified: Boolean(telegramConfig.botToken && telegramConfig.chatId) });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Notify failed' });
+    }
   });
 
   // =========================================================================
@@ -4499,6 +4712,7 @@ async function startServer() {
                                String(newRecord.remarks || '').toUpperCase().includes('WIPED');
 
       if (isUninstallEvent) {
+        const extractedReason = String(body.uninstallReason || body.reason || '').trim();
         const uninstallRec = {
           id: `UNINS-${Date.now()}`,
           pcId: newRecord.pcId,
@@ -4506,7 +4720,8 @@ async function startServer() {
           userName: newRecord.userName,
           officeLocation: newRecord.officeLocation,
           state: newRecord.state,
-          reason: newRecord.remarks || 'Application uninstallation and system reversion executed.',
+          uninstallReason: extractedReason || newRecord.remarks || 'Application uninstallation executed.',
+          reason: extractedReason || newRecord.remarks || 'Application uninstallation and system reversion executed.',
           timestamp: new Date().toISOString(),
           date: newRecord.date || new Date().toISOString().slice(0, 10),
           time: newRecord.time || new Date().toLocaleTimeString(),

@@ -172,6 +172,125 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAdminPost(data, postId) {
+      return data.keys().hasAll([
+          'postId', 'title', 'content', 'date', 'importance', 'status', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'postId', 'slug', 'title', 'content', 'date', 'time', 'importance',
+          'category', 'author', 'status', 'sendTelegram', 'pollQuestion', 'pollOptions', 'updatedAt'
+        ]) &&
+        data.postId == postId &&
+        isValidId(data.postId) &&
+        (!('slug' in data) || (data.slug is string && data.slug.size() <= 140)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 12000 &&
+        data.date is string && data.date.size() >= 4 && data.date.size() <= 32 &&
+        (!('time' in data) || (data.time is string && data.time.size() <= 32)) &&
+        data.importance in ['High', 'Normal', 'Low'] &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+        (!('author' in data) || (data.author is string && data.author.size() <= 128)) &&
+        data.status in ['PUBLISHED', 'DELETED'] &&
+        (!('sendTelegram' in data) || data.sendTelegram is bool) &&
+        (!('pollQuestion' in data) || (data.pollQuestion is string && data.pollQuestion.size() <= 300)) &&
+        (!('pollOptions' in data) || (
+          data.pollOptions is list &&
+          data.pollOptions.size() <= 6 &&
+          (data.pollOptions.size() == 0 || (data.pollOptions[0] is string && data.pollOptions[0].size() <= 160))
+        )) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPostEngagement(data, engagementId) {
+      return data.keys().hasAll([
+          'engagementId', 'postId', 'type', 'deviceId', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'engagementId', 'postId', 'postTitle', 'type', 'deviceId',
+          'userName', 'officeLocation', 'emoji', 'pollOptionIndex',
+          'pollOptionText', 'commentText', 'createdAt'
+        ]) &&
+        data.engagementId == engagementId &&
+        isValidId(data.engagementId) &&
+        isValidId(data.postId) &&
+        (!('postTitle' in data) || (data.postTitle is string && data.postTitle.size() <= 300)) &&
+        data.type in ['LIKE', 'REACTION', 'POLL_VOTE', 'COMMENT'] &&
+        isValidId(data.deviceId) &&
+        (!('userName' in data) || (data.userName is string && data.userName.size() <= 100)) &&
+        (!('officeLocation' in data) || (data.officeLocation is string && data.officeLocation.size() <= 160)) &&
+        (!('emoji' in data) || (data.emoji is string && data.emoji.size() <= 16)) &&
+        (!('pollOptionIndex' in data) || (data.pollOptionIndex is int && data.pollOptionIndex >= 0 && data.pollOptionIndex <= 5)) &&
+        (!('pollOptionText' in data) || (data.pollOptionText is string && data.pollOptionText.size() <= 160)) &&
+        (!('commentText' in data) || (data.commentText is string && data.commentText.size() <= 1000)) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSupportChat(data, chatId) {
+      return data.keys().hasAll([
+          'chatId', 'deviceId', 'pcName', 'operatorName', 'issueCategory',
+          'status', 'priority', 'lastSenderRole', 'unreadByAdmin', 'unreadByUser',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'chatId', 'deviceId', 'pcName', 'operatorName', 'officeLocation', 'district',
+          'issueCategory', 'status', 'priority', 'lastMessageText', 'lastSenderRole',
+          'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'
+        ]) &&
+        data.chatId == chatId &&
+        isValidId(data.chatId) &&
+        isValidId(data.deviceId) &&
+        data.pcName is string && data.pcName.size() >= 1 && data.pcName.size() <= 128 &&
+        data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 100 &&
+        (!('officeLocation' in data) || (data.officeLocation is string && data.officeLocation.size() <= 160)) &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 100)) &&
+        data.issueCategory in ['DSC_TOKEN', 'EDGE_IE_MODE', 'ACTIVEX_SIGNING', 'INSTALLATION', 'PAYMENT_LICENSE', 'GENERAL'] &&
+        data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+        data.priority in ['NORMAL', 'URGENT'] &&
+        (!('lastMessageText' in data) || (data.lastMessageText is string && data.lastMessageText.size() <= 500)) &&
+        data.lastSenderRole in ['USER', 'ADMIN', 'SYSTEM'] &&
+        data.unreadByAdmin is int && data.unreadByAdmin >= 0 && data.unreadByAdmin <= 999 &&
+        data.unreadByUser is int && data.unreadByUser >= 0 && data.unreadByUser <= 999 &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSupportMessage(data, chatId, messageId) {
+      return data.keys().hasAll([
+          'messageId', 'chatId', 'senderRole', 'senderName', 'text', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'messageId', 'chatId', 'senderRole', 'senderName', 'text', 'createdAt'
+        ]) &&
+        data.messageId == messageId &&
+        isValidId(data.messageId) &&
+        data.chatId == chatId &&
+        isValidId(data.chatId) &&
+        data.senderRole in ['USER', 'ADMIN', 'SYSTEM'] &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1500 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSupportDeskConfig(data, policyId) {
+      return policyId == 'support_desk' &&
+        data.keys().hasAll(['policyId', 'availability', 'waitingCount', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'policyId', 'availability', 'statusMessage', 'activeChatId',
+          'waitingChatIds', 'waitingCount', 'updatedAt'
+        ]) &&
+        data.policyId == policyId &&
+        data.availability in ['ONLINE', 'BUSY', 'OFFLINE'] &&
+        (!('statusMessage' in data) || (data.statusMessage is string && data.statusMessage.size() <= 240)) &&
+        (!('activeChatId' in data) || (data.activeChatId is string && data.activeChatId.size() <= 128)) &&
+        (!('waitingChatIds' in data) || (
+          data.waitingChatIds is list &&
+          data.waitingChatIds.size() <= 50 &&
+          (data.waitingChatIds.size() == 0 || (data.waitingChatIds[0] is string && data.waitingChatIds[0].size() <= 128))
+        )) &&
+        data.waitingCount is int && data.waitingCount >= 0 && data.waitingCount <= 999 &&
+        data.updatedAt == request.time;
+    }
+
     match /installed_pcs/{pcId} {
       allow get: if isAdmin() && isValidId(pcId);
       allow list: if isAdmin();
@@ -202,12 +321,17 @@ service cloud.firestore {
     }
 
     match /app_settings/{policyId} {
-      allow get: if isValidId(policyId) && policyId == 'licensing';
+      allow get: if isValidId(policyId) && policyId in ['licensing', 'support_desk'];
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(policyId) && isValidLicensePolicy(incoming(), policyId);
+      allow create: if isAdmin() && isValidId(policyId) && (
+        isValidLicensePolicy(incoming(), policyId) ||
+        isValidSupportDeskConfig(incoming(), policyId)
+      );
       allow update: if isAdmin() && isValidId(policyId) &&
-        isValidLicensePolicy(incoming(), policyId) &&
-        incoming().policyId == existing().policyId;
+        incoming().policyId == existing().policyId && (
+          isValidLicensePolicy(incoming(), policyId) ||
+          isValidSupportDeskConfig(incoming(), policyId)
+        );
       allow delete: if isAdmin() && isValidId(policyId);
     }
 
@@ -237,6 +361,106 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note']);
       allow delete: if isAdmin() && isValidId(claimId);
+    }
+
+    match /admin_posts/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if isAdmin() || resource.data.status in ['PUBLISHED', 'DELETED'];
+      allow create: if isAdmin() && isValidId(postId) && isValidAdminPost(incoming(), postId);
+      allow update: if isAdmin() && isValidId(postId) &&
+        isValidAdminPost(incoming(), postId) &&
+        incoming().postId == existing().postId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'title', 'content', 'date', 'time', 'importance',
+          'category', 'author', 'status', 'sendTelegram', 'pollQuestion', 'pollOptions', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    match /post_engagements/{engagementId} {
+      allow get: if isValidId(engagementId);
+      allow list: if isAdmin() || resource.data.type in ['LIKE', 'REACTION', 'POLL_VOTE', 'COMMENT'];
+      allow create: if isValidId(engagementId) && isValidPostEngagement(incoming(), engagementId);
+      allow update: if isValidId(engagementId) &&
+        isValidPostEngagement(incoming(), engagementId) &&
+        incoming().engagementId == existing().engagementId &&
+        incoming().postId == existing().postId &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().type == existing().type &&
+        incoming().type in ['LIKE', 'REACTION', 'POLL_VOTE'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'postTitle', 'userName', 'officeLocation', 'emoji',
+          'pollOptionIndex', 'pollOptionText', 'createdAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(engagementId);
+    }
+
+    match /support_chats/{chatId} {
+      // Users can only get their own unguessable high-entropy chatId; only Admin can list all sessions
+      allow get: if isValidId(chatId);
+      allow list: if isAdmin();
+      allow create: if isValidId(chatId) &&
+        isValidSupportChat(incoming(), chatId) &&
+        incoming().status == 'OPEN' &&
+        incoming().lastSenderRole == 'USER' &&
+        incoming().unreadByUser == 0 &&
+        incoming().unreadByAdmin <= 1 &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(chatId) &&
+        isValidSupportChat(incoming(), chatId) &&
+        incoming().chatId == existing().chatId &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().createdAt == existing().createdAt && (
+          // Tier 1: Admin technician can reply, accept, resolve, reopen, or mark read
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'priority', 'lastMessageText', 'lastSenderRole',
+            'unreadByAdmin', 'unreadByUser', 'updatedAt'
+          ])) ||
+          // Tier 2A: Operator sends a new message while session is active (Terminal State Locked once RESOLVED)
+          (existing().status != 'RESOLVED' &&
+            incoming().status == existing().status &&
+            incoming().lastSenderRole == 'USER' &&
+            incoming().unreadByUser == existing().unreadByUser &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'operatorName', 'officeLocation', 'district', 'issueCategory',
+              'priority', 'lastMessageText', 'lastSenderRole', 'unreadByAdmin', 'updatedAt'
+            ])) ||
+          // Tier 2B: Operator marks incoming technician replies as read
+          (incoming().unreadByUser == 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'unreadByUser', 'updatedAt'
+            ])) ||
+          // Tier 2C: Operator voluntarily leaves the waiting queue / marks own issue self-resolved
+          (existing().status != 'RESOLVED' &&
+            incoming().status == 'RESOLVED' &&
+            incoming().lastSenderRole == 'USER' &&
+            incoming().unreadByAdmin == 0 &&
+            incoming().unreadByUser == 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'lastMessageText', 'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(chatId);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) &&
+          exists(/databases/$(database)/documents/support_chats/$(chatId));
+        allow list: if isAdmin() || (
+          isValidId(chatId) &&
+          resource.data.chatId == chatId &&
+          exists(/databases/$(database)/documents/support_chats/$(chatId))
+        );
+        allow create: if isValidId(chatId) && isValidId(messageId) &&
+          isValidSupportMessage(incoming(), chatId, messageId) &&
+          exists(/databases/$(database)/documents/support_chats/$(chatId)) && (
+            isAdmin() || (
+              incoming().senderRole == 'USER' &&
+              get(/databases/$(database)/documents/support_chats/$(chatId)).data.status != 'RESOLVED'
+            )
+          );
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(chatId) && isValidId(messageId);
+      }
     }
 
     match /admins/{adminUid} {

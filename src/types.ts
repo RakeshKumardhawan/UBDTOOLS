@@ -112,7 +112,8 @@ export type NavigationTab =
   | 'help'
   | 'about'
   | 'pay-checkout'
-  | 'admin-portal';
+  | 'admin-portal'
+  | 'quick-utility';
 
 export interface SystemResourceStats {
   ram: {

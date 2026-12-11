@@ -63,7 +63,7 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--post-install"; Flags: runhidde
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent shellexec skipifdoesntexist
 
 [UninstallRun]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall --silent"; Flags: runhidden shellexec waituntilterminated skipifdoesntexist; RunOnceId: "EVedhikaRevert"
+; Uninstall revert & telemetry with mandatory reason is executed strictly inside CurUninstallStepChanged(usUninstall) after InitializeUninstall() verifies the reason.
 
 [UninstallDelete]
 Type: files; Name: "{commondesktop}\{#MyAppName}.lnk"
@@ -83,6 +83,13 @@ Type: filesandordirs; Name: "C:\enterprise_compat"
 Type: filesandordirs; Name: "{commonappdata}\EVedhika"
 
 [Code]
+var
+  GUninstallForm: TSetupForm;
+  GUninstallReason: String;
+  GReasonFilePath: String;
+  GReasonCombo: TNewComboBox;
+  GReasonMemo: TNewMemo;
+
 function IsWin7SP1OrHigher: Boolean;
 var
   Version: TWindowsVersion;
@@ -229,17 +236,166 @@ begin
   Result := True;
 end;
 
+procedure OnUninstallConfirmClick(Sender: TObject);
+var
+  SelectedReason: String;
+  NoteText: String;
+begin
+  if GReasonCombo.ItemIndex < 0 then
+  begin
+    MsgBox('Please select a reason for uninstalling E-Vedhika UBD Tool.' + #13#10 +
+           'Uninstall cannot proceed without a valid reason.', mbError, MB_OK);
+    Exit;
+  end;
+
+  SelectedReason := Trim(GReasonCombo.Text);
+  NoteText := Trim(GReasonMemo.Text);
+  StringChangeEx(NoteText, #13, ' ', True);
+  StringChangeEx(NoteText, #10, ' ', True);
+
+  // If "Other Reason" (index 9) is selected, require at least 10 characters explanation
+  if (GReasonCombo.ItemIndex = 9) and (Length(NoteText) < 10) then
+  begin
+    MsgBox('For "Other Reason", please write at least 10 characters explaining why you are uninstalling.' + #13#10 +
+           'Without a valid reason, the application will NOT uninstall.', mbError, MB_OK);
+    Exit;
+  end;
+
+  if NoteText <> '' then
+    GUninstallReason := SelectedReason + ' | Note: ' + NoteText
+  else
+    GUninstallReason := SelectedReason;
+
+  GUninstallForm.ModalResult := mrOk;
+end;
+
+function InitializeUninstall(): Boolean;
+var
+  Form: TSetupForm;
+  LblHeader, LblSub, LblSelect, LblNote: TNewStaticText;
+  BtnCancel, BtnProceed: TNewButton;
+  ProgDataDir: String;
+begin
+  Result := False;
+  GUninstallReason := '';
+  GReasonFilePath := '';
+
+  Form := CreateCustomForm();
+  GUninstallForm := Form;
+  try
+    Form.ClientWidth := 480;
+    Form.ClientHeight := 310;
+    Form.Caption := 'E-Vedhika UBD Tool - Mandatory Uninstall Reason';
+    Form.Position := poScreenCenter;
+    Form.BorderStyle := bsDialog;
+
+    LblHeader := TNewStaticText.Create(Form);
+    LblHeader.Parent := Form;
+    LblHeader.Left := 16;
+    LblHeader.Top := 14;
+    LblHeader.Width := 448;
+    LblHeader.Font.Style := [fsBold];
+    LblHeader.Caption := 'MANDATORY: Why are you uninstalling E-Vedhika UBD Tool?';
+
+    LblSub := TNewStaticText.Create(Form);
+    LblSub.Parent := Form;
+    LblSub.Left := 16;
+    LblSub.Top := 36;
+    LblSub.Width := 448;
+    LblSub.Height := 30;
+    LblSub.WordWrap := True;
+    LblSub.Caption := 'You MUST select or enter a valid reason below. Without a reason, uninstallation is strictly blocked.';
+
+    LblSelect := TNewStaticText.Create(Form);
+    LblSelect.Parent := Form;
+    LblSelect.Left := 16;
+    LblSelect.Top := 74;
+    LblSelect.Caption := '1. Select Uninstall Reason (Required) *:';
+
+    GReasonCombo := TNewComboBox.Create(Form);
+    GReasonCombo.Parent := Form;
+    GReasonCombo.Left := 16;
+    GReasonCombo.Top := 94;
+    GReasonCombo.Width := 448;
+    GReasonCombo.Style := csDropDownList;
+    GReasonCombo.Items.Add('DSC / USB Token Issue (Watchdata / ProxKey / ePass not detected)');
+    GReasonCombo.Items.Add('UBD Portal Edge IE Mode not opening properly');
+    GReasonCombo.Items.Add('ActiveX / Digital Signature signing error');
+    GReasonCombo.Items.Add('Application not opening or crashing (App Error)');
+    GReasonCombo.Items.Add('PC Format / Windows OS Re-installation');
+    GReasonCombo.Items.Add('Reinstalling or Upgrading to Newer Version');
+    GReasonCombo.Items.Add('Office Transfer / Computer Changed');
+    GReasonCombo.Items.Add('No longer needed for UBD work');
+    GReasonCombo.Items.Add('System slow or blocked by Antivirus');
+    GReasonCombo.Items.Add('Other Reason (Please describe below - min 10 chars)');
+
+    LblNote := TNewStaticText.Create(Form);
+    LblNote.Parent := Form;
+    LblNote.Left := 16;
+    LblNote.Top := 130;
+    LblNote.Caption := '2. Additional Details / Explanation (Required for Other Reason):';
+
+    GReasonMemo := TNewMemo.Create(Form);
+    GReasonMemo.Parent := Form;
+    GReasonMemo.Left := 16;
+    GReasonMemo.Top := 150;
+    GReasonMemo.Width := 448;
+    GReasonMemo.Height := 96;
+    GReasonMemo.ScrollBars := ssVertical;
+
+    BtnCancel := TNewButton.Create(Form);
+    BtnCancel.Parent := Form;
+    BtnCancel.Caption := 'Cancel (Keep App)';
+    BtnCancel.Left := 16;
+    BtnCancel.Top := 262;
+    BtnCancel.Width := 170;
+    BtnCancel.Height := 30;
+    BtnCancel.Cancel := True;
+    BtnCancel.ModalResult := mrCancel;
+
+    BtnProceed := TNewButton.Create(Form);
+    BtnProceed.Parent := Form;
+    BtnProceed.Caption := 'Confirm & Proceed Uninstall';
+    BtnProceed.Left := 244;
+    BtnProceed.Top := 262;
+    BtnProceed.Width := 220;
+    BtnProceed.Height := 30;
+    BtnProceed.Default := True;
+    BtnProceed.OnClick := @OnUninstallConfirmClick;
+
+    if (Form.ShowModal() = mrOk) and (Length(Trim(GUninstallReason)) >= 5) then
+    begin
+      ProgDataDir := ExpandConstant('{commonappdata}\EVedhika');
+      ForceDirectories(ProgDataDir);
+      GReasonFilePath := ProgDataDir + '\pending_uninstall_reason.txt';
+      SaveStringToFile(GReasonFilePath, GUninstallReason, False);
+      Result := True;
+    end
+    else
+    begin
+      Result := False;
+    end;
+  finally
+    Form.Free();
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
   ExePath: String;
+  Args: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
     ExePath := ExpandConstant('{app}\{#MyAppExeName}');
     if FileExists(ExePath) then
     begin
-      Exec(ExePath, '--uninstall --silent', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      if GReasonFilePath <> '' then
+        Args := '--uninstall --silent --reason-file="' + GReasonFilePath + '"'
+      else
+        Args := '--uninstall --reason="' + GUninstallReason + '"';
+      Exec(ExePath, Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
     end;
   end;
 end;

@@ -108,7 +108,7 @@ export const ThreeStageComparisonReportCard: React.FC = () => {
       afterInstall: {
         status: 'ACTIVE',
         badge: 'COM Registered',
-        description: 'DigiSignHelper & SignatureDemoLib.dll SHA256 patched and registered in COM.'
+        description: 'UBD Digital Signing Engine SHA256 patched and registered in ActiveX COM.'
       },
       afterUninstall: {
         status: 'PURGED',
@@ -205,7 +205,7 @@ Website: https://www.e-vedhika.in | UBD Portal: https://ubd.telangana.gov.in
 • Edge IE Mode: Configured (InternetExplorerIntegrationLevel = 1, IE5 Quirks Mode)
 • sites.xml: Deployed to C:\\enterprise_compat\\sites.xml with UBD domain rules
 • Zone 2 Trusted Sites: Mapped to Zone 2 with relaxed ActiveX prompts
-• ActiveX COM: DigiSignHelper & SignatureDemoLib.dll SHA256 patched & registered
+• ActiveX COM: UBD Digital Signing Engine SHA256 patched & registered
 • DSC Token: WD ProxKey & HYP2003 drivers active, NIC DigiSigner running on Port 8080
 • Background Guardian: 24x7 System Tray Auto-Repair Guardian active
 • UBD Portal Status: 100% READY / WORKING (17/17 Steps Passed)

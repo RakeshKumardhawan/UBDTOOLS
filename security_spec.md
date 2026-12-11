@@ -26,3 +26,16 @@
 16. Reusing/updating an existing `/payment_claims/UTR-{utr}` document as non-admin -> Rejected (`allow update: if isAdmin()` + immutable `create` with server-enforced `exists == false` atomic precondition).
 17. Submitting a `payment_claims` doc with pre-set `status: 'APPROVED'` on create -> Rejected by `incoming().status == 'PENDING'`.
 18. Attempting to list `/payment_claims` without Admin auth -> Rejected by `allow list: if isAdmin()`.
+19. Non-admin client attempting to create, edit, or delete `/admin_posts/{postId}` -> Rejected by `isAdmin()`.
+20. Shadow field injection (`pinnedByHacker: true`) or oversized >12KB content in `/admin_posts/{postId}` -> Rejected by `isValidAdminPost`.
+21. Mutating `postId` during `/admin_posts/{postId}` update -> Rejected by `incoming().postId == existing().postId` and `affectedKeys().hasOnly(...)`.
+22. Injecting >6 poll options or oversized comment >1000 chars in `/post_engagements/{engagementId}` -> Rejected by `isValidAdminPost` / `isValidPostEngagement`.
+23. Non-admin attempting to delete another user's comment or poll vote in `/post_engagements/{engagementId}` -> Rejected by `allow delete: if isAdmin()`.
+24. Non-admin attempting to list `/support_chats` to read other operators' support tickets -> Rejected by `allow list: if isAdmin()`.
+25. Non-admin spoofing `senderRole: 'ADMIN'` or `'SYSTEM'` when creating a message in `/support_chats/{chatId}/messages/{messageId}` -> Rejected by `(isAdmin() || incoming().senderRole == 'USER')`.
+26. Mutating a `RESOLVED` support chat or posting a new message to a `RESOLVED` chat as non-admin -> Rejected by Terminal State Lock (`existing().status != 'RESOLVED'`).
+27. Creating an orphaned message under a non-existent `/support_chats/{chatId}` parent -> Rejected by Master Gate `exists(/databases/$(database)/documents/support_chats/$(chatId))`.
+28. Injecting oversized >1500 char message text or shadow fields into `/support_chats/{chatId}/messages/{messageId}` -> Rejected by `isValidSupportMessage`.
+
+
+

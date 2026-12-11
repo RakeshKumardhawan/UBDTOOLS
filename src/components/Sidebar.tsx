@@ -23,10 +23,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'report-center' as NavigationTab, label: '📑 REPORT_CENTER', tag: 'REPORTS' },
     { id: 'pay-checkout' as NavigationTab, label: '💳 PAYMENT_&_LICENSE', tag: 'PAY' },
     { id: 'github-dashboard' as NavigationTab, label: 'GITHUB_DASHBOARD', tag: 'MD' },
-    { id: 'posts' as NavigationTab, label: 'POST_PUBLISHER', tag: 'BROADCAST' },
+    { id: 'posts' as NavigationTab, label: '📢 POSTS_&_POLLS', tag: 'LIVE' },
     { id: 'network-flow' as NavigationTab, label: 'NETWORK_FLOW', tag: '3-PILLAR' },
     { id: 'deploy' as NavigationTab, label: 'DEPLOY_ALL', tag: isDeploying ? 'RUN' : '' },
     { id: 'csharp' as NavigationTab, label: 'C#_VS_SLN', tag: '.NET + BOOST' },
+    { id: 'quick-utility' as NavigationTab, label: 'QUICK_OFFICE_UTILITY', tag: 'NEW' },
   ];
 
   const engineItems = [

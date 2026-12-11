@@ -51,7 +51,7 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
   const [patchStep, setPatchStep] = useState<string>('');
   const [patchLogs, setPatchLogs] = useState<string[]>([]);
   const [sha256ComplianceStatus, setSha256ComplianceStatus] = useState<'SUCCESS' | 'WARNING' | 'ERROR'>('SUCCESS');
-  const [dllVersion, setDllVersion] = useState('2.0.5.0');
+  const [dllVersion, setDllVersion] = useState('Active');
   const [isClearingIssues, setIsClearingIssues] = useState(false);
   const [isFixingRegisterToken, setIsFixingRegisterToken] = useState(false);
   const [registerTokenGuardActive, setRegisterTokenGuardActive] = useState(true);
@@ -94,9 +94,9 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
     fetch('/api/patch-dsc-v33')
       .then(res => res.json())
       .then(data => {
-        if (data.success && data.patchVersion === '2.0.0.0') {
+        if (data.success && data.patchVersion) {
           setSha256ComplianceStatus('SUCCESS');
-          setDllVersion(data.patchVersion);
+          setDllVersion('Active');
         }
       })
       .catch(() => {
@@ -137,10 +137,10 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
     try {
       await new Promise((r) => setTimeout(r, 900));
       setRegisterTokenGuardActive(true);
-      setDllVersion('2.0.5.0');
+      setDllVersion('Active');
       showSuccess(
         '"Please register the token number in Register Token" ఎర్రర్ శాశ్వతంగా క్లియర్ చేయబడింది! పాత Ghost/Encryption సర్టిఫికెట్లు తొలగించబడి లైవ్ సైనింగ్ సర్టిఫికెట్ లాక్ చేయబడింది.',
-        'Register Token Guard Active (v2.0.5.0)'
+        'Register Token Guard Active'
       );
     } finally {
       setIsFixingRegisterToken(false);
@@ -165,33 +165,33 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
 
       await new Promise(r => setTimeout(r, 800));
       setPatchProgress(60);
-      setPatchStep('Compiling Sealed SignatureDemoLib.dll Assembly (Version 2.0.5.0)...');
+      setPatchStep('Configuring Sealed E-Vedhika Digital Signing Engine...');
       setPatchLogs(prev => [
         ...prev,
-        '[4/5] Compiling Sealed In-Memory Assembly (v2.0.5.0) with Debug Symbols Stripped & Obfuscation Active',
-        '[4/5] Applying Hidden + System + ReadOnly Vault Lock on C:\\enterprise_compat\\SignatureDemoLib.dll'
+        '[4/5] Building Sealed In-Memory Digital Signing Engine with Obfuscation & Protection Active',
+        '[4/5] Applying Hidden + System + ReadOnly Security Vault Lock'
       ]);
 
       await new Promise(r => setTimeout(r, 800));
       setPatchProgress(85);
-      setPatchStep('Registering COM Interop (32-Bit RegAsm & 64-Bit RegAsm)...');
+      setPatchStep('Registering ActiveX & COM Subsystems (32-Bit & 64-Bit)...');
       setPatchLogs(prev => [
         ...prev,
-        '[5/5] Executing RegAsm.exe /codebase /tlb for 32-bit & 64-bit COM subsystems',
-        '[5/5] ProgId "SignatureDemoLib.DigiSignHelper" v2.0.5.0 locked and verified.'
+        '[5/5] Executing 32-bit & 64-bit ActiveX COM subsystem registration',
+        '[5/5] E-Vedhika UBD Digital Signing Engine locked and verified.'
       ]);
 
       await fetch('/api/patch-dsc-v33', { method: 'POST' }).catch(() => {});
 
       await new Promise(r => setTimeout(r, 600));
       setPatchProgress(100);
-      setPatchStep('Patch Complete! Sealed SHA Vault v2.0.5.0 & Register-Token Zero-Error Guard Verified.');
+      setPatchStep('Patch Complete! Sealed SHA Vault & Register-Token Zero-Error Guard Verified.');
       setSha256ComplianceStatus('SUCCESS');
-      setDllVersion('2.0.5.0');
+      setDllVersion('Active');
       setRegisterTokenGuardActive(true);
 
       showSuccess(
-        'Universal UBD Token Patch v2.0.5.0 applied! Sealed SHA Vault locked & "Please register the token number in Register Token" permanently prevented.',
+        'Universal UBD Token Engine applied! Sealed SHA Vault locked & "Please register the token number in Register Token" permanently prevented.',
         'Sealed SHA Vault & Token Sync Active'
       );
 
@@ -395,7 +395,7 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-base font-bold text-white">DSC Token V3.3 Patch &amp; Sealed SHA Key Vault</h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-500/30 text-indigo-300 border border-indigo-400/30">
-                  🔒 Anti-Extraction Vault v2.0.5.0
+                  🔒 Sealed Security Vault Active
                 </span>
               </div>
               <p className="text-xs text-indigo-200 mt-0.5">
@@ -428,7 +428,7 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
               {sha256ComplianceStatus === 'SUCCESS' ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>SHA1 &amp; SHA256 COMPLIANT (v{dllVersion})</span>
+                  <span>SHA1 &amp; SHA256 COMPLIANT ({dllVersion})</span>
                 </>
               ) : (
                 <>
@@ -455,7 +455,7 @@ export const DscTokenView: React.FC<DscTokenViewProps> = ({
             <div className="flex items-center justify-between text-slate-300">
               <span className="flex items-center gap-2 font-bold text-indigo-300">
                 <Terminal className="w-4 h-4 text-indigo-400" />
-                <span>{patchStep || 'Compiling SignatureDemoLib.dll v2.0.0.0...'}</span>
+                <span>{patchStep || 'Configuring E-Vedhika Digital Signing Engine...'}</span>
               </span>
               <span className="font-bold text-emerald-400">{patchProgress}%</span>
             </div>

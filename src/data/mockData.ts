@@ -94,8 +94,8 @@ export const defaultDeploymentSteps: DeploymentStep[] = [
   {
     id: 10,
     module: 'DLL Security',
-    title: 'SignatureDemoLib.dll SHA256 Patch (V3.3)',
-    description: 'Patch DLL checksum and bypass legacy MD5 hash verification errors.',
+    title: 'UBD Digital Signing Engine SHA256 Security Patch',
+    description: 'Configure universal signing engine and bypass legacy hash verification errors.',
     status: 'pending',
   },
   {
@@ -173,13 +173,13 @@ export const driverList: DriverItem[] = [
   {
     id: 'custom_dll',
     name: 'E-Vedhika Custom Signature COM Component',
-    version: 'v2.0.1.0 (Proprietary)',
+    version: 'Protected Vault (Proprietary)',
     publisher: 'E-Vedhika In-House Architecture',
     status: 'Installed',
     isCustomProtected: true,
-    lockPolicy: 'PROTECTED COMPONENT: Custom crafted DLL. Fully locked against any modification.',
+    lockPolicy: 'PROTECTED COMPONENT: Custom crafted signing engine. Fully locked against any modification.',
     supportedTokens: ['All PKCS#11 Compliant DSC Tokens', 'WD ProxKey', 'HYP2003', 'mToken'],
-    description: 'In-house crafted COM DLL (SignatureDemoLib.dll / DigiSignHelper) providing ActiveX IObjectSafety. Permanently protected — zero external overwrites allowed.',
+    description: 'In-house crafted ActiveX COM Digital Signing Engine providing IObjectSafety & Key-Adaptive token support. Permanently protected — zero external overwrites allowed.',
   },
   {
     id: 'nicdigisigner',

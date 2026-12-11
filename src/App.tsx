@@ -23,6 +23,7 @@ import { RegistryAuditor } from './components/RegistryAuditor';
 import { HelpView } from './components/HelpView';
 import { AboutView } from './components/AboutView';
 import { AdminPostPublisherView } from './components/AdminPostPublisherView';
+import { QuickOfficeUtilityHubView } from './components/QuickOfficeUtilityHubView';
 import { PostDetailView } from './components/PostDetailView';
 import { GithubDashboardView } from './components/GithubDashboardView';
 import { TelemetryDashboard } from './components/TelemetryDashboard';
@@ -32,6 +33,7 @@ import { UbdSettingManagerView } from './components/UbdSettingManagerView';
 import { ReportCenter } from './components/ReportCenter';
 import { PaymentLicenseHubView } from './components/PaymentLicenseHubView';
 import { AdminPortalView } from './components/AdminPortalView';
+import { LiveSupportChatWidget } from './components/LiveSupportChatWidget';
 import { ServiceStateWizard, SetupRegistrationData } from './components/ServiceStateWizard';
 import { ToastProvider, useToast } from './components/Toast';
 import { checkForUpdates, CURRENT_APP_VERSION } from './utils/updateEngine';
@@ -718,7 +720,7 @@ Overall Status: SUCCESS
 Versions: ${CURRENT_APP_VERSION} (24*7 Guardian Build)
 Health Score: 100%
 Successful Steps/Checks: 17/17 steps passed.
-DSC Token Patch: SHA256 v2.0.0.0 (Applied), though hardware DSC status shows "Detected"
+DSC Token Engine: Universal SHA256/SHA1 (Active), hardware DSC status: "Detected"
 Guardian Status: Active Report (System Tray)
 
 🛠️ 17 Steps Real-Time Audit Matrix
@@ -884,6 +886,7 @@ Report Timestamp: ${reportDate}
               onAddLog={addLog}
             />
           )}
+          {activeTab === 'quick-utility' && <QuickOfficeUtilityHubView />}
           {activeTab === 'github-dashboard' && <GithubDashboardView />}
           {activeTab === 'posts' && <AdminPostPublisherView onOpenPost={openPostDetail} />}
           {activeTab === 'post-detail' && (
@@ -1038,6 +1041,9 @@ Report Timestamp: ${reportDate}
       </div>
 
       <Footer onToggleConsole={() => setIsSystemPanelOpen(prev => !prev)} />
+
+      {/* Real-Time Floating Technician Live Support Chat Widget */}
+      <LiveSupportChatWidget selectedProfile={selectedProfile} />
 
       {/* Service & State Registration Wizard Modal (Preview Link Only) */}
       {showSetupWizard && (
