@@ -142,7 +142,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     runningApps: 0,
     closedApps: 0,
     latestVersion: 'v1.1.1',
-    latestResourceBuild: '2026.12.R6',
+    latestResourceBuild: '2026.12.R7',
     totalDeployments: 0,
     successfulDeployments: 0,
     failedDeployments: 0,
@@ -195,7 +195,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
       runningApps: 3,
       closedApps: 2,
       latestVersion: 'v1.1.1',
-      latestResourceBuild: '2026.12.R6',
+      latestResourceBuild: '2026.12.R7',
       totalDeployments: 5,
       successfulDeployments: 4,
       failedDeployments: 1,
@@ -400,16 +400,21 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
       recordEarliestDate(k, r.timestampIst);
 
       const detailsStr = String(r.details || r.remarks || '');
+      const rTypeUpper = String(r.reportType || '').toUpperCase();
       const isUpgReport =
-        r.reportType === 'VERSION_UPGRADE' ||
-        r.reportType === 'OTA_VERIFIED' ||
+        rTypeUpper === 'VERSION_UPGRADE' ||
+        rTypeUpper === 'OTA_VERIFIED' ||
+        rTypeUpper === 'OTA_TRIGGERED' ||
         detailsStr.toLowerCase().includes('upgraded') ||
+        detailsStr.toLowerCase().includes('upgrading') ||
         detailsStr.includes('->') ||
         detailsStr.includes('➔');
 
       if (isUpgReport && !pcUpgradeInfo.has(k)) {
-        const transMatch = detailsStr.match(/(v?\d+\.\d+\.\d+[^\s->➔]*)\s*(?:->|➔)\s*(v?\d+\.\d+\.\d+)/i);
-        const transition = transMatch ? `${transMatch[1]} ➔ ${transMatch[2]}` : `Previous ➔ ${r.appVersion || 'v1.1.1'}`;
+        const transMatch = detailsStr.match(/(v?\d+\.\d+\.\d+[^\s->➔]*)\s*(?:->|➔)\s*(v?\d+\.\d+\.\d+[^\s|]*)/i);
+        const transition = transMatch
+          ? `${transMatch[1]} ➔ ${transMatch[2]}`
+          : `Updated ➔ ${r.appVersion || 'v1.1.1'} (${r.resourceBuild || '2026.12.R7'})`;
         pcUpgradeInfo.set(k, {
           transition,
           details: detailsStr,
@@ -427,7 +432,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
           appVersion: r.appVersion || 'v1.1.1',
-          resourceBuild: r.resourceBuild || '2026.12.R6',
+          resourceBuild: r.resourceBuild || '2026.12.R7',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -509,12 +514,17 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
   }, [installedPcs]);
 
   const versionUpgradeEventsCount = useMemo(() => {
-    return reports.filter(
-      (r) =>
-        r.reportType === 'VERSION_UPGRADE' ||
-        r.reportType === 'OTA_VERIFIED' ||
-        String(r.details || '').toLowerCase().includes('upgraded')
-    ).length;
+    return reports.filter((r) => {
+      const rt = String(r.reportType || '').toUpperCase();
+      const det = String(r.details || '').toLowerCase();
+      return (
+        rt === 'VERSION_UPGRADE' ||
+        rt === 'OTA_VERIFIED' ||
+        rt === 'OTA_TRIGGERED' ||
+        det.includes('upgraded') ||
+        det.includes('upgrading')
+      );
+    }).length;
   }, [reports]);
 
   const UNINSTALL_REASON_OPTIONS = [
@@ -552,20 +562,82 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     return { category: clean, note: '' };
   };
 
-  // Dedicated Uninstalled PCs Master List (combines pc_reports APP_UNINSTALLED events, /api/uninstall-report, & installed_pcs with UNINSTALLED status)
+  // Dedicated Uninstalled PCs Master List (strictly true APP_UNINSTALLED PCs; NEVER misclassifies OTA/Upgrade releaseNotes & auto-removes PCs that later updated/re-installed)
   const uninstalledPcs = useMemo(() => {
+    const toEpochMs = (val: unknown): number => {
+      if (typeof val === 'number' && Number.isFinite(val)) return val;
+      if (typeof val === 'string' && val.trim()) {
+        const parsed = Date.parse(val);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      return 0;
+    };
+
+    // Build map of each PC's latest active/updated state so re-installed or upgraded PCs are never stuck in UNINSTALLED PCs
+    const activePcState = new Map<string, { isCurrentlyActive: boolean; latestActiveEpoch: number }>();
+
+    installedPcs.forEach((pc) => {
+      const key = String(pc.pcId || pc.pcName || '').toUpperCase();
+      if (!key) return;
+      const verif = String(pc.verification || '').toUpperCase();
+      const stat = String(pc.status || '').toUpperCase();
+      const markedUninstalled = verif.includes('UNINSTALL') || stat.includes('UNINSTALL');
+      const isCurrentlyActive =
+        !markedUninstalled &&
+        (Boolean(pc.isOnline) ||
+          String(pc.appState || '').toUpperCase() === 'RUNNING' ||
+          String(pc.pcConnectivity || '').toUpperCase() === 'ONLINE' ||
+          Boolean(pc.isUpgradedPc));
+      const pcEpoch = Math.max(toEpochMs(pc.lastSeenEpoch), toEpochMs(pc.lastSeenAt));
+      const prev = activePcState.get(key);
+      activePcState.set(key, {
+        isCurrentlyActive: Boolean(prev?.isCurrentlyActive || isCurrentlyActive),
+        latestActiveEpoch: Math.max(prev?.latestActiveEpoch || 0, markedUninstalled ? 0 : pcEpoch)
+      });
+    });
+
+    reports.forEach((r) => {
+      const key = String(r.pcId || r.pcName || '').toUpperCase();
+      if (!key) return;
+      const rType = String(r.reportType || '').toUpperCase();
+      const isActiveEvent =
+        rType === 'VERSION_UPGRADE' ||
+        rType === 'OTA_VERIFIED' ||
+        rType === 'OTA_TRIGGERED' ||
+        rType === 'INSTALLATION' ||
+        rType === 'HEARTBEAT';
+      if (isActiveEvent) {
+        const evtEpoch = Math.max(toEpochMs(r.timestampUtc), toEpochMs(r.timestampIst));
+        const prev = activePcState.get(key);
+        activePcState.set(key, {
+          isCurrentlyActive: Boolean(prev?.isCurrentlyActive),
+          latestActiveEpoch: Math.max(prev?.latestActiveEpoch || 0, evtEpoch)
+        });
+      }
+    });
+
     const map = new Map<string, any>();
 
-    // 1. Scan all Firestore + API report events for uninstall triggers
+    // 1. Scan all Firestore + API report events for genuine uninstall triggers ONLY (never match upgrade/OTA releaseNotes!)
     reports.forEach((r) => {
       const rType = String(r.reportType || '').toUpperCase();
       const rStat = String(r.status || '').toUpperCase();
       const rDet = String(r.details || r.remarks || '').toUpperCase();
+
+      const isUpgradeOrInstallEvent =
+        rType === 'VERSION_UPGRADE' ||
+        rType === 'OTA_VERIFIED' ||
+        rType === 'OTA_TRIGGERED' ||
+        rType === 'INSTALLATION' ||
+        rType === 'HEARTBEAT';
+
       const isUninstall =
-        rType.includes('UNINSTALL') ||
-        rStat.includes('UNINSTALL') ||
-        rDet.includes('UNINSTALLED') ||
-        rDet.includes('[UNINSTALL REPORT]');
+        !isUpgradeOrInstallEvent &&
+        (rType === 'APP_UNINSTALLED' ||
+          rType.includes('UNINSTALL') ||
+          rStat === 'APP UNINSTALLED' ||
+          rStat.includes('UNINSTALL') ||
+          rDet.includes('[UNINSTALL REPORT]'));
 
       if (isUninstall) {
         const key = String(r.pcId || r.pcName || r.reportId || '').toUpperCase();
@@ -573,7 +645,9 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const fullDetails = r.details || r.remarks || 'Application uninstalled and system settings reverted.';
         const parsedReason = extractUninstallReasonFromText(fullDetails);
         const split = splitUninstallReason(parsedReason);
-        if (!map.has(key)) {
+        const uninstallEpoch = Math.max(toEpochMs(r.timestampUtc), toEpochMs(r.timestampIst));
+        const existing = map.get(key);
+        if (!existing || uninstallEpoch >= (existing.uninstallEpoch || 0)) {
           map.set(key, {
             reportId: r.reportId || r.eventId || `UNINST-${key}`,
             pcId: r.pcId || r.pcName || key,
@@ -583,12 +657,13 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
             district: r.district || 'Telangana',
             state: r.state || 'Telangana',
             appVersion: r.appVersion || 'v1.1.1',
-            resourceBuild: r.resourceBuild || '2026.12.R6',
+            resourceBuild: r.resourceBuild || '2026.12.R7',
             status: 'APP UNINSTALLED',
             uninstallReason: parsedReason,
             reasonCategory: split.category,
             reasonNote: split.note,
             details: fullDetails,
+            uninstallEpoch,
             uninstalledAt: r.timestampIst || r.timestampUtc || 'Recorded'
           });
         }
@@ -606,6 +681,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         String(item.reason || '').trim();
       const chosenReason = existing?.uninstallReason || rawReason;
       const split = splitUninstallReason(chosenReason);
+      const itemEpoch = Math.max(toEpochMs(item.timestamp), existing?.uninstallEpoch || 0);
       map.set(key, {
         reportId: existing?.reportId || item.id || `UNINST-${key}`,
         pcId: item.pcId || existing?.pcId || key,
@@ -615,19 +691,20 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         district: item.district || existing?.district || 'Telangana',
         state: item.state || existing?.state || 'Telangana',
         appVersion: item.appVersion || existing?.appVersion || 'v1.1.1',
-        resourceBuild: item.resourceBuild || existing?.resourceBuild || '2026.12.R6',
+        resourceBuild: item.resourceBuild || existing?.resourceBuild || '2026.12.R7',
         status: 'APP UNINSTALLED',
         uninstallReason: chosenReason,
         reasonCategory: split.category,
         reasonNote: split.note,
         details: existing?.details || item.reason || 'Application uninstalled and system settings reverted.',
+        uninstallEpoch: itemEpoch,
         uninstalledAt:
           existing?.uninstalledAt ||
           (item.timestamp ? new Date(item.timestamp).toLocaleString() : item.date || 'Recorded')
       });
     });
 
-    // 3. Scan installedPcs where current state/verification is marked UNINSTALLED
+    // 3. Scan installedPcs where current state/verification is explicitly marked UNINSTALLED
     installedPcs.forEach((pc) => {
       const verif = String(pc.verification || '').toUpperCase();
       const stat = String(pc.status || '').toUpperCase();
@@ -638,6 +715,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const fullDetails = existing?.details || pc.verification || 'Application uninstalled and system settings reverted.';
         const chosenReason = existing?.uninstallReason || extractUninstallReasonFromText(fullDetails);
         const split = splitUninstallReason(chosenReason);
+        const pcEpoch = Math.max(toEpochMs(pc.lastSeenEpoch), existing?.uninstallEpoch || 0);
         map.set(key, {
           reportId: existing?.reportId || `UNINST-${key}`,
           pcId: pc.pcId || pc.pcName,
@@ -648,18 +726,30 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           state: pc.state || existing?.state || 'Telangana',
           osVersion: pc.osVersion || 'Windows 10/11',
           appVersion: pc.appVersion || existing?.appVersion || 'v1.1.1',
-          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R6',
+          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R7',
           status: 'APP UNINSTALLED',
           uninstallReason: chosenReason,
           reasonCategory: split.category,
           reasonNote: split.note,
           details: fullDetails,
+          uninstallEpoch: pcEpoch,
           uninstalledAt: existing?.uninstalledAt || pc.lastSeenAt || 'Recorded'
         });
       }
     });
 
-    return Array.from(map.values());
+    // 4. Filter out any PC that was subsequently re-installed / updated and is now active again
+    return Array.from(map.entries())
+      .filter(([key, u]) => {
+        const active = activePcState.get(key);
+        if (!active) return true;
+        if (active.isCurrentlyActive) return false;
+        if (active.latestActiveEpoch > 0 && u.uninstallEpoch > 0 && active.latestActiveEpoch > u.uninstallEpoch + 5000) {
+          return false;
+        }
+        return true;
+      })
+      .map(([, u]) => u);
   }, [reports, apiUninstalledLogs, installedPcs]);
 
   const uninstallReasonBreakdown = useMemo(() => {
@@ -770,7 +860,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         district: 'Mancherial',
         state: 'Telangana',
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R6',
+        resourceBuild: '2026.12.R7',
         status: 'APP UNINSTALLED',
         appState: 'CLOSED',
         timestampIst: nowStr,
@@ -899,7 +989,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
               {
                 releaseId: `REL-${vd.latestVersion || 'v1.1.1'}`,
                 version: vd.latestVersion || 'v1.1.1',
-                resourceBuild: vd.latestResourceBuild || '2026.12.R6',
+                resourceBuild: vd.latestResourceBuild || '2026.12.R7',
                 releaseDate: vd.releaseDate || '2026-12-10',
                 packageSize: vd.downloadSize || '25.0 MB',
                 signatureStatus: 'SHA-256 + Authenticode Signed',
@@ -1138,7 +1228,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R6'
+        resourceBuild: '2026.12.R7'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -1189,7 +1279,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
         const appVersion = (extractField(block, ['Application Version']) || 'v1.1.1').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R6').slice(0, 48);
+        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R7').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
         const isUninstallBlock =
           block.toUpperCase().includes('UNINSTALLED ALERT') ||
@@ -1416,7 +1506,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R6'}
+              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R7'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -1593,7 +1683,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow">
           <span className="text-[10px] text-slate-400 block font-bold">LATEST RESOURCE BUILD</span>
-          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.12.R6'}</span>
+          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.12.R7'}</span>
           <span className="text-[10px] text-emerald-400/90 font-mono mt-0.5 block">v1.1.1 Active</span>
         </div>
 
@@ -1668,7 +1758,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>6. Release History (2026.11.28.R2)</span>
+          <span>6. Release History (2026.12.R7)</span>
         </button>
 
         <button
@@ -2922,7 +3012,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R6'})</span></div>
+                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R7'})</span></div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -3022,7 +3112,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R6)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R7)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.

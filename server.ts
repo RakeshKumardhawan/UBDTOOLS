@@ -1235,7 +1235,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R6'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R7'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -2394,20 +2394,20 @@ async function startServer() {
     currentVersion: 'v1.1.1',
     latestVersion: 'v1.1.1',
     versionCode: 10101,
-    releaseDate: '2026-12-10',
-    downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.1.exe',
+    releaseDate: '2026-12-11',
+    downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
     githubRepo: 'https://github.com/RakeshKumardhawan/UBDTOOLS',
     updateRequired: false,
     silent: false,
-    downloadSize: '8.5 MB',
+    downloadSize: '136 MB',
     sha256: '',
-    releaseNotes: 'v1.1.1 Resource Update (2026.12.R6):\n- Admin Panel Posts & Broadcasts Manager: Full Create, Edit & Permanent Delete synced live via Cloud Firestore + Website + C# Desktop App\n- Watchdata ProxKey Fix: Auto-provisions missing watchsafe.ini alongside wdscsp.dll to eliminate Verify signature(watchsafe.ini) failed popup\n- E-Vedhika Universal CNG+CSP Digital Signing Engine: Fixed 0x80091003 hash error & Key-Adaptive Token Settings\n- Instant startup & zero background lag: async Proactive Health Check, throttled license sync, and smart disk scan caching',
+    releaseNotes: 'v1.1.1 Resource Update (2026.12.R7):\n- Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside the Windows EXE\n- Native Desktop Live Support Chat & Waiting List Tab: Live Technician status, FIFO Waiting List (#1, #2, #3...), and two-way chat inside the Windows EXE\n- Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
     publisher: 'E-Vedhika.in (Rakesh Dhawan)',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R6',
-    resourceBuildDate: '2026-12-10',
-    resourceBuild: '2026.12.R6',
-    manifestVersion: '2026.12.R6',
+    latestResourceBuild: '2026.12.R7',
+    resourceBuildDate: '2026-12-11',
+    resourceBuild: '2026.12.R7',
+    manifestVersion: '2026.12.R7',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2477,11 +2477,11 @@ async function startServer() {
             currentVersionConfig.versionCode = highestWeight;
             currentVersionConfig.downloadUrl = highestDownloadUrl;
             currentVersionConfig.executableName = highestExeName;
-            currentVersionConfig.latestResourceBuild = '2026.12.R6';
-            currentVersionConfig.resourceBuildDate = '2026-12-10';
-            currentVersionConfig.resourceBuild = '2026.12.R6';
-            currentVersionConfig.manifestVersion = '2026.12.R6';
-            currentVersionConfig.releaseDate = '2026-12-10';
+            currentVersionConfig.latestResourceBuild = '2026.12.R7';
+            currentVersionConfig.resourceBuildDate = '2026-12-11';
+            currentVersionConfig.resourceBuild = '2026.12.R7';
+            currentVersionConfig.manifestVersion = '2026.12.R7';
+            currentVersionConfig.releaseDate = '2026-12-11';
             
             try {
               fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
@@ -3477,22 +3477,22 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: 'v1.1.1',
-      currentResourceBuild: '2026.12.R6',
+      currentResourceBuild: '2026.12.R7',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.12.R6',
-          releaseId: 'REL-2026-12-10-R6',
-          releaseDate: '2026-12-10',
-          packageSize: '8.5 MB',
+          resourceBuild: '2026.12.R7',
+          releaseId: 'REL-2026-12-11-R7',
+          releaseDate: '2026-12-11',
+          packageSize: '136 MB',
           sha256: '4d54ba00f532b15793a70e0d4c03ca03d81b1cc23f0e6a1fa0cba4860f0720c9',
           signatureStatus: 'Verified (E-Vedhika Authenticode)',
-          downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.1.exe',
+          downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
           newFeatures: [
-            'Dedicated Cloud Telemetry & Single Admin Live Hub (/live-pc-reports) backed by Google Cloud Firestore',
-            'Interactive ★ 1-5 Star Operator Rating & Feedback Collection Dialog + Dedicated Admin Ratings Tab',
-            'District & GP/Mandal Office Selector (All 33 Telangana & 26 AP Districts) — Eliminates false Hyderabad ISP location',
-            'Strictly 1 Telegram Report on Install & 1 on 17-Step Deployment (Zero Duplicate Telegram Messages)',
+            'Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside Windows EXE with full-width cards',
+            'Native Desktop Live Support Chat & Waiting List Tab: Live Technician status (Online/Busy/Offline), FIFO Waiting List (#1, #2, #3...), and real-time two-way chat inside Windows EXE',
+            'Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App',
+            'Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
             'Dedicated Installed PCs & Live Online PCs Admin Tables with 0% Dummy Data enforcement'
           ],
           bugFixes: [

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using EVedhikaUBDDeploymentTool.Engine;
@@ -58,6 +60,31 @@ namespace EVedhikaUBDDeploymentTool
         private bool? _lastKnownUbdWebsiteOnline = null;
         private DateTime _lastUbdDownAlertUtc = DateTime.MinValue;
         private bool _isProbingUbdWebsite = false;
+
+        // Native Desktop Live Support Chat & Waiting List controls
+        private TabPage tabLiveSupport;
+        private Panel _pnlSupportJoin;
+        private Panel _pnlSupportActive;
+        private Label _lblSupportDeskBadge;
+        private Label _lblSupportDeskNote;
+        private Label _lblSupportQueueBanner;
+        private CheckBox _chkSupportConfirm;
+        private TextBox _txtSupportName;
+        private TextBox _txtSupportOffice;
+        private TextBox _txtSupportDistrict;
+        private ComboBox _cmbSupportCategory;
+        private ComboBox _cmbSupportPriority;
+        private TextBox _txtSupportIssue;
+        private Button _btnJoinSupportQueue;
+        private TextBox _txtSupportTranscript;
+        private TextBox _txtSupportReply;
+        private Button _btnSendSupportReply;
+        private Button _btnLeaveSupportQueue;
+        private Button _btnNewSupportRequest;
+        private System.Windows.Forms.Timer _supportChatPollTimer;
+        private bool _supportPollBusy = false;
+        private string _activeSupportChatId = "";
+        private Helpers.DesktopSupportChatSession _activeSupportSession = null;
 
         public MainForm(string initialState = "Telangana", bool startSilent = false)
         {
@@ -362,9 +389,29 @@ namespace EVedhikaUBDDeploymentTool
             }
             // -------------------------------------------------------------
             
-            // Add Buttons to Sidebar for each tab
+            // Prepare Native Live Posts & Polls + Live Support Chat tabs before building sidebar buttons
             if (tabControlMain != null)
             {
+                if (tabLiveUpdates != null)
+                {
+                    tabLiveUpdates.Text = "Live Posts & Polls";
+                }
+
+                if (tabLiveSupport == null)
+                {
+                    tabLiveSupport = new TabPage("Live Support Chat");
+                    tabLiveSupport.BackColor = bgDark;
+                    tabLiveSupport.ForeColor = textPrimary;
+                    tabLiveSupport.Padding = new Padding(12);
+                    int insertIdx = tabControlMain.TabPages.IndexOf(tabLiveUpdates);
+                    if (insertIdx >= 0 && insertIdx + 1 <= tabControlMain.TabPages.Count)
+                        tabControlMain.TabPages.Insert(insertIdx + 1, tabLiveSupport);
+                    else
+                        tabControlMain.TabPages.Add(tabLiveSupport);
+
+                    BuildLiveSupportChatTab();
+                }
+
                 for (int i = tabControlMain.TabPages.Count - 1; i >= 0; i--)
                 {
                     TabPage page = tabControlMain.TabPages[i];
@@ -404,7 +451,17 @@ namespace EVedhikaUBDDeploymentTool
                         // Highlight active
                         btn.ForeColor = accentGreen;
                         btn.BackColor = Color.FromArgb(30, 41, 59); // slate-800
-                        tabControlMain.SelectedTab = (TabPage)btn.Tag;
+                        TabPage targetTab = (TabPage)btn.Tag;
+                        tabControlMain.SelectedTab = targetTab;
+
+                        if (targetTab == tabLiveUpdates)
+                        {
+                            RefreshNewsFeed();
+                        }
+                        else if (targetTab == tabLiveSupport)
+                        {
+                            PollDesktopSupportChatNow();
+                        }
                     };
                     
                     sidebarNavContainer.Controls.Add(btn);
@@ -2533,89 +2590,811 @@ namespace EVedhikaUBDDeploymentTool
                 var news = AutoUpdateEngine.GetLiveNewsFeed();
                 SafeInvoke(delegate
                 {
-                    // Bug 13: Dispose controls to prevent GDI handle leak
-                    while (tabLiveUpdates.Controls.Count > 0) {
+                    if (tabLiveUpdates == null || tabLiveUpdates.IsDisposed) return;
+
+                    // Dispose previous controls to prevent GDI handle leak
+                    while (tabLiveUpdates.Controls.Count > 0)
+                    {
                         var ctrl = tabLiveUpdates.Controls[0];
                         tabLiveUpdates.Controls.RemoveAt(0);
                         ctrl.Dispose();
                     }
-                    
+
+                    int cardWidth = Math.Max(tabLiveUpdates.ClientSize.Width - 52, 680);
+
                     FlowLayoutPanel pnlNews = new FlowLayoutPanel
                     {
                         Dock = DockStyle.Fill,
                         AutoScroll = true,
                         FlowDirection = FlowDirection.TopDown,
                         WrapContents = false,
-                        Padding = new Padding(15),
+                        Padding = new Padding(16),
                         BackColor = Color.FromArgb(15, 23, 42)
+                    };
+
+                    Panel topBar = new Panel
+                    {
+                        Width = cardWidth,
+                        Height = 46,
+                        BackColor = Color.Transparent,
+                        Margin = new Padding(0, 0, 0, 12)
                     };
 
                     Label lblHeader = new Label
                     {
-                        Text = "Latest from E-Vedhika Website (Live Posts)",
+                        Text = "Live Official Announcements & Interactive Polls",
                         Font = new Font("Segoe UI", 12, FontStyle.Bold),
                         ForeColor = Color.FromArgb(251, 233, 71),
                         AutoSize = true,
                         UseMnemonic = false,
-                        Margin = new Padding(0, 0, 0, 15)
+                        Location = new Point(0, 8)
                     };
-                    pnlNews.Controls.Add(lblHeader);
+
+                    Button btnRefreshPosts = new Button
+                    {
+                        Text = "Refresh Live Feed",
+                        Size = new Size(138, 34),
+                        Location = new Point(Math.Max(340, cardWidth - 310), 4),
+                        BackColor = Color.FromArgb(51, 65, 85),
+                        ForeColor = Color.White,
+                        FlatStyle = FlatStyle.Flat,
+                        Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                        Cursor = Cursors.Hand,
+                        UseMnemonic = false
+                    };
+                    btnRefreshPosts.FlatAppearance.BorderColor = Color.FromArgb(100, 116, 139);
+                    btnRefreshPosts.Click += delegate { RefreshNewsFeed(); };
+
+                    Button btnGoLiveSupport = new Button
+                    {
+                        Text = "Live Support Chat",
+                        Size = new Size(156, 34),
+                        Location = new Point(Math.Max(488, cardWidth - 162), 4),
+                        BackColor = Color.FromArgb(5, 150, 105),
+                        ForeColor = Color.White,
+                        FlatStyle = FlatStyle.Flat,
+                        Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                        Cursor = Cursors.Hand,
+                        UseMnemonic = false
+                    };
+                    btnGoLiveSupport.FlatAppearance.BorderColor = Color.FromArgb(52, 211, 153);
+                    btnGoLiveSupport.Click += delegate
+                    {
+                        if (tabLiveSupport != null && tabControlMain != null)
+                        {
+                            tabControlMain.SelectedTab = tabLiveSupport;
+                            PollDesktopSupportChatNow();
+                        }
+                    };
+
+                    topBar.Controls.Add(lblHeader);
+                    topBar.Controls.Add(btnRefreshPosts);
+                    topBar.Controls.Add(btnGoLiveSupport);
+                    pnlNews.Controls.Add(topBar);
 
                     if (news.Count == 0)
                     {
                         Label lblEmpty = new Label
                         {
-                            Text = "No new announcements at this moment.",
+                            Text = "No new announcements or live polls at this moment.",
                             ForeColor = Color.LightSlateGray,
                             AutoSize = true
                         };
                         pnlNews.Controls.Add(lblEmpty);
                     }
 
-                    foreach (var item in news)
+                    foreach (var postItem in news)
                     {
+                        var item = postItem;
                         if (item.Importance == "High" && !string.IsNullOrEmpty(item.Title))
                         {
-                            // Optional: Could store seen news IDs to avoid repeat popups, 
-                            // but for now, just show it once per session/refresh.
                             LogMessage("ALERT", $"CRITICAL UPDATE: {item.Title}");
                         }
 
                         Panel card = new Panel
                         {
-                            Width = tabLiveUpdates.Width - 60,
-                            Height = 100,
-                            BackColor = Color.FromArgb(30, 41, 59),
-                            Padding = new Padding(10),
-                            Margin = new Padding(0, 0, 0, 10)
+                            Width = cardWidth,
+                            AutoSize = true,
+                            MinimumSize = new Size(cardWidth, 110),
+                            BackColor = item.HasPoll ? Color.FromArgb(24, 34, 62) : Color.FromArgb(30, 41, 59),
+                            Padding = new Padding(14),
+                            Margin = new Padding(0, 0, 0, 14)
                         };
 
+                        int yPos = 12;
+
+                        // Badge & Date line
+                        string badgeText = item.HasPoll
+                            ? $"[LIVE POLL]  {item.Date}  |  {item.TotalVotes} Votes"
+                            : (item.Importance == "High" ? $"[HIGH PRIORITY]  {item.Date}" : $"[NOTICE]  {item.Date}");
+                        Label lblBadge = new Label
+                        {
+                            Text = badgeText,
+                            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                            ForeColor = item.HasPoll
+                                ? Color.FromArgb(56, 189, 248)
+                                : (item.Importance == "High" ? Color.FromArgb(248, 113, 113) : Color.FromArgb(148, 163, 184)),
+                            AutoSize = true,
+                            UseMnemonic = false,
+                            Location = new Point(14, yPos)
+                        };
+                        card.Controls.Add(lblBadge);
+                        yPos += 22;
+
+                        // Full-width wrapped Title
                         Label lblTitle = new Label
                         {
-                            Text = $"[{item.Date}] {item.Title}",
-                            Font = new Font("Segoe UI", 10, FontStyle.Bold),
-                            ForeColor = Color.White,
+                            Text = item.Title,
+                            Font = new Font("Segoe UI", 11, FontStyle.Bold),
+                            ForeColor = Color.FromArgb(253, 224, 71),
                             AutoSize = true,
-                            Location = new Point(10, 10)
+                            MaximumSize = new Size(cardWidth - 32, 0),
+                            UseMnemonic = false,
+                            Location = new Point(14, yPos)
                         };
-                        
+                        card.Controls.Add(lblTitle);
+                        yPos += lblTitle.PreferredHeight + 6;
+
+                        // Full-width wrapped Content
                         Label lblContent = new Label
                         {
                             Text = item.Content,
-                            Font = new Font("Segoe UI", 9),
-                            ForeColor = Color.FromArgb(203, 213, 225),
-                            AutoSize = false,
-                            Size = new Size(card.Width - 20, 50),
-                            Location = new Point(10, 35)
+                            Font = new Font("Segoe UI", 9.5F),
+                            ForeColor = Color.FromArgb(226, 232, 240),
+                            AutoSize = true,
+                            MaximumSize = new Size(cardWidth - 32, 0),
+                            UseMnemonic = false,
+                            Location = new Point(14, yPos)
                         };
-
-                        card.Controls.Add(lblTitle);
                         card.Controls.Add(lblContent);
+                        yPos += lblContent.PreferredHeight + 12;
+
+                        // Interactive Live Poll Box directly inside Windows Desktop App!
+                        if (item.HasPoll)
+                        {
+                            Label lblPollQ = new Label
+                            {
+                                Text = "LIVE POLL: " + (string.IsNullOrEmpty(item.PollQuestion) ? item.Title : item.PollQuestion),
+                                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                                ForeColor = Color.FromArgb(125, 211, 252),
+                                AutoSize = true,
+                                MaximumSize = new Size(cardWidth - 32, 0),
+                                UseMnemonic = false,
+                                Location = new Point(14, yPos)
+                            };
+                            card.Controls.Add(lblPollQ);
+                            yPos += lblPollQ.PreferredHeight + 8;
+
+                            for (int optIdx = 0; optIdx < item.PollOptions.Count; optIdx++)
+                            {
+                                int capturedIdx = optIdx;
+                                string capturedOpt = item.PollOptions[optIdx];
+                                int count = item.PollCounts.ContainsKey(optIdx) ? item.PollCounts[optIdx] : 0;
+                                int pct = item.TotalVotes > 0 ? (int)Math.Round((double)count * 100.0 / item.TotalVotes) : 0;
+                                bool isSelected = (item.UserVoteIndex == optIdx);
+
+                                Button btnOpt = new Button
+                                {
+                                    Text = (isSelected ? "[VOTED] " : "Vote: ") + capturedOpt + $"   —   {pct}% ({count} votes)",
+                                    Size = new Size(cardWidth - 32, 34),
+                                    Location = new Point(14, yPos),
+                                    TextAlign = ContentAlignment.MiddleLeft,
+                                    Padding = new Padding(10, 0, 10, 0),
+                                    FlatStyle = FlatStyle.Flat,
+                                    BackColor = isSelected ? Color.FromArgb(8, 145, 178) : Color.FromArgb(15, 23, 42),
+                                    ForeColor = Color.White,
+                                    Font = new Font("Segoe UI", 9.5F, isSelected ? FontStyle.Bold : FontStyle.Regular),
+                                    Cursor = Cursors.Hand,
+                                    UseMnemonic = false
+                                };
+                                btnOpt.FlatAppearance.BorderColor = isSelected
+                                    ? Color.FromArgb(34, 211, 238)
+                                    : Color.FromArgb(71, 85, 105);
+
+                                btnOpt.Click += delegate
+                                {
+                                    btnOpt.Enabled = false;
+                                    btnOpt.Text = "Submitting vote to Live Server...";
+                                    ThreadPool.QueueUserWorkItem(delegate
+                                    {
+                                        bool ok = AutoUpdateEngine.CastDesktopPollVote(item, capturedIdx, capturedOpt);
+                                        SafeInvoke(delegate
+                                        {
+                                            if (ok)
+                                            {
+                                                LogMessage("POLL", $"Vote recorded for '{capturedOpt}'");
+                                                RefreshNewsFeed();
+                                            }
+                                            else
+                                            {
+                                                btnOpt.Enabled = true;
+                                                MessageBox.Show("Unable to submit vote right now. Please check internet and retry.", "Live Poll", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                            }
+                                        });
+                                    });
+                                };
+
+                                card.Controls.Add(btnOpt);
+                                yPos += 40;
+                            }
+                            yPos += 4;
+                        }
+
+                        // Action Footer: Like button
+                        Button btnLike = new Button
+                        {
+                            Text = (item.UserLiked ? "Liked" : "Like") + $" ({item.LikeCount})",
+                            Size = new Size(120, 30),
+                            Location = new Point(14, yPos),
+                            FlatStyle = FlatStyle.Flat,
+                            BackColor = item.UserLiked ? Color.FromArgb(190, 24, 93) : Color.FromArgb(51, 65, 85),
+                            ForeColor = Color.White,
+                            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                            Cursor = Cursors.Hand,
+                            UseMnemonic = false
+                        };
+                        btnLike.FlatAppearance.BorderColor = item.UserLiked
+                            ? Color.FromArgb(244, 114, 182)
+                            : Color.FromArgb(100, 116, 139);
+                        btnLike.Click += delegate
+                        {
+                            btnLike.Enabled = false;
+                            ThreadPool.QueueUserWorkItem(delegate
+                            {
+                                bool ok = AutoUpdateEngine.ToggleDesktopLike(item);
+                                SafeInvoke(delegate
+                                {
+                                    if (ok) RefreshNewsFeed();
+                                    else btnLike.Enabled = true;
+                                });
+                            });
+                        };
+                        card.Controls.Add(btnLike);
+                        yPos += 40;
+
+                        card.Height = yPos;
                         pnlNews.Controls.Add(card);
                     }
 
                     tabLiveUpdates.Controls.Add(pnlNews);
                 });
+            });
+        }
+
+        private void BuildLiveSupportChatTab()
+        {
+            if (tabLiveSupport == null) return;
+            tabLiveSupport.Controls.Clear();
+
+            Color bgCard = Color.FromArgb(22, 30, 48);
+            Color bgInput = Color.FromArgb(15, 23, 42);
+
+            // Top Technician Status Banner
+            Panel pnlTop = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 68,
+                BackColor = Color.FromArgb(17, 24, 39),
+                Padding = new Padding(12)
+            };
+
+            _lblSupportDeskBadge = new Label
+            {
+                Text = "TECHNICIAN STATUS: CHECKING... | WAITING LIST: 0",
+                Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(52, 211, 153),
+                AutoSize = true,
+                UseMnemonic = false,
+                Location = new Point(12, 10)
+            };
+
+            _lblSupportDeskNote = new Label
+            {
+                Text = "ఒక్కరే టెక్నీషియన్ ఉన్నారు — అవసరం ఉన్నప్పుడు మాత్రమే వెయిటింగ్ లిస్ట్ (#1, #2, #3...) లో చేరండి.",
+                Font = new Font("Segoe UI", 8.5F),
+                ForeColor = Color.FromArgb(148, 163, 184),
+                AutoSize = true,
+                UseMnemonic = false,
+                Location = new Point(12, 36)
+            };
+
+            Button btnRefreshSupport = new Button
+            {
+                Text = "Refresh Status",
+                Size = new Size(124, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(pnlTop.Width - 140, 16),
+                BackColor = Color.FromArgb(51, 65, 85),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            btnRefreshSupport.Click += delegate { PollDesktopSupportChatNow(); };
+
+            pnlTop.Controls.Add(_lblSupportDeskBadge);
+            pnlTop.Controls.Add(_lblSupportDeskNote);
+            pnlTop.Controls.Add(btnRefreshSupport);
+
+            // 1. JOIN WAITING LIST PANEL
+            _pnlSupportJoin = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                BackColor = bgCard,
+                Padding = new Padding(16)
+            };
+
+            Label lblJoinTitle = new Label
+            {
+                Text = "Request Live Technician Help (Solo-Technician Waiting List)",
+                Font = new Font("Segoe UI", 11, FontStyle.Bold),
+                ForeColor = Color.FromArgb(253, 224, 71),
+                AutoSize = true,
+                UseMnemonic = false,
+                Location = new Point(16, 12)
+            };
+
+            _chkSupportConfirm = new CheckBox
+            {
+                Text = "నాకు నిజంగా టెక్నీషియన్ సహాయం అవసరం — ఒక్కరే టెక్నీషియన్ ఉన్నారు కాబట్టి వెయిటింగ్ లిస్ట్ (#1, #2, #3...) లో చేరడానికి అంగీకరిస్తున్నాను.",
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                ForeColor = Color.FromArgb(167, 243, 208),
+                AutoSize = false,
+                Size = new Size(680, 38),
+                Location = new Point(16, 42),
+                UseMnemonic = false
+            };
+
+            string defaultOp = SystemInfoHelper.GetConfiguredOperatorName();
+            if (string.IsNullOrEmpty(defaultOp)) defaultOp = Environment.UserName ?? "Operator";
+            string defaultDist = SystemInfoHelper.GetConfiguredDistrict(currentStateName);
+            string defaultOffice = SystemInfoHelper.GetLiveLocation(currentStateName);
+
+            Label lblName = new Label { Text = "Operator Name:", ForeColor = Color.LightSlateGray, AutoSize = true, Location = new Point(16, 88) };
+            _txtSupportName = new TextBox { Text = defaultOp, Location = new Point(16, 108), Size = new Size(210, 26), BackColor = bgInput, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+
+            Label lblOffice = new Label { Text = "Office / Mandal:", ForeColor = Color.LightSlateGray, AutoSize = true, Location = new Point(240, 88) };
+            _txtSupportOffice = new TextBox { Text = defaultOffice, Location = new Point(240, 108), Size = new Size(230, 26), BackColor = bgInput, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+
+            Label lblDist = new Label { Text = "District:", ForeColor = Color.LightSlateGray, AutoSize = true, Location = new Point(484, 88) };
+            _txtSupportDistrict = new TextBox { Text = defaultDist, Location = new Point(484, 108), Size = new Size(190, 26), BackColor = bgInput, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+
+            Label lblCat = new Label { Text = "Issue Category:", ForeColor = Color.LightSlateGray, AutoSize = true, Location = new Point(16, 144) };
+            _cmbSupportCategory = new ComboBox
+            {
+                Location = new Point(16, 164),
+                Size = new Size(340, 26),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                BackColor = bgInput,
+                ForeColor = Color.White
+            };
+            _cmbSupportCategory.Items.AddRange(new object[]
+            {
+                "DSC_TOKEN - USB DSC Token Issue (Watchdata/ProxKey/ePass)",
+                "EDGE_IE_MODE - UBD Portal Edge IE Mode Issue",
+                "ACTIVEX_SIGNING - ActiveX / Digital Signature Error",
+                "INSTALLATION - Installation / Update Error",
+                "PAYMENT_LICENSE - Payment / License Support",
+                "GENERAL - Other Technical Question"
+            });
+            _cmbSupportCategory.SelectedIndex = 0;
+
+            Label lblPrio = new Label { Text = "Priority:", ForeColor = Color.LightSlateGray, AutoSize = true, Location = new Point(374, 144) };
+            _cmbSupportPriority = new ComboBox
+            {
+                Location = new Point(374, 164),
+                Size = new Size(150, 26),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                BackColor = bgInput,
+                ForeColor = Color.White
+            };
+            _cmbSupportPriority.Items.AddRange(new object[] { "NORMAL", "URGENT" });
+            _cmbSupportPriority.SelectedIndex = 0;
+
+            Label lblIssue = new Label { Text = "Describe Your Problem (మీ సమస్య వివరాలు):", ForeColor = Color.LightSlateGray, AutoSize = true, Location = new Point(16, 200) };
+            _txtSupportIssue = new TextBox
+            {
+                Location = new Point(16, 220),
+                Size = new Size(658, 76),
+                Multiline = true,
+                ScrollBars = ScrollBars.Vertical,
+                BackColor = bgInput,
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+
+            _btnJoinSupportQueue = new Button
+            {
+                Text = "Join Waiting List & Request Technician",
+                Size = new Size(300, 38),
+                Location = new Point(16, 308),
+                BackColor = Color.FromArgb(5, 150, 105),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 10, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            _btnJoinSupportQueue.Click += BtnJoinSupportQueue_Click;
+
+            _pnlSupportJoin.Controls.AddRange(new Control[]
+            {
+                lblJoinTitle, _chkSupportConfirm,
+                lblName, _txtSupportName, lblOffice, _txtSupportOffice, lblDist, _txtSupportDistrict,
+                lblCat, _cmbSupportCategory, lblPrio, _cmbSupportPriority,
+                lblIssue, _txtSupportIssue, _btnJoinSupportQueue
+            });
+
+            // 2. ACTIVE CHAT & QUEUE PANEL
+            _pnlSupportActive = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = bgCard,
+                Padding = new Padding(12),
+                Visible = false
+            };
+
+            Panel pnlQueueTop = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 46,
+                BackColor = Color.FromArgb(30, 41, 59),
+                Padding = new Padding(10, 6, 10, 6)
+            };
+
+            _lblSupportQueueBanner = new Label
+            {
+                Text = "Waiting List Status: Connecting...",
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(253, 224, 71),
+                AutoSize = true,
+                UseMnemonic = false,
+                Location = new Point(10, 12)
+            };
+
+            _btnLeaveSupportQueue = new Button
+            {
+                Text = "Leave Waiting List",
+                Size = new Size(138, 30),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(pnlQueueTop.Width - 290, 8),
+                BackColor = Color.FromArgb(185, 28, 28),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            _btnLeaveSupportQueue.Click += BtnLeaveSupportQueue_Click;
+
+            _btnNewSupportRequest = new Button
+            {
+                Text = "New Request",
+                Size = new Size(132, 30),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(pnlQueueTop.Width - 144, 8),
+                BackColor = Color.FromArgb(79, 70, 229),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            _btnNewSupportRequest.Click += delegate
+            {
+                Helpers.DesktopSupportChatService.SaveActiveChatId("");
+                _activeSupportChatId = "";
+                _activeSupportSession = null;
+                _pnlSupportActive.Visible = false;
+                _pnlSupportJoin.Visible = true;
+            };
+
+            pnlQueueTop.Controls.Add(_lblSupportQueueBanner);
+            pnlQueueTop.Controls.Add(_btnLeaveSupportQueue);
+            pnlQueueTop.Controls.Add(_btnNewSupportRequest);
+
+            Panel pnlReplyBottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 52,
+                BackColor = Color.FromArgb(17, 24, 39),
+                Padding = new Padding(8)
+            };
+
+            _btnSendSupportReply = new Button
+            {
+                Text = "Send Reply",
+                Dock = DockStyle.Right,
+                Width = 120,
+                BackColor = Color.FromArgb(5, 150, 105),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            _btnSendSupportReply.Click += BtnSendSupportReply_Click;
+
+            _txtSupportReply = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 10),
+                BackColor = bgInput,
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            _txtSupportReply.KeyDown += delegate(object s, KeyEventArgs ke)
+            {
+                if (ke.KeyCode == Keys.Enter)
+                {
+                    ke.SuppressKeyPress = true;
+                    BtnSendSupportReply_Click(s, EventArgs.Empty);
+                }
+            };
+
+            pnlReplyBottom.Controls.Add(_txtSupportReply);
+            pnlReplyBottom.Controls.Add(_btnSendSupportReply);
+
+            _txtSupportTranscript = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Vertical,
+                Font = new Font("Segoe UI", 9.5F),
+                BackColor = bgInput,
+                ForeColor = Color.FromArgb(226, 232, 240),
+                BorderStyle = BorderStyle.FixedSingle
+            };
+
+            _pnlSupportActive.Controls.Add(_txtSupportTranscript);
+            _pnlSupportActive.Controls.Add(pnlReplyBottom);
+            _pnlSupportActive.Controls.Add(pnlQueueTop);
+
+            tabLiveSupport.Controls.Add(_pnlSupportActive);
+            tabLiveSupport.Controls.Add(_pnlSupportJoin);
+            tabLiveSupport.Controls.Add(pnlTop);
+
+            // Restore saved chat if any
+            _activeSupportChatId = Helpers.DesktopSupportChatService.LoadSavedChatId();
+            if (!string.IsNullOrEmpty(_activeSupportChatId))
+            {
+                _pnlSupportJoin.Visible = false;
+                _pnlSupportActive.Visible = true;
+            }
+
+            // Live 4-second poll timer ONLY while Live Support Chat tab is visible
+            if (_supportChatPollTimer == null)
+            {
+                _supportChatPollTimer = new System.Windows.Forms.Timer();
+                _supportChatPollTimer.Interval = 4000;
+                _supportChatPollTimer.Tick += delegate
+                {
+                    if (this.Visible && tabControlMain != null && tabControlMain.SelectedTab == tabLiveSupport)
+                    {
+                        PollDesktopSupportChatNow();
+                    }
+                };
+                _supportChatPollTimer.Start();
+            }
+        }
+
+        private void BtnJoinSupportQueue_Click(object sender, EventArgs e)
+        {
+            if (_chkSupportConfirm == null || !_chkSupportConfirm.Checked)
+            {
+                MessageBox.Show(
+                    "దయచేసి ముందుగా 'నాకు నిజంగా టెక్నీషియన్ సహాయం అవసరం' చెక్‌బాక్స్ టిక్ చేయండి.\n(Please confirm that you need technician assistance before joining the waiting list.)",
+                    "Waiting List Confirmation Required",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            string issueText = (_txtSupportIssue.Text ?? "").Trim();
+            if (issueText.Length < 4)
+            {
+                MessageBox.Show("దయచేసి మీ సమస్యను కనీసం ఒక లైన్ లో రాయండి.", "Problem Description Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string catRaw = _cmbSupportCategory.SelectedItem != null ? _cmbSupportCategory.SelectedItem.ToString() : "GENERAL";
+            string catCode = catRaw.Contains(" - ") ? catRaw.Substring(0, catRaw.IndexOf(" - ")).Trim() : "GENERAL";
+            string prio = _cmbSupportPriority.SelectedItem != null ? _cmbSupportPriority.SelectedItem.ToString() : "NORMAL";
+            string opName = (_txtSupportName.Text ?? "").Trim();
+            string office = (_txtSupportOffice.Text ?? "").Trim();
+            string dist = (_txtSupportDistrict.Text ?? "").Trim();
+
+            _btnJoinSupportQueue.Enabled = false;
+            _btnJoinSupportQueue.Text = "Joining Waiting List...";
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                string newChatId = Helpers.DesktopSupportChatService.StartSupportChat(opName, office, dist, catCode, prio, issueText, out err);
+                SafeInvoke(delegate
+                {
+                    _btnJoinSupportQueue.Enabled = true;
+                    _btnJoinSupportQueue.Text = "Join Waiting List & Request Technician";
+                    if (!string.IsNullOrEmpty(newChatId))
+                    {
+                        _activeSupportChatId = newChatId;
+                        _txtSupportIssue.Text = "";
+                        _pnlSupportJoin.Visible = false;
+                        _pnlSupportActive.Visible = true;
+                        PollDesktopSupportChatNow();
+                    }
+                    else
+                    {
+                        MessageBox.Show("Unable to join Waiting List: " + err, "Live Support Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                });
+            });
+        }
+
+        private void BtnSendSupportReply_Click(object sender, EventArgs e)
+        {
+            if (_activeSupportSession == null || string.IsNullOrEmpty(_activeSupportChatId)) return;
+            if (string.Equals(_activeSupportSession.Status, "RESOLVED", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("This support ticket is already resolved. Click 'New Request' to start a new chat.", "Session Resolved", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string msg = (_txtSupportReply.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(msg)) return;
+
+            _btnSendSupportReply.Enabled = false;
+            var sess = _activeSupportSession;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                bool ok = Helpers.DesktopSupportChatService.SendUserMessage(sess, msg, out err);
+                SafeInvoke(delegate
+                {
+                    _btnSendSupportReply.Enabled = true;
+                    if (ok)
+                    {
+                        _txtSupportReply.Text = "";
+                        PollDesktopSupportChatNow();
+                    }
+                    else
+                    {
+                        MessageBox.Show("Message failed: " + err, "Live Support", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                });
+            });
+        }
+
+        private void BtnLeaveSupportQueue_Click(object sender, EventArgs e)
+        {
+            if (_activeSupportSession == null) return;
+            var confirm = MessageBox.Show("మీరు నిజంగా వెయిటింగ్ లిస్ట్ నుండి తప్పుకోవాలనుకుంటున్నారా?", "Leave Waiting List", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (confirm != DialogResult.Yes) return;
+
+            var sess = _activeSupportSession;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                Helpers.DesktopSupportChatService.LeaveWaitingQueue(sess, out err);
+                SafeInvoke(delegate
+                {
+                    _activeSupportChatId = "";
+                    _activeSupportSession = null;
+                    _pnlSupportActive.Visible = false;
+                    _pnlSupportJoin.Visible = true;
+                    PollDesktopSupportChatNow();
+                });
+            });
+        }
+
+        private void PollDesktopSupportChatNow()
+        {
+            if (_supportPollBusy || this.IsDisposed) return;
+            _supportPollBusy = true;
+
+            string chatId = _activeSupportChatId;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    var desk = Helpers.DesktopSupportChatService.GetDeskStatus();
+                    Helpers.DesktopSupportChatSession sess = !string.IsNullOrEmpty(chatId)
+                        ? Helpers.DesktopSupportChatService.GetChatSession(chatId)
+                        : null;
+                    var msgs = (sess != null)
+                        ? Helpers.DesktopSupportChatService.GetChatMessages(chatId)
+                        : new List<Helpers.DesktopSupportMessage>();
+
+                    SafeInvoke(delegate
+                    {
+                        if (this.IsDisposed) return;
+
+                        if (_lblSupportDeskBadge != null)
+                        {
+                            string avail = (desk.Availability ?? "ONLINE").ToUpper();
+                            _lblSupportDeskBadge.Text = $"TECHNICIAN: {avail}   |   WAITING LIST: {desk.WaitingCount}";
+                            if (avail == "ONLINE") _lblSupportDeskBadge.ForeColor = Color.FromArgb(52, 211, 153);
+                            else if (avail == "BUSY") _lblSupportDeskBadge.ForeColor = Color.FromArgb(251, 191, 36);
+                            else _lblSupportDeskBadge.ForeColor = Color.FromArgb(248, 113, 113);
+                        }
+                        if (_lblSupportDeskNote != null && !string.IsNullOrEmpty(desk.StatusMessage))
+                        {
+                            _lblSupportDeskNote.Text = desk.StatusMessage;
+                        }
+
+                        if (!string.IsNullOrEmpty(chatId) && sess == null)
+                        {
+                            Helpers.DesktopSupportChatService.SaveActiveChatId("");
+                            _activeSupportChatId = "";
+                            _activeSupportSession = null;
+                            if (_pnlSupportActive != null) _pnlSupportActive.Visible = false;
+                            if (_pnlSupportJoin != null) _pnlSupportJoin.Visible = true;
+                            return;
+                        }
+
+                        if (sess != null)
+                        {
+                            _activeSupportSession = sess;
+                            if (_pnlSupportJoin != null) _pnlSupportJoin.Visible = false;
+                            if (_pnlSupportActive != null) _pnlSupportActive.Visible = true;
+
+                            string st = (sess.Status ?? "OPEN").ToUpper();
+                            if (_lblSupportQueueBanner != null)
+                            {
+                                if (st == "IN_PROGRESS")
+                                {
+                                    _lblSupportQueueBanner.Text = "CONNECTED: Technician is live with you now! (లైవ్ చాట్ యాక్టివ్)";
+                                    _lblSupportQueueBanner.ForeColor = Color.FromArgb(52, 211, 153);
+                                }
+                                else if (st == "RESOLVED")
+                                {
+                                    _lblSupportQueueBanner.Text = "RESOLVED: This support ticket is closed. Click 'New Request' if you need help again.";
+                                    _lblSupportQueueBanner.ForeColor = Color.FromArgb(148, 163, 184);
+                                }
+                                else
+                                {
+                                    int pos = desk.WaitingChatIds != null ? desk.WaitingChatIds.IndexOf(chatId) + 1 : 0;
+                                    string posStr = pos > 0 ? ("#" + pos) : ("#" + Math.Max(1, desk.WaitingCount));
+                                    _lblSupportQueueBanner.Text = $"WAITING LIST POSITION: {posStr} — టెక్నీషియన్ మిమ్మల్ని కనెక్ట్ చేసే వరకు వేచి ఉండండి...";
+                                    _lblSupportQueueBanner.ForeColor = Color.FromArgb(253, 224, 71);
+                                }
+                            }
+
+                            if (_btnLeaveSupportQueue != null) _btnLeaveSupportQueue.Visible = (st != "RESOLVED");
+                            if (_txtSupportReply != null) _txtSupportReply.Enabled = (st != "RESOLVED");
+                            if (_btnSendSupportReply != null) _btnSendSupportReply.Enabled = (st != "RESOLVED");
+
+                            if (_txtSupportTranscript != null)
+                            {
+                                var sb = new StringBuilder();
+                                foreach (var m in msgs)
+                                {
+                                    string roleTag = string.Equals(m.SenderRole, "ADMIN", StringComparison.OrdinalIgnoreCase)
+                                        ? "[TECHNICIAN]"
+                                        : (string.Equals(m.SenderRole, "SYSTEM", StringComparison.OrdinalIgnoreCase) ? "[SYSTEM]" : "[YOU]");
+                                    sb.AppendLine($"{roleTag} {m.SenderName}:");
+                                    sb.AppendLine("  " + m.Text);
+                                    sb.AppendLine();
+                                }
+                                string rendered = sb.ToString();
+                                if (_txtSupportTranscript.Text != rendered)
+                                {
+                                    _txtSupportTranscript.Text = rendered;
+                                    _txtSupportTranscript.SelectionStart = _txtSupportTranscript.Text.Length;
+                                    _txtSupportTranscript.ScrollToCaret();
+                                }
+                            }
+                        }
+                    });
+                }
+                catch { }
+                finally
+                {
+                    _supportPollBusy = false;
+                }
             });
         }
 
@@ -4174,6 +4953,8 @@ namespace EVedhikaUBDDeploymentTool
                 dscPollTimer?.Dispose();
                 _ubdWebsiteWatchTimer?.Stop();
                 _ubdWebsiteWatchTimer?.Dispose();
+                _supportChatPollTimer?.Stop();
+                _supportChatPollTimer?.Dispose();
                 if (trayNotifyIcon != null)
                 {
                     trayNotifyIcon.Visible = false;
@@ -4197,6 +4978,8 @@ namespace EVedhikaUBDDeploymentTool
                 _liveLicenseSyncTimer?.Dispose();
                 _ubdWebsiteWatchTimer?.Stop();
                 _ubdWebsiteWatchTimer?.Dispose();
+                _supportChatPollTimer?.Stop();
+                _supportChatPollTimer?.Dispose();
             }
             catch { }
             base.OnFormClosed(e);

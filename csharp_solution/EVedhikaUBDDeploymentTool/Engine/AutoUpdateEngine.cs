@@ -17,8 +17,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R6";
-        public const string ResourceDate = "2026-12-10";
+        public const string CurrentResourceBuild = "2026.12.R7";
+        public const string ResourceDate = "2026-12-11";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
@@ -2174,10 +2174,43 @@ del ""%~f0"" >nul 2>&1
 
         public class NewsItem
         {
+            public string PostId { get; set; }
+            public string Slug { get; set; }
             public string Title { get; set; }
             public string Content { get; set; }
             public string Date { get; set; }
             public string Importance { get; set; }
+            public string Category { get; set; }
+            public string PollQuestion { get; set; }
+            public List<string> PollOptions { get; set; }
+            public Dictionary<int, int> PollCounts { get; set; }
+            public int TotalVotes { get; set; }
+            public int UserVoteIndex { get; set; }
+            public int LikeCount { get; set; }
+            public bool UserLiked { get; set; }
+
+            public NewsItem()
+            {
+                PollOptions = new List<string>();
+                PollCounts = new Dictionary<int, int>();
+                UserVoteIndex = -1;
+            }
+
+            public bool HasPoll
+            {
+                get { return PollOptions != null && PollOptions.Count >= 2; }
+            }
+        }
+
+        private const string FirestoreBaseUrl = "https://firestore.googleapis.com/v1/projects/e-vedhika-258f2/databases/ai-studio-ubdtools-ed9d3074-cce9-4bfd-90c3-8779cab02a82/documents";
+
+        private static string SanitizeFsId(string raw, int maxLen = 120)
+        {
+            if (string.IsNullOrEmpty(raw)) return "ID-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string cleaned = Regex.Replace(raw.Trim(), @"[^a-zA-Z0-9._:\-]", "-");
+            if (string.IsNullOrEmpty(cleaned)) cleaned = "ID-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            if (cleaned.Length > maxLen) cleaned = cleaned.Substring(0, maxLen);
+            return cleaned;
         }
 
         private static string ExtractFirestoreStringField(string docBlock, string fieldName)
@@ -2187,21 +2220,149 @@ del ""%~f0"" >nul 2>&1
             return m.Success ? CleanJsonString(m.Groups[1].Value).Trim() : "";
         }
 
+        private static int ExtractFirestoreIntField(string docBlock, string fieldName, int defaultValue = -1)
+        {
+            if (string.IsNullOrEmpty(docBlock) || string.IsNullOrEmpty(fieldName)) return defaultValue;
+            var m = Regex.Match(docBlock, "\"" + fieldName + "\"\\s*:\\s*\\{\\s*\"integerValue\"\\s*:\\s*\"?(-?\\d+)\"?", RegexOptions.Singleline);
+            int val;
+            if (m.Success && int.TryParse(m.Groups[1].Value, out val)) return val;
+            return defaultValue;
+        }
+
+        private static List<string> ExtractFirestoreStringArrayField(string docBlock, string fieldName)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrEmpty(docBlock) || string.IsNullOrEmpty(fieldName)) return result;
+            var arrMatch = Regex.Match(docBlock, "\"" + fieldName + "\"\\s*:\\s*\\{\\s*\"arrayValue\"\\s*:\\s*\\{\\s*\"values\"\\s*:\\s*\\[(.*?)\\]\\s*\\}\\s*\\}", RegexOptions.Singleline);
+            if (!arrMatch.Success) return result;
+            var valMatches = Regex.Matches(arrMatch.Groups[1].Value, "\"stringValue\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", RegexOptions.Singleline);
+            foreach (Match vm in valMatches)
+            {
+                string opt = CleanJsonString(vm.Groups[1].Value).Trim();
+                if (!string.IsNullOrEmpty(opt)) result.Add(opt);
+            }
+            return result;
+        }
+
+        private static void EnsureTlsProtocols()
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls;
+                ServicePointManager.Expect100Continue = false;
+            }
+            catch { }
+        }
+
+        public static bool CastDesktopPollVote(NewsItem item, int optionIndex, string optionText)
+        {
+            if (item == null || string.IsNullOrEmpty(item.PostId) || optionIndex < 0 || optionIndex > 5) return false;
+            try
+            {
+                EnsureTlsProtocols();
+                string deviceId = SanitizeFsId(Helpers.Logger.GetUniqueMachineId(), 60);
+                string postId = SanitizeFsId(item.PostId, 50);
+                string engagementId = SanitizeFsId("VOTE-" + postId + "-" + deviceId, 120);
+                string operatorName = SystemInfoHelper.GetConfiguredOperatorName();
+                if (string.IsNullOrEmpty(operatorName)) operatorName = Environment.UserName ?? "Desktop Operator";
+                if (operatorName.Length > 95) operatorName = operatorName.Substring(0, 95);
+                string state = SystemInfoHelper.GetConfiguredState("Telangana");
+                string office = SystemInfoHelper.GetLiveLocation(state);
+                if (office.Length > 150) office = office.Substring(0, 150);
+                string safeTitle = (item.Title ?? "").Length > 280 ? item.Title.Substring(0, 280) : (item.Title ?? "");
+                string safeOptText = (optionText ?? "").Length > 155 ? optionText.Substring(0, 155) : (optionText ?? "");
+
+                string docPath = $"projects/e-vedhika-258f2/databases/ai-studio-ubdtools-ed9d3074-cce9-4bfd-90c3-8779cab02a82/documents/post_engagements/{engagementId}";
+                string body =
+                    "{\"writes\":[{\"update\":{\"name\":\"" + EscapeJson(docPath) + "\",\"fields\":{" +
+                    "\"engagementId\":{\"stringValue\":\"" + EscapeJson(engagementId) + "\"}," +
+                    "\"postId\":{\"stringValue\":\"" + EscapeJson(postId) + "\"}," +
+                    "\"postTitle\":{\"stringValue\":\"" + EscapeJson(safeTitle) + "\"}," +
+                    "\"type\":{\"stringValue\":\"POLL_VOTE\"}," +
+                    "\"deviceId\":{\"stringValue\":\"" + EscapeJson(deviceId) + "\"}," +
+                    "\"userName\":{\"stringValue\":\"" + EscapeJson(operatorName) + "\"}," +
+                    "\"officeLocation\":{\"stringValue\":\"" + EscapeJson(office) + "\"}," +
+                    "\"pollOptionIndex\":{\"integerValue\":\"" + optionIndex + "\"}," +
+                    "\"pollOptionText\":{\"stringValue\":\"" + EscapeJson(safeOptText) + "\"}" +
+                    "}},\"updateTransforms\":[{\"fieldPath\":\"createdAt\",\"setToServerValue\":\"REQUEST_TIME\"}]}]}";
+
+                using (var wc = new TimeoutWebClient(6000))
+                {
+                    wc.Headers[HttpRequestHeader.ContentType] = "application/json";
+                    wc.Encoding = Encoding.UTF8;
+                    wc.UploadString(Helpers.Logger.FirestoreCommitUrl, "POST", body);
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool ToggleDesktopLike(NewsItem item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.PostId)) return false;
+            try
+            {
+                EnsureTlsProtocols();
+                string deviceId = SanitizeFsId(Helpers.Logger.GetUniqueMachineId(), 60);
+                string postId = SanitizeFsId(item.PostId, 50);
+                string engagementId = SanitizeFsId("LIKE-" + postId + "-" + deviceId, 120);
+                string operatorName = SystemInfoHelper.GetConfiguredOperatorName();
+                if (string.IsNullOrEmpty(operatorName)) operatorName = Environment.UserName ?? "Desktop Operator";
+                if (operatorName.Length > 95) operatorName = operatorName.Substring(0, 95);
+                string state = SystemInfoHelper.GetConfiguredState("Telangana");
+                string office = SystemInfoHelper.GetLiveLocation(state);
+                if (office.Length > 150) office = office.Substring(0, 150);
+                string safeTitle = (item.Title ?? "").Length > 280 ? item.Title.Substring(0, 280) : (item.Title ?? "");
+
+                string docPath = $"projects/e-vedhika-258f2/databases/ai-studio-ubdtools-ed9d3074-cce9-4bfd-90c3-8779cab02a82/documents/post_engagements/{engagementId}";
+                string body =
+                    "{\"writes\":[{\"update\":{\"name\":\"" + EscapeJson(docPath) + "\",\"fields\":{" +
+                    "\"engagementId\":{\"stringValue\":\"" + EscapeJson(engagementId) + "\"}," +
+                    "\"postId\":{\"stringValue\":\"" + EscapeJson(postId) + "\"}," +
+                    "\"postTitle\":{\"stringValue\":\"" + EscapeJson(safeTitle) + "\"}," +
+                    "\"type\":{\"stringValue\":\"LIKE\"}," +
+                    "\"deviceId\":{\"stringValue\":\"" + EscapeJson(deviceId) + "\"}," +
+                    "\"userName\":{\"stringValue\":\"" + EscapeJson(operatorName) + "\"}," +
+                    "\"officeLocation\":{\"stringValue\":\"" + EscapeJson(office) + "\"}" +
+                    "}},\"updateTransforms\":[{\"fieldPath\":\"createdAt\",\"setToServerValue\":\"REQUEST_TIME\"}]}]}";
+
+                using (var wc = new TimeoutWebClient(6000))
+                {
+                    wc.Headers[HttpRequestHeader.ContentType] = "application/json";
+                    wc.Encoding = Encoding.UTF8;
+                    wc.UploadString(Helpers.Logger.FirestoreCommitUrl, "POST", body);
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static List<NewsItem> GetLiveNewsFeed()
         {
             var news = new List<NewsItem>();
             var overriddenOrDeletedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string myDeviceId = SanitizeFsId(Helpers.Logger.GetUniqueMachineId(), 60);
 
-            // 1. Live Cloud Firestore admin_posts (instant Create / Edit / Delete reflection from Admin Portal)
+            EnsureTlsProtocols();
+
+            // 1. Live Cloud Firestore admin_posts via runQuery (strictly matches firestore.rules list filter status IN ['PUBLISHED', 'DELETED'])
             try
             {
-                string fsUrl = "https://firestore.googleapis.com/v1/projects/e-vedhika-258f2/databases/ai-studio-ubdtools-ed9d3074-cce9-4bfd-90c3-8779cab02a82/documents/admin_posts?pageSize=50";
-                using (var wc = new TimeoutWebClient(4500))
+                string queryUrl = FirestoreBaseUrl + ":runQuery";
+                string queryBody = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"admin_posts\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"status\"},\"op\":\"IN\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"PUBLISHED\"},{\"stringValue\":\"DELETED\"}]}}}},\"limit\":50}}";
+                using (var wc = new TimeoutWebClient(6000))
                 {
-                    wc.Headers[HttpRequestHeader.UserAgent] = "e-Vedhika-News-Agent/1.1";
+                    wc.Headers[HttpRequestHeader.ContentType] = "application/json";
+                    wc.Headers[HttpRequestHeader.UserAgent] = "e-Vedhika-News-Agent/1.2";
                     wc.Encoding = Encoding.UTF8;
-                    string fsJson = wc.DownloadString(fsUrl);
-                    if (!string.IsNullOrEmpty(fsJson) && fsJson.Contains("\"documents\""))
+                    string fsJson = wc.UploadString(queryUrl, "POST", queryBody);
+                    if (!string.IsNullOrEmpty(fsJson) && fsJson.Contains("\"fields\""))
                     {
                         var docSplits = Regex.Split(fsJson, "(?=\"name\"\\s*:\\s*\"projects/)");
                         foreach (var docBlock in docSplits)
@@ -2220,16 +2381,29 @@ del ""%~f0"" >nul 2>&1
                             string content = ExtractFirestoreStringField(docBlock, "content");
                             string date = ExtractFirestoreStringField(docBlock, "date");
                             string importance = ExtractFirestoreStringField(docBlock, "importance");
+                            string category = ExtractFirestoreStringField(docBlock, "category");
+                            string pollQuestion = ExtractFirestoreStringField(docBlock, "pollQuestion");
+                            List<string> pollOptions = ExtractFirestoreStringArrayField(docBlock, "pollOptions");
 
                             if (!string.IsNullOrEmpty(title) && !string.IsNullOrEmpty(content))
                             {
-                                news.Add(new NewsItem
+                                var item = new NewsItem
                                 {
+                                    PostId = string.IsNullOrEmpty(postId) ? SanitizeFsId(slug, 60) : postId,
+                                    Slug = string.IsNullOrEmpty(slug) ? postId : slug,
                                     Title = title,
                                     Content = content,
                                     Date = string.IsNullOrEmpty(date) ? DateTime.Now.ToString("yyyy-MM-dd") : date,
-                                    Importance = string.IsNullOrEmpty(importance) ? "Normal" : importance
-                                });
+                                    Importance = string.IsNullOrEmpty(importance) ? "Normal" : importance,
+                                    Category = string.IsNullOrEmpty(category) ? "Announcement" : category,
+                                    PollQuestion = pollQuestion,
+                                    PollOptions = pollOptions
+                                };
+                                for (int idx = 0; idx < item.PollOptions.Count; idx++)
+                                {
+                                    item.PollCounts[idx] = 0;
+                                }
+                                news.Add(item);
                             }
                         }
                     }
@@ -2241,8 +2415,7 @@ del ""%~f0"" >nul 2>&1
             string[] endpoints = new string[]
             {
                 "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/admin/announcements.json",
-                "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/admin/exe_ubd_live.json",
-                "https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/admin/announcements.json"
+                "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/admin/exe_ubd_live.json"
             };
 
             foreach (var url in endpoints)
@@ -2251,7 +2424,7 @@ del ""%~f0"" >nul 2>&1
                 {
                     using (var wc = new TimeoutWebClient(4000))
                     {
-                        wc.Headers[HttpRequestHeader.UserAgent] = "e-Vedhika-News-Agent/1.0";
+                        wc.Headers[HttpRequestHeader.UserAgent] = "e-Vedhika-News-Agent/1.2";
                         wc.Encoding = Encoding.UTF8;
                         string json = wc.DownloadString(url);
                         if (!string.IsNullOrEmpty(json))
@@ -2284,10 +2457,13 @@ del ""%~f0"" >nul 2>&1
                                         var iMatch = Regex.Match(block, @"""importance""\s*:\s*""([^""]*)""");
                                         news.Add(new NewsItem
                                         {
+                                            PostId = !string.IsNullOrEmpty(itemId) ? itemId : SanitizeFsId(itemSlug, 50),
+                                            Slug = itemSlug,
                                             Title = CleanJsonString(title),
                                             Content = CleanJsonString(content),
                                             Date = dMatch.Success ? dMatch.Groups[1].Value : DateTime.Now.ToString("yyyy-MM-dd"),
-                                            Importance = iMatch.Success ? iMatch.Groups[1].Value : "Normal"
+                                            Importance = iMatch.Success ? iMatch.Groups[1].Value : "Normal",
+                                            Category = "Announcement"
                                         });
                                         addedAny = true;
                                     }
@@ -2300,21 +2476,80 @@ del ""%~f0"" >nul 2>&1
                 catch { }
             }
 
+            // 3. Hydrate Live Poll Votes & Likes from Firestore post_engagements via runQuery
+            if (news.Count > 0)
+            {
+                try
+                {
+                    string engUrl = FirestoreBaseUrl + ":runQuery";
+                    string engBody = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"post_engagements\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"type\"},\"op\":\"IN\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"LIKE\"},{\"stringValue\":\"REACTION\"},{\"stringValue\":\"POLL_VOTE\"},{\"stringValue\":\"COMMENT\"}]}}}},\"limit\":300}}";
+                    using (var wc = new TimeoutWebClient(5000))
+                    {
+                        wc.Headers[HttpRequestHeader.ContentType] = "application/json";
+                        wc.Encoding = Encoding.UTF8;
+                        string engJson = wc.UploadString(engUrl, "POST", engBody);
+                        if (!string.IsNullOrEmpty(engJson) && engJson.Contains("\"fields\""))
+                        {
+                            var byId = new Dictionary<string, NewsItem>(StringComparer.OrdinalIgnoreCase);
+                            foreach (var n in news)
+                            {
+                                if (!string.IsNullOrEmpty(n.PostId) && !byId.ContainsKey(n.PostId)) byId[n.PostId] = n;
+                                if (!string.IsNullOrEmpty(n.Slug) && !byId.ContainsKey(n.Slug)) byId[n.Slug] = n;
+                            }
+
+                            var engSplits = Regex.Split(engJson, "(?=\"name\"\\s*:\\s*\"projects/)");
+                            foreach (var docBlock in engSplits)
+                            {
+                                if (!docBlock.Contains("\"fields\"")) continue;
+                                string pId = ExtractFirestoreStringField(docBlock, "postId");
+                                if (string.IsNullOrEmpty(pId) || !byId.ContainsKey(pId)) continue;
+                                var target = byId[pId];
+
+                                string eType = ExtractFirestoreStringField(docBlock, "type");
+                                string devId = ExtractFirestoreStringField(docBlock, "deviceId");
+                                bool isMine = string.Equals(devId, myDeviceId, StringComparison.OrdinalIgnoreCase);
+
+                                if (eType.Equals("LIKE", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    target.LikeCount++;
+                                    if (isMine) target.UserLiked = true;
+                                }
+                                else if (eType.Equals("POLL_VOTE", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    int optIdx = ExtractFirestoreIntField(docBlock, "pollOptionIndex", -1);
+                                    if (optIdx >= 0 && optIdx < target.PollOptions.Count)
+                                    {
+                                        if (!target.PollCounts.ContainsKey(optIdx)) target.PollCounts[optIdx] = 0;
+                                        target.PollCounts[optIdx]++;
+                                        target.TotalVotes++;
+                                        if (isMine) target.UserVoteIndex = optIdx;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // Sort newest date first, with Live Polls prioritized at the top for equal dates
+            news.Sort(delegate(NewsItem a, NewsItem b)
+            {
+                int cmpDate = string.Compare(b.Date ?? "", a.Date ?? "", StringComparison.OrdinalIgnoreCase);
+                if (cmpDate != 0) return cmpDate;
+                if (a.HasPoll != b.HasPoll) return b.HasPoll.CompareTo(a.HasPoll);
+                return 0;
+            });
+
             if (news.Count == 0)
             {
                 news.Add(new NewsItem
                 {
+                    PostId = "default-welcome",
                     Title = "E-Vedhika Live Deployment Engine Active",
                     Content = "UBD Telangana & AP Zone 2 Registry Automation, DSC Token Drivers & Central Live Telemetry active.",
                     Date = DateTime.Now.ToString("yyyy-MM-dd"),
                     Importance = "High"
-                });
-                news.Add(new NewsItem
-                {
-                    Title = "UBD Portal Security Guidelines",
-                    Content = "Ensure Edge IE Mode and Zone 2 Trusted Sites configuration are kept verified. AutoRepair Guardian automatically secures all policies.",
-                    Date = DateTime.Now.ToString("yyyy-MM-dd"),
-                    Importance = "Medium"
                 });
             }
 

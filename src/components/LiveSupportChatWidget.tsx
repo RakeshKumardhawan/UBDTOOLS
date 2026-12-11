@@ -44,7 +44,14 @@ interface LiveSupportChatWidgetProps {
 }
 
 export const LiveSupportChatWidget: React.FC<LiveSupportChatWidgetProps> = ({ selectedProfile }) => {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [isOpen, setIsOpen] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('openSupport') === '1' || window.location.hash.includes('openSupport=1');
+    } catch {
+      return false;
+    }
+  });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
   const [activeChatId, setActiveChatId] = useState<string>(() => {

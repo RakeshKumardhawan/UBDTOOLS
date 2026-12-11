@@ -122,8 +122,8 @@ jobs:
           csharp_solution/EVedhikaUBDDeploymentTool/Output/*.exe
           csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48/*.exe
           public/downloads/Unblock_EVedhika_Antivirus_Exclusion.bat
-        name: Latest Stable Build v1.1.1 (Guardian Build - Resource Build 2026.12.R6)
-        body: "Automatic build from GitHub Actions. Enterprise v1.1.1 Guardian Build (Resource Build 2026.12.R6) - Includes Mandatory Uninstall Reason Gate (10 options + custom note synced to Admin UNINSTALLED PCs & Telegram), Solo-Technician Live Support Chat & FIFO Waiting Queue (#1, #2, #3...), Admin Posts & Live Polls CRUD, 100% Universal Windows 7/8/10/11 Compatibility, SignatureDemoLib v2.0.3.0 CNG+CSP Engine, and Automatic OTA Upgrade."
+        name: Latest Stable Build v1.1.1 (Guardian Build - Resource Build 2026.12.R7)
+        body: "Automatic build from GitHub Actions. Enterprise v1.1.1 Guardian Build (Resource Build 2026.12.R7) - Includes Native Desktop Live Posts & Interactive Polls tab (vote & like inside EXE), Native Desktop Live Support Chat & FIFO Waiting List (#1, #2, #3...) synced with Admin Desk, Mandatory Uninstall Reason Gate (10 options + custom note), 100% Universal Windows 7/8/10/11 Compatibility, SignatureDemoLib v2.0.3.0 CNG+CSP Engine, and Automatic OTA Upgrade."
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
