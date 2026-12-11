@@ -552,6 +552,9 @@ namespace EVedhikaUBDDeploymentTool
         }
 
         private System.Windows.Forms.Timer healthTimer;
+        private System.Windows.Forms.Timer _fastOtaCheckTimer;
+        private volatile bool _isFastOtaCheckRunning = false;
+        private string _lastAutoPromptedOtaKey = "";
         private System.Windows.Forms.TabPage tabFeedback;
         private System.Windows.Forms.ComboBox cboFeedbackRating;
         private System.Windows.Forms.TextBox txtFeedbackOperator;
@@ -674,6 +677,12 @@ namespace EVedhikaUBDDeploymentTool
             healthTimer.Interval = 1800000;
             healthTimer.Tick += delegate(object s, EventArgs args) { RunProactiveHealthCheckBackground(); };
             healthTimer.Start();
+
+            // Initialize Fast Live OTA Update Poll Timer (Every 5 minutes = 300000 ms, 0 Firebase reads)
+            _fastOtaCheckTimer = new System.Windows.Forms.Timer();
+            _fastOtaCheckTimer.Interval = 300000;
+            _fastOtaCheckTimer.Tick += delegate(object s, EventArgs args) { TriggerFastBackgroundOtaCheck(true); };
+            _fastOtaCheckTimer.Start();
             
             // Run initial health check on startup
             RunProactiveHealthCheckBackground();
@@ -1077,6 +1086,9 @@ namespace EVedhikaUBDDeploymentTool
                     catch { }
                 });
 
+                // Immediate Parallel OTA Update Check (starts within 400ms instead of waiting behind audits/WMI)
+                TriggerFastBackgroundOtaCheck(true);
+
                 ThreadPool.QueueUserWorkItem(delegate(object state)
                 {
                     try
@@ -1177,72 +1189,7 @@ namespace EVedhikaUBDDeploymentTool
                         }
                         catch { }
 
-                        // 3. Background Silent OTA Auto-Update Check
-                        try
-                        {
-                            System.Threading.Thread.Sleep(4000); // Wait 4 seconds after launch
-                            var updateInfo = AutoUpdateEngine.CheckForUpdates(delegate(string msg)
-                            {
-                                SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", msg); });
-                            });
-
-                            if (updateInfo != null && updateInfo.IsUpdateAvailable)
-                            {
-                                SafeInvoke(delegate()
-                                {
-                                    lblUpdateStatus.Visible = true;
-                                    lblUpdateStatus.Text = updateInfo.IsDeltaPatch
-                                        ? $"⚡ Patch Work Available: Build {updateInfo.LatestResourceBuild} ({updateInfo.DownloadSize})"
-                                        : $"Update Available: {updateInfo.LatestVersion} ({updateInfo.LatestResourceBuild})";
-                                });
-
-                                if (updateInfo.IsSilent)
-                                {
-                                    SafeInvoke(delegate()
-                                    {
-                                        AutoUpdateEngine.ShowInteractiveUpdateDialog(
-                                            this,
-                                            updateInfo,
-                                            delegate(string m) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", m); }); },
-                                            delegate(int progress)
-                                            {
-                                                SafeInvoke(delegate()
-                                                {
-                                                    if (pbUpdateProgress != null) { pbUpdateProgress.Visible = true; pbUpdateProgress.Value = progress; }
-                                                    if (lblUpdateStatus != null) { lblUpdateStatus.Visible = true; lblUpdateStatus.Text = $"Downloading Update: {progress}%"; }
-                                                });
-                                            });
-                                    });
-                                }
-                            }
-                            AutoUpdateEngine.RegisterNetworkReconnectUpdateRetry(
-                                delegate(AutoUpdateEngine.UpdateInfo retryUpdateInfo)
-                                {
-                                    SafeInvoke(delegate()
-                                    {
-                                        if (this.IsDisposed || retryUpdateInfo == null || !retryUpdateInfo.IsUpdateAvailable) return;
-                                        lblUpdateStatus.Visible = true;
-                                        lblUpdateStatus.Text = $"Update Available: {retryUpdateInfo.LatestVersion} ({retryUpdateInfo.LatestResourceBuild})";
-                                        if (retryUpdateInfo.IsSilent)
-                                        {
-                                            AutoUpdateEngine.ShowInteractiveUpdateDialog(
-                                                this,
-                                                retryUpdateInfo,
-                                                delegate(string m) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", m); }); },
-                                                delegate(int progress)
-                                                {
-                                                    SafeInvoke(delegate()
-                                                    {
-                                                        if (pbUpdateProgress != null) { pbUpdateProgress.Visible = true; pbUpdateProgress.Value = progress; }
-                                                        if (lblUpdateStatus != null) { lblUpdateStatus.Visible = true; lblUpdateStatus.Text = $"Downloading Update: {progress}%"; }
-                                                    });
-                                                });
-                                        }
-                                    });
-                                },
-                                delegate(string msg) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", msg); }); });
-                        }
-                        catch { }
+                        // Fast parallel OTA update check is started directly in MainForm.Shown and _fastOtaCheckTimer.
                     }
                     catch (Exception ex)
                     {
@@ -3893,45 +3840,9 @@ namespace EVedhikaUBDDeploymentTool
                         LogMessage("SYNC SUCCESS", resInfo.Message);
                     }
 
-                    // Automatically check for OTA Updates (Version or Resource Build) in background and notify user clearly
                     try
                     {
                         Logger.Send60SecondHeartbeatPing();
-                        var otaInfo = AutoUpdateEngine.CheckForUpdates(msg => SafeInvoke(() => LogMessage("AUTO-UPDATE", msg)));
-                        if (otaInfo != null && otaInfo.IsUpdateAvailable)
-                        {
-                            SafeInvoke(delegate
-                            {
-                                try
-                                {
-                                    if (lblUpdateStatus != null)
-                                    {
-                                        lblUpdateStatus.Visible = true;
-                                        lblUpdateStatus.Text = $"Update Available: {otaInfo.LatestVersion} ({otaInfo.LatestResourceBuild})";
-                                    }
-                                    if (trayNotifyIcon != null)
-                                    {
-                                        trayNotifyIcon.ShowBalloonTip(
-                                            8000,
-                                            "E-Vedhika OTA Update Available",
-                                            $"New Release {otaInfo.LatestVersion} (Build: {otaInfo.LatestResourceBuild}) is ready to install!",
-                                            ToolTipIcon.Info
-                                        );
-                                    }
-                                    AutoUpdateEngine.ShowInteractiveUpdateDialog(
-                                        this,
-                                        otaInfo,
-                                        msg => SafeInvoke(() => LogMessage("AUTO-UPDATE", msg)),
-                                        progress => SafeInvoke(() =>
-                                        {
-                                            if (pbUpdateProgress != null) { pbUpdateProgress.Visible = true; pbUpdateProgress.Value = progress; }
-                                            if (lblUpdateStatus != null) { lblUpdateStatus.Visible = true; lblUpdateStatus.Text = $"Downloading Update: {progress}%"; }
-                                        })
-                                    );
-                                }
-                                catch { }
-                            });
-                        }
                     }
                     catch { }
                 }
@@ -3939,6 +3850,99 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     LogMessage("HEALTH ERROR", "Background check exception: " + ex.Message);
                 }
+            });
+        }
+
+        private void TriggerFastBackgroundOtaCheck(bool autoPromptIfNew)
+        {
+            if (_isFastOtaCheckRunning) return;
+            _isFastOtaCheckRunning = true;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    // Short non-blocking settle pause on first open so UI paints immediately
+                    if (string.IsNullOrEmpty(_lastAutoPromptedOtaKey))
+                    {
+                        Thread.Sleep(400);
+                    }
+
+                    var otaInfo = AutoUpdateEngine.CheckForUpdates(delegate(string msg)
+                    {
+                        SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", msg); });
+                    });
+
+                    AutoUpdateEngine.RegisterNetworkReconnectUpdateRetry(
+                        delegate(AutoUpdateEngine.UpdateInfo retryInfo)
+                        {
+                            HandleFastOtaResult(retryInfo, true);
+                        },
+                        delegate(string msg) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", msg); }); });
+
+                    HandleFastOtaResult(otaInfo, autoPromptIfNew);
+                }
+                catch { }
+                finally
+                {
+                    _isFastOtaCheckRunning = false;
+                }
+            });
+        }
+
+        private void HandleFastOtaResult(AutoUpdateEngine.UpdateInfo otaInfo, bool autoPromptIfNew)
+        {
+            if (otaInfo == null || !otaInfo.IsUpdateAvailable) return;
+
+            SafeInvoke(delegate()
+            {
+                try
+                {
+                    if (this.IsDisposed) return;
+
+                    if (toolStripStatusLabel != null)
+                    {
+                        string pcId = Helpers.Logger.GetUniqueMachineId();
+                        toolStripStatusLabel.Text = string.Format("E-Vedhika Team | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Update Ready", AutoUpdateEngine.ActiveResourceBuild, pcId);
+                    }
+
+                    if (lblUpdateStatus != null)
+                    {
+                        lblUpdateStatus.Visible = true;
+                        lblUpdateStatus.Text = $"Update Available: {otaInfo.LatestVersion} ({otaInfo.LatestResourceBuild})";
+                    }
+
+                    string otaKey = $"{otaInfo.LatestVersion}|{otaInfo.LatestResourceBuild}";
+                    bool isFirstPromptForThisRelease = !string.Equals(_lastAutoPromptedOtaKey, otaKey, StringComparison.OrdinalIgnoreCase);
+
+                    if (isFirstPromptForThisRelease && trayNotifyIcon != null)
+                    {
+                        trayNotifyIcon.ShowBalloonTip(
+                            8000,
+                            "E-Vedhika Update Available",
+                            $"New Update {otaInfo.LatestVersion} ({otaInfo.LatestResourceBuild}) is ready to install!",
+                            ToolTipIcon.Info
+                        );
+                    }
+
+                    if (autoPromptIfNew && isFirstPromptForThisRelease)
+                    {
+                        _lastAutoPromptedOtaKey = otaKey;
+                        AutoUpdateEngine.ShowInteractiveUpdateDialog(
+                            this,
+                            otaInfo,
+                            delegate(string m) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", m); }); },
+                            delegate(int progress)
+                            {
+                                SafeInvoke(delegate()
+                                {
+                                    if (pbUpdateProgress != null) { pbUpdateProgress.Visible = true; pbUpdateProgress.Value = progress; }
+                                    if (lblUpdateStatus != null) { lblUpdateStatus.Visible = true; lblUpdateStatus.Text = $"Downloading Update: {progress}%"; }
+                                });
+                            });
+                    }
+                }
+                catch { }
             });
         }
         private void InitializeSystemTrayAndDscListener()
@@ -5270,6 +5274,8 @@ namespace EVedhikaUBDDeploymentTool
                 AutoRepairEngine.Stop24x7BackgroundGuardian();
                 healthTimer?.Stop();
                 healthTimer?.Dispose();
+                _fastOtaCheckTimer?.Stop();
+                _fastOtaCheckTimer?.Dispose();
                 _liveLicenseSyncTimer?.Stop();
                 _liveLicenseSyncTimer?.Dispose();
                 _ubdWebsiteWatchTimer?.Stop();

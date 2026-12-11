@@ -276,10 +276,10 @@ jobs:
           csharp_solution/EVedhikaUBDDeploymentTool/Output/*.sha256
           csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48/*.exe
           public/downloads/Unblock_EVedhika_Antivirus_Exclusion.bat
-        name: Latest Stable Build v1.1.1 (Guardian Build - Resource Build 2026.12.R9)
+        name: Latest Stable Build v1.1.1 (Guardian Build - Resource Build 2026.12.R10)
         body: |
           Automatic verified build from GitHub Actions.
-          - Version: v1.1.1 (Resource Build 2026.12.R9)
+          - Version: v1.1.1 (Resource Build 2026.12.R10)
           - Final Installer SHA-256: `${{ env.INSTALLER_SHA256 }}`
           - Publisher Certificate Thumbprint: `${{ env.PUBLISHER_THUMBPRINT }}`
           - Installer Size: `${{ env.INSTALLER_SIZE_MB }}`

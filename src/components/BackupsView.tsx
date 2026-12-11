@@ -105,7 +105,7 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
     latestVersion: 'v1.1.1',
     versionCode: 10101,
     downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
-    releaseNotes: 'Enterprise v1.1.1 Guardian Build with Quota-Saver & Live OTA Engine.',
+    releaseNotes: 'Enterprise v1.1.1 (Resource Build 2026.12.R10) with Instant Live OTA & Tray Notifications.',
     executableName: 'EVedhika_Setup_v1.1.1.exe',
     telemetryRelayUrl: ''
   });

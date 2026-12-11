@@ -19,7 +19,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R9";
+        public const string CurrentResourceBuild = "2026.12.R10";
         public const string ResourceDate = "2026-12-11";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
@@ -245,7 +245,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         continue;
                     }
 
-                    string itemText = Regex.Replace(line, @"^[•\-\*\d\.\:\s]+", "").Trim();
+                    string itemText = Regex.Replace(line, @"^(?:[•\-\*\s]+|\d+\.(?=\s))+", "").Trim();
                     if (string.IsNullOrEmpty(itemText)) itemText = line;
 
                     switch (currentCategory)
@@ -455,7 +455,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             {
                 try
                 {
-                    using (var wc = new TimeoutWebClient(7000))
+                    using (var wc = new TimeoutWebClient(4500))
                     {
                         wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.1";
                         wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";

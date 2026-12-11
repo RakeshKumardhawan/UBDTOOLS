@@ -59,7 +59,7 @@ export const LiveUpdatesView: React.FC = () => {
     try {
       const now = new Date();
       // Re-broadcast the exact same current resource build version as requested by user
-      const currentBuild = versionConfig?.latestResourceBuild || '2026.12.R9';
+      const currentBuild = versionConfig?.latestResourceBuild || '2026.12.R10';
       const newDate = now.toISOString().slice(0, 10);
 
       const res = await fetch('/api/version', {
@@ -135,7 +135,7 @@ export const LiveUpdatesView: React.FC = () => {
                 <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider">Live Resource Build</span>
               </div>
               <div>
-                <div className="text-2xl font-black text-emerald-900">{versionConfig?.latestResourceBuild || '2026.12.R9'}</div>
+                <div className="text-2xl font-black text-emerald-900">{versionConfig?.latestResourceBuild || '2026.12.R10'}</div>
                 <p className="text-[10px] text-emerald-600/70 mt-1">Applied Background (No Restart)</p>
               </div>
             </div>
