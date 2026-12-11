@@ -11,7 +11,7 @@
   "updateRequired": false,
   "silent": true,
   "downloadSize": "136.1 MB",
-  "sha256": "9623db1ecb6d3a340a922b58f113192e1c0c86f0f3d3e43a7873b4c101fe7324",
+  "sha256": "0b8e09a7b35ac08e9793accce45f10729e446b3d80a16e6890424ca7cea631b7",
   "publisherThumbprint": "B7A896EDE68EC5244EB7BA5178B1BA5872D338A8",
   "releaseNotes": "v1.1.1 Resource Update (2026.12.R9 — Permanent Free Cloud Quota-Saver):\n- 97% Cloud Quota-Saver Architecture: Smart 15–30 min background sync intervals, 30-min license caching, and on-demand Live Posts/Polls engagement loading so 190+ PCs stay 100% inside Firebase Spark Free Tier forever (₹0 cost)\n- Automatic Windows Desktop Tray Notifications & [NEW] Sidebar Badges for new Admin Posts/Live Polls & Technician Live Support Replies\n- Native Desktop Live Posts & Interactive Polls Tab + Live Support Chat & FIFO Waiting List (#1, #2, #3...)\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics",
   "publisher": "E-Vedhika Team",
