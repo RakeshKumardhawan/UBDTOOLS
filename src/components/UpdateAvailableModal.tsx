@@ -63,14 +63,14 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
       setPatchSuccess(true);
 
       showSuccess(
-        result.message || `Downloaded required patches! Bandwidth saved: ~8.48 MB.`,
+        result.message || `Downloaded required patches! Bandwidth saved: ~136 MB.`,
         'Selective Patches Downloaded'
       );
 
       if (onLogUpdateAction) {
         onLogUpdateAction(
           'Update Engine',
-          `Selective patch download complete! Outdated components synchronized without downloading the 8.5 MB installer.`,
+          `Selective patch download complete! Outdated components synchronized without downloading the 136.1 MB installer.`,
           'success'
         );
       }
@@ -96,7 +96,8 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
       setIsInstalling(false);
       setInstalledSuccess(true);
 
-      const targetUrl = downloadUrl || `https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_${latestVersion}.exe`;
+      const rawTargetUrl = downloadUrl || `https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_${latestVersion}.exe`;
+      const targetUrl = `${rawTargetUrl}${rawTargetUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
       const link = document.createElement('a');
       link.href = targetUrl;
       link.download = `EVedhika_Setup_${latestVersion}.exe`;
@@ -106,7 +107,7 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
       document.body.removeChild(link);
 
       showSuccess(
-        `Full setup package download started for ${latestVersion} (8.5 MB)...`,
+        `Full setup package download started for ${latestVersion} (136.1 MB)...`,
         'Full Package Downloading'
       );
 
@@ -257,7 +258,7 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                  Downloads only necessary updated policies & scripts (~18 KB). No need to re-download the full 8.5 MB app.
+                  Downloads only necessary updated policies & scripts (~18 KB). No need to re-download the full 136.1 MB app.
                 </p>
               </div>
 
@@ -275,7 +276,7 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
                     <span>Full Setup Package</span>
                   </span>
                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300 font-mono">
-                    8.5 MB .EXE
+                    136.1 MB .EXE
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">

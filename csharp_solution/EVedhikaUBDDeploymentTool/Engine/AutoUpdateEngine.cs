@@ -24,6 +24,41 @@ namespace EVedhikaUBDDeploymentTool.Engine
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
+        private static string AppendCacheBuster(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return url;
+            string sep = url.Contains("?") ? "&" : "?";
+            return $"{url}{sep}t={DateTime.UtcNow.Ticks}";
+        }
+
+        public static int CompareResourceBuilds(string buildA, string buildB)
+        {
+            string a = (buildA ?? "").Trim();
+            string b = (buildB ?? "").Trim();
+            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.IsNullOrEmpty(a)) return -1;
+            if (string.IsNullOrEmpty(b)) return 1;
+
+            try
+            {
+                var segA = Regex.Matches(a, @"\d+");
+                var segB = Regex.Matches(b, @"\d+");
+                int maxLen = Math.Max(segA.Count, segB.Count);
+                if (maxLen > 0)
+                {
+                    for (int i = 0; i < maxLen; i++)
+                    {
+                        int numA = (i < segA.Count && int.TryParse(segA[i].Value, out int parsedA)) ? parsedA : 0;
+                        int numB = (i < segB.Count && int.TryParse(segB[i].Value, out int parsedB)) ? parsedB : 0;
+                        if (numA != numB) return numA.CompareTo(numB);
+                    }
+                }
+            }
+            catch { }
+
+            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static string ExtractJsonValue(string json, string key)
         {
             if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(key)) return "";
@@ -271,17 +306,19 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json",
                     "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/api/version.json",
-                    "https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/version"
+                    "https://rakeshkumardhawan.github.io/UBDTOOLS/version.json"
                 };
 
                 foreach (var url in candidateUrls)
                 {
                     try
                     {
-                        using (var wc = new TimeoutWebClient(3000))
+                        using (var wc = new TimeoutWebClient(6000))
                         {
-                            wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Resource-Agent/1.0";
-                            jsonResponse = wc.DownloadString(url);
+                            wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Resource-Agent/1.1";
+                            wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                            wc.Headers[HttpRequestHeader.Pragma] = "no-cache";
+                            jsonResponse = wc.DownloadString(AppendCacheBuster(url));
                             if (!string.IsNullOrEmpty(jsonResponse)) break;
                         }
                     }
@@ -293,7 +330,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     string serverBuild = ExtractJsonValue(jsonResponse, "latestResourceBuild");
                     if (string.IsNullOrEmpty(serverBuild)) serverBuild = ExtractJsonValue(jsonResponse, "resourceBuild");
 
-                    if (!string.IsNullOrEmpty(serverBuild) && !serverBuild.Equals(CurrentResourceBuild, StringComparison.OrdinalIgnoreCase))
+                    if (!string.IsNullOrEmpty(serverBuild) && CompareResourceBuilds(serverBuild, CurrentResourceBuild) > 0)
                     {
                         resInfo.IsNewResourceAvailable = true;
                         resInfo.ServerResourceBuild = serverBuild;
@@ -408,8 +445,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
             {
                 "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json",
                 "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/api/version.json",
-                "https://api.github.com/repos/RakeshKumardhawan/UBDTOOLS/releases/latest",
-                "https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/version"
+                "https://rakeshkumardhawan.github.io/UBDTOOLS/version.json",
+                "https://api.github.com/repos/RakeshKumardhawan/UBDTOOLS/releases/latest"
             };
 
             bool fetched = false;
@@ -418,11 +455,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
             {
                 try
                 {
-                    using (var wc = new TimeoutWebClient(4000))
+                    using (var wc = new TimeoutWebClient(7000))
                     {
-                        wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.0";
+                        wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.1";
+                        wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                        wc.Headers[HttpRequestHeader.Pragma] = "no-cache";
                         wc.Encoding = Encoding.UTF8;
-                        string jsonResponse = wc.DownloadString(url);
+                        string jsonResponse = wc.DownloadString(AppendCacheBuster(url));
 
                         if (string.IsNullOrEmpty(jsonResponse)) continue;
 
@@ -502,7 +541,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         if (string.IsNullOrEmpty(serverResBuild)) serverResBuild = ExtractJsonValue(jsonResponse, "resourceBuild");
                         if (!string.IsNullOrEmpty(serverResBuild))
                         {
-                            if (string.Compare(serverResBuild, CurrentResourceBuild, StringComparison.OrdinalIgnoreCase) >= 0)
+                            if (CompareResourceBuilds(serverResBuild, CurrentResourceBuild) >= 0)
                             {
                                 ActiveResourceBuild = serverResBuild;
                                 info.LatestResourceBuild = serverResBuild;
@@ -537,8 +576,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             int currentWeight = ParseVersionToWeight(CurrentVersion);
                             bool isNewerAppVersion = latestWeight > currentWeight;
                             bool isNewerBuild = !string.IsNullOrEmpty(serverResBuild) &&
-                                                !serverResBuild.Equals(CurrentResourceBuild, StringComparison.OrdinalIgnoreCase) &&
-                                                string.Compare(serverResBuild, CurrentResourceBuild, StringComparison.OrdinalIgnoreCase) > 0;
+                                                CompareResourceBuilds(serverResBuild, CurrentResourceBuild) > 0;
 
                             if (isNewerAppVersion)
                             {
@@ -948,7 +986,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 rtb.SelectionColor = Color.FromArgb(245, 158, 11);
                 rtb.SelectionFont = new Font("Segoe UI", 10f, FontStyle.Bold);
-                rtb.AppendText("1. Clean English Interface & Non-Blocking OTA Updates (R10)\r\n");
+                rtb.AppendText($"1. Clean English Interface & Non-Blocking OTA Updates ({CurrentResourceBuild})\r\n");
                 rtb.SelectionColor = Color.FromArgb(203, 213, 225);
                 rtb.SelectionFont = new Font("Segoe UI", 9.5f, FontStyle.Regular);
                 rtb.AppendText("   • Converted all desktop dialogs, release notes, and menus to clean English so zero box glyphs appear on Windows 7/8/10/11.\r\n");
@@ -1349,10 +1387,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 try
                                 {
                                     string tempPatchZip = Path.Combine(Path.GetTempPath(), "EVedhika_Patch_" + Guid.NewGuid().ToString("N") + ".zip");
-                                    using (var wcPatch = new WebClient())
+                                    using (var wcPatch = new TimeoutWebClient(15000))
                                     {
-                                        wcPatch.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Patch-Agent/1.1.0";
-                                        wcPatch.DownloadFile(new Uri(info.PatchUrl), tempPatchZip);
+                                        wcPatch.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Patch-Agent/1.1.1";
+                                        wcPatch.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                                        wcPatch.DownloadFile(new Uri(AppendCacheBuster(info.PatchUrl)), tempPatchZip);
                                     }
                                     if (File.Exists(tempPatchZip))
                                     {
@@ -1484,7 +1523,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
 
                         activeClient = new WebClient();
-                        activeClient.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.0";
+                        try
+                        {
+                            activeClient.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+                        }
+                        catch { }
+                        activeClient.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.1";
+                        activeClient.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
 
                         activeClient.DownloadProgressChanged += (ws, we) =>
                         {
@@ -1601,7 +1646,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             });
                         };
 
-                        activeClient.DownloadFileAsync(new Uri(currentUrl), newExePath);
+                        activeClient.DownloadFileAsync(new Uri(AppendCacheBuster(currentUrl)), newExePath);
                     };
 
                     startDownload();
@@ -2267,11 +2312,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     try
                     {
-                        using (var wc = new TimeoutWebClient(5000))
+                        using (var wc = new TimeoutWebClient(6000))
                         {
                             wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
+                            wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                            wc.Headers[HttpRequestHeader.Pragma] = "no-cache";
                             wc.Encoding = Encoding.UTF8;
-                            string json = wc.DownloadString(url);
+                            string json = wc.DownloadString(AppendCacheBuster(url));
                             if (string.IsNullOrEmpty(json)) continue;
 
                             string manifestSha = ExtractJsonValue(json, "sha256");
@@ -2296,10 +2343,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
             {
                 try
                 {
-                    using (var wc = new TimeoutWebClient(5000))
+                    using (var wc = new TimeoutWebClient(6000))
                     {
                         wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
-                        string sidecar = wc.DownloadString(updateInfo.DownloadUrl + ".sha256");
+                        wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                        string sidecar = wc.DownloadString(AppendCacheBuster(updateInfo.DownloadUrl + ".sha256"));
                         if (!string.IsNullOrEmpty(sidecar))
                         {
                             var m = Regex.Match(sidecar, @"\b([a-fA-F0-9]{64})\b");
@@ -2715,7 +2763,8 @@ del ""%~f0"" >nul 2>&1
 
                 using (WebClient wc = new TimeoutWebClient(60000))
                 {
-                    wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.0";
+                    wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Update-Agent/1.1.1";
+                    wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
                     if (progressCallback != null)
                     {
                         wc.DownloadProgressChanged += delegate(object sender, DownloadProgressChangedEventArgs e)
@@ -2724,7 +2773,7 @@ del ""%~f0"" >nul 2>&1
                         };
                     }
                     progressCallback?.Invoke(10);
-                    wc.DownloadFile(new Uri(downloadUrl), newExePath);
+                    wc.DownloadFile(new Uri(AppendCacheBuster(downloadUrl)), newExePath);
                     progressCallback?.Invoke(100);
                 }
 
@@ -2758,9 +2807,10 @@ del ""%~f0"" >nul 2>&1
                 logCallback?.Invoke($"[OTA PACKAGE] Starting Over-The-Air download from {packageUrl}...");
 
                 string tempZip = Path.Combine(Path.GetTempPath(), "EVedhika_OTA_Package.zip");
-                using (WebClient wc = new WebClient())
+                using (WebClient wc = new TimeoutWebClient(60000))
                 {
-                    wc.Headers[HttpRequestHeader.UserAgent] = "e-Vedhika-OTA-Agent/1.0";
+                    wc.Headers[HttpRequestHeader.UserAgent] = "e-Vedhika-OTA-Agent/1.1";
+                    wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
                     if (progressCallback != null)
                     {
                         wc.DownloadProgressChanged += delegate(object s, DownloadProgressChangedEventArgs e)
@@ -2768,7 +2818,7 @@ del ""%~f0"" >nul 2>&1
                             progressCallback(e.ProgressPercentage);
                         };
                     }
-                    wc.DownloadFile(new Uri(packageUrl), tempZip);
+                    wc.DownloadFile(new Uri(AppendCacheBuster(packageUrl)), tempZip);
                 }
 
                 logCallback?.Invoke("[OTA PACKAGE] Download completed. Extracting to 'installers/' folder...");

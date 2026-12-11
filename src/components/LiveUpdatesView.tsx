@@ -23,11 +23,23 @@ export const LiveUpdatesView: React.FC = () => {
   const fetchVersionConfig = async () => {
     try {
       setSyncing(true);
-      const res = await fetch('/api/version?t=' + Date.now());
-      if (res.ok) {
-        const data = await res.json();
-        setVersionConfig(data);
-        setLastSyncTime(new Date().toLocaleTimeString());
+      const urls = [
+        `https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=${Date.now()}`,
+        `/api/version?t=${Date.now()}`,
+        `/version.json?t=${Date.now()}`
+      ];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && (data.latestVersion || data.latestResourceBuild)) {
+              setVersionConfig(data);
+              setLastSyncTime(new Date().toLocaleTimeString());
+              break;
+            }
+          }
+        } catch {}
       }
     } catch (e) {
       console.warn('Failed to fetch version config');
@@ -52,6 +64,7 @@ export const LiveUpdatesView: React.FC = () => {
 
       const res = await fetch('/api/version', {
         method: 'POST',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           latestResourceBuild: currentBuild,
@@ -167,7 +180,7 @@ export const LiveUpdatesView: React.FC = () => {
                 </button>
                 <div className="flex flex-col">
                   <span className="text-[9px] text-slate-500 uppercase font-black tracking-tighter">Last Patch Broadcast</span>
-                  <span className="text-[10px] text-cyan-400 font-mono">{versionConfig?.resourceBuildDate || '2026-10-21'}</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">{versionConfig?.resourceBuildDate || '2026-12-11'}</span>
                 </div>
               </div>
             </div>
@@ -208,7 +221,7 @@ export const LiveUpdatesView: React.FC = () => {
               <div>
                 <p className="text-[10px] font-bold text-slate-900">System Ready</p>
                 <p className="text-[9px] text-slate-500 leading-tight mt-0.5">Central deployment server initialized and listening for telemetry.</p>
-                <p className="text-[8px] text-slate-400 font-mono mt-1">Oct 21, 2026</p>
+                <p className="text-[8px] text-slate-400 font-mono mt-1">Dec 11, 2026</p>
               </div>
             </div>
           </div>

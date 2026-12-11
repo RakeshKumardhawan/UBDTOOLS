@@ -1776,6 +1776,11 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         public TimeoutWebClient(int timeoutMs = 4000)
         {
             _timeoutMs = timeoutMs;
+            try
+            {
+                this.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+            }
+            catch { }
         }
 
         protected override System.Net.WebRequest GetWebRequest(Uri address)
@@ -1784,6 +1789,11 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             if (request != null)
             {
                 request.Timeout = _timeoutMs;
+                try
+                {
+                    request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+                }
+                catch { }
                 System.Net.HttpWebRequest httpRequest = request as System.Net.HttpWebRequest;
                 if (httpRequest != null)
                 {

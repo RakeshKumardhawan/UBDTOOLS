@@ -12,6 +12,7 @@ export interface UpdateCheckResult {
   hasUpdate: boolean;
   currentVersion: string;
   latestVersion: string;
+  latestResourceBuild?: string;
   downloadUrl: string;
   releaseNotes?: string;
   updateRequired?: boolean;
@@ -355,15 +356,37 @@ export function syncAllResources(): ResourceManifest {
   return newManifest;
 }
 
+function withCacheBuster(url: string): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}t=${Date.now()}`;
+}
+
+export function compareResourceBuilds(buildA: string, buildB: string): number {
+  const a = String(buildA || '').trim();
+  const b = String(buildB || '').trim();
+  if (a.toLowerCase() === b.toLowerCase()) return 0;
+  if (!a) return -1;
+  if (!b) return 1;
+  const numsA = (a.match(/\d+/g) || []).map(n => parseInt(n, 10));
+  const numsB = (b.match(/\d+/g) || []).map(n => parseInt(n, 10));
+  const maxLen = Math.max(numsA.length, numsB.length);
+  for (let i = 0; i < maxLen; i++) {
+    const va = numsA[i] ?? 0;
+    const vb = numsB[i] ?? 0;
+    if (va !== vb) return va > vb ? 1 : -1;
+  }
+  return a.localeCompare(b);
+}
+
 /**
  * Checks for component / resource manifest updates from remote endpoints
  */
 export async function checkResourceManifestUpdates(customUrl?: string): Promise<ResourceManifest> {
   const localManifest = getLocalResourceManifest();
   const candidateUrls = customUrl ? [customUrl] : [
+    'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json',
     '/api/version',
-    '/version.json',
-    'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json'
+    '/version.json'
   ];
 
   try {
@@ -371,7 +394,7 @@ export async function checkResourceManifestUpdates(customUrl?: string): Promise<
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 3500);
-        const res = await fetch(url, { cache: 'no-cache', signal: controller.signal });
+        const res = await fetch(withCacheBuster(url), { cache: 'no-store', signal: controller.signal });
         clearTimeout(timeoutId);
 
         if (res.ok) {
@@ -452,8 +475,8 @@ export async function checkForUpdates(
   const resourceManifest = await checkResourceManifestUpdates(customUrl);
 
   const candidateUrls = customUrl ? [customUrl] : [
-    '/api/version',
     'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json',
+    '/api/version',
     'https://api.github.com/repos/RakeshKumardhawan/UBDTOOLS/releases/latest',
     '/version.json'
   ];
@@ -463,7 +486,7 @@ export async function checkForUpdates(
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 3500);
-        const res = await fetch(url, { cache: 'no-cache', signal: controller.signal });
+        const res = await fetch(withCacheBuster(url), { cache: 'no-store', signal: controller.signal });
         clearTimeout(timeoutId);
 
         const contentType = res.headers.get('content-type') || '';
@@ -500,13 +523,16 @@ export async function checkForUpdates(
 
           const latestWeight = parseVersionWeight(latestVer);
           const currentWeight = parseVersionWeight(currentVer);
-          const hasUpdate = latestWeight > currentWeight;
+          const remoteBuild = String(rawData.latestResourceBuild || rawData.resourceBuild || '');
+          const isNewerBuild = Boolean(remoteBuild && compareResourceBuilds(remoteBuild, LOCAL_BUILD_VERSION) > 0);
+          const hasUpdate = latestWeight > currentWeight || isNewerBuild;
 
           return {
             hasUpdate,
             currentVersion: currentVer,
             latestVersion: latestVer,
-            downloadUrl: downloadUrl || 'https://www.e-vedhika.in/EVedhikaUBDDeploymentTool_CSharp_Solution.zip',
+            latestResourceBuild: remoteBuild || LOCAL_BUILD_VERSION,
+            downloadUrl: downloadUrl || 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.1.exe',
             releaseNotes: releaseNotes || 'Includes latest UBD Telangana configuration and DSC token fixes.',
             updateRequired: rawData.updateRequired || false,
             resourceManifest
@@ -522,7 +548,8 @@ export async function checkForUpdates(
     hasUpdate: false,
     currentVersion: currentVer,
     latestVersion: currentVer,
-    downloadUrl: 'https://www.e-vedhika.in/EVedhikaUBDDeploymentTool_CSharp_Solution.zip',
+    latestResourceBuild: LOCAL_BUILD_VERSION,
+    downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.1.1.exe',
     releaseNotes: 'You are using the latest stable version.',
     resourceManifest
   };
@@ -553,7 +580,7 @@ export function downloadRequiredPatchesOnly(): SelectivePatchDownloadResult {
 
   const activeTargets = targets.length > 0 ? targets : currentManifest.resources;
 
-  const fullInstallerSizeBytes = 8.5 * 1024 * 1024; // ~8.5 MB full exe
+  const fullInstallerSizeBytes = 136.1 * 1024 * 1024; // ~136.1 MB full exe
   const downloadedBytes = activeTargets.reduce((acc, r) => acc + (r.sizeBytes || 8500), 0);
   const savedBytes = Math.max(0, fullInstallerSizeBytes - downloadedBytes);
 
@@ -641,9 +668,9 @@ export async function checkForOtaUpdates(
   customManifestUrl?: string
 ): Promise<OtaCheckResult> {
   const candidateUrls = customManifestUrl ? [customManifestUrl] : [
+    'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json',
     '/api/version',
-    '/version.json',
-    'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json'
+    '/version.json'
   ];
 
   const nowStr = new Date().toLocaleTimeString();
@@ -652,7 +679,7 @@ export async function checkForOtaUpdates(
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(url, { cache: 'no-cache', signal: controller.signal });
+      const res = await fetch(withCacheBuster(url), { cache: 'no-store', signal: controller.signal });
       clearTimeout(timeoutId);
 
       if (res.ok) {
@@ -662,10 +689,10 @@ export async function checkForOtaUpdates(
         const releaseNotes = data.releaseNotes || 'Includes latest UBD Telangana live policies, Zone 2 rules, and DSC token patches.';
         const updateUrl = data.downloadUrl || 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest';
 
-        // Compare local build version with remote build version from GitHub/Server
+        // Compare local build version numerically with remote build version from GitHub/Server
         const hasOtaUpdate = Boolean(
-          remoteBuild && 
-          remoteBuild.trim().toLowerCase() !== localBuild.trim().toLowerCase()
+          remoteBuild &&
+          compareResourceBuilds(remoteBuild, localBuild) > 0
         );
 
         return {
@@ -744,9 +771,9 @@ export async function checkWdProxKeyVersion(
   const candidateUrls = customManifestUrl
     ? [customManifestUrl]
     : [
+        'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json',
         '/api/version',
-        '/version.json',
-        'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json'
+        '/version.json'
       ];
 
   const nowStr = new Date().toLocaleTimeString();
@@ -755,7 +782,7 @@ export async function checkWdProxKeyVersion(
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(url, { cache: 'no-cache', signal: controller.signal });
+      const res = await fetch(withCacheBuster(url), { cache: 'no-store', signal: controller.signal });
       clearTimeout(timeoutId);
 
       if (res.ok) {

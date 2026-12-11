@@ -832,7 +832,7 @@ namespace EVedhikaUBDDeploymentTool
                     ThreadPool.QueueUserWorkItem(delegate {
                         string[] testUrls = new string[] {
                             "https://firestore.googleapis.com",
-                            "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json"
+                            "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=" + DateTime.UtcNow.Ticks
                         };
                         bool reachable = false;
                         string msg = "";
@@ -842,6 +842,8 @@ namespace EVedhikaUBDDeploymentTool
                                 var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(testUrl);
                                 request.Method = "HEAD";
                                 request.Timeout = 5000;
+                                request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+                                request.Headers[System.Net.HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
                                 request.Proxy = System.Net.WebRequest.GetSystemWebProxy();
                                 if (request.Proxy != null) request.Proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
                                 using (var response = (System.Net.HttpWebResponse)request.GetResponse()) {
@@ -1191,7 +1193,7 @@ namespace EVedhikaUBDDeploymentTool
                                     lblUpdateStatus.Visible = true;
                                     lblUpdateStatus.Text = updateInfo.IsDeltaPatch
                                         ? $"⚡ Patch Work Available: Build {updateInfo.LatestResourceBuild} ({updateInfo.DownloadSize})"
-                                        : $"Update Available: {updateInfo.LatestVersion}";
+                                        : $"Update Available: {updateInfo.LatestVersion} ({updateInfo.LatestResourceBuild})";
                                 });
 
                                 if (updateInfo.IsSilent)
@@ -1220,7 +1222,7 @@ namespace EVedhikaUBDDeploymentTool
                                     {
                                         if (this.IsDisposed || retryUpdateInfo == null || !retryUpdateInfo.IsUpdateAvailable) return;
                                         lblUpdateStatus.Visible = true;
-                                        lblUpdateStatus.Text = $"Update Available: {retryUpdateInfo.LatestVersion}";
+                                        lblUpdateStatus.Text = $"Update Available: {retryUpdateInfo.LatestVersion} ({retryUpdateInfo.LatestResourceBuild})";
                                         if (retryUpdateInfo.IsSilent)
                                         {
                                             AutoUpdateEngine.ShowInteractiveUpdateDialog(
@@ -3652,6 +3654,11 @@ namespace EVedhikaUBDDeploymentTool
 
                     if (info.IsUpdateAvailable)
                     {
+                        if (lblUpdateStatus != null)
+                        {
+                            lblUpdateStatus.Visible = true;
+                            lblUpdateStatus.Text = $"Update Available: {info.LatestVersion} ({info.LatestResourceBuild})";
+                        }
                         AutoUpdateEngine.ShowInteractiveUpdateDialog(
                             this,
                             info,
@@ -3675,6 +3682,7 @@ namespace EVedhikaUBDDeploymentTool
                     }
                     else
                     {
+                        if (lblUpdateStatus != null) lblUpdateStatus.Visible = false;
                         AutoUpdateEngine.ShowSoftwareStatusDialog(this, info);
                     }
                 });
@@ -3896,6 +3904,11 @@ namespace EVedhikaUBDDeploymentTool
                             {
                                 try
                                 {
+                                    if (lblUpdateStatus != null)
+                                    {
+                                        lblUpdateStatus.Visible = true;
+                                        lblUpdateStatus.Text = $"Update Available: {otaInfo.LatestVersion} ({otaInfo.LatestResourceBuild})";
+                                    }
                                     if (trayNotifyIcon != null)
                                     {
                                         trayNotifyIcon.ShowBalloonTip(

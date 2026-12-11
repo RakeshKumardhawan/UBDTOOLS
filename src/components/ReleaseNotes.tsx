@@ -28,12 +28,16 @@ export const ReleaseNotes: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const candidateUrls = ['/api/version', '/version.json'];
+      const candidateUrls = [
+        `https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=${Date.now()}`,
+        `/api/version?t=${Date.now()}`,
+        `/version.json?t=${Date.now()}`
+      ];
       let versionData: any = null;
 
       for (const url of candidateUrls) {
         try {
-          const res = await fetch(url);
+          const res = await fetch(url, { cache: 'no-store' });
           if (res.ok) {
             const result = await res.json();
             if (result && (result.success || result.latestVersion || result.currentVersion)) {

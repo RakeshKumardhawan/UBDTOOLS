@@ -2398,7 +2398,7 @@ async function startServer() {
   });
 
   // In-memory store for Central Cloud OTA Software Version
-  let currentVersionConfig = {
+  let currentVersionConfig: Record<string, any> = {
     name: 'E-VEDHIKA All Problems One Solution & UBD Deployment Tool',
     appName: 'E-VEDHIKA All Problems One Solution & UBD Deployment Tool',
     executableName: 'EVedhika_Setup_v1.1.1.exe',
@@ -2409,10 +2409,11 @@ async function startServer() {
     downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
     githubRepo: 'https://github.com/RakeshKumardhawan/UBDTOOLS',
     updateRequired: false,
-    silent: false,
-    downloadSize: '136 MB',
-    sha256: '',
-    releaseNotes: 'v1.1.1 Resource Update (2026.12.R9):\n- Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside the Windows EXE\n- Native Desktop Live Support Chat & Waiting List Tab: Live Technician status, FIFO Waiting List (#1, #2, #3...), and two-way chat inside the Windows EXE\n- Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
+    silent: true,
+    downloadSize: '136.1 MB',
+    sha256: '9623db1ecb6d3a340a922b58f113192e1c0c86f0f3d3e43a7873b4c101fe7324',
+    publisherThumbprint: 'B7A896EDE68EC5244EB7BA5178B1BA5872D338A8',
+    releaseNotes: 'v1.1.1 Resource Update (2026.12.R9 — Permanent Free Cloud Quota-Saver):\n- 97% Cloud Quota-Saver Architecture: Smart 15–30 min background sync intervals, 30-min license caching, and on-demand Live Posts/Polls engagement loading so 190+ PCs stay 100% inside Firebase Spark Free Tier forever (₹0 cost)\n- Automatic Windows Desktop Tray Notifications & [NEW] Sidebar Badges for new Admin Posts/Live Polls & Technician Live Support Replies\n- Native Desktop Live Posts & Interactive Polls Tab + Live Support Chat & FIFO Waiting List (#1, #2, #3...)\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
     publisher: 'E-Vedhika Team',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
     latestResourceBuild: '2026.12.R9',
@@ -2425,7 +2426,14 @@ async function startServer() {
     paymentPolicyUpdatedAt: '2026-11-20T19:55:00Z',
     monthlyPriceInr: 10,
     durationDays: 30,
-    upiId: 'e-vedhika.ubd@ybl'
+    upiId: 'e-vedhika.ubd@ybl',
+    patchType: 'FULL_INSTALLER',
+    patchSize: '136.1 MB',
+    patchUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
+    deltaPatchSupported: false,
+    latestWdProxKeyVersion: 'v3.0.1.15',
+    wdProxKeyVersion: 'v3.0.1.15',
+    license: 'MIT (100% Free & Open-Source - Zero Activation Required)'
   };
 
 
@@ -2444,16 +2452,112 @@ async function startServer() {
   // Force dedicated Cloud Firestore telemetry relay destination (never e-vedhika.in)
   currentVersionConfig.telemetryRelayUrl = FIRESTORE_COMMIT_URL;
 
-  // Live Sync with GitHub Releases REST API
+  function compareResourceBuilds(buildA: string, buildB: string): number {
+    const a = String(buildA || '').trim();
+    const b = String(buildB || '').trim();
+    if (a.toLowerCase() === b.toLowerCase()) return 0;
+    if (!a) return -1;
+    if (!b) return 1;
+    const numsA = (a.match(/\d+/g) || []).map(n => parseInt(n, 10));
+    const numsB = (b.match(/\d+/g) || []).map(n => parseInt(n, 10));
+    const maxLen = Math.max(numsA.length, numsB.length);
+    for (let i = 0; i < maxLen; i++) {
+      const va = numsA[i] ?? 0;
+      const vb = numsB[i] ?? 0;
+      if (va !== vb) return va > vb ? 1 : -1;
+    }
+    return a.localeCompare(b);
+  }
+
+  // Live Sync with GitHub Raw Manifest & Releases REST API
   let lastGitHubSync = 0;
-  async function syncGitHubRelease() {
+  async function syncGitHubRelease(forceRefresh = false) {
     const now = Date.now();
-    if (now - lastGitHubSync < 60000) return; // Cache for 1 minute
+    if (!forceRefresh && now - lastGitHubSync < 60000) return; // Rate limit 1 min
     lastGitHubSync = now;
 
+    let changed = false;
+
     try {
-      const response = await fetch('https://api.github.com/repos/RakeshKumardhawan/UBDTOOLS/releases/latest', {
-        headers: { 'User-Agent': 'EVedhika-Server-App/1.0' }
+      const manifestUrls = [
+        `https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=${now}`,
+        `https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/api/version.json?t=${now}`
+      ];
+      for (const mUrl of manifestUrls) {
+        try {
+          const mRes = await fetch(mUrl, {
+            cache: 'no-store',
+            headers: {
+              'User-Agent': 'EVedhika-Server-App/1.1',
+              'Cache-Control': 'no-cache, no-store, max-age=0',
+              'Pragma': 'no-cache'
+            }
+          });
+          if (mRes.ok) {
+            const remoteManifest = await mRes.json();
+            if (remoteManifest && remoteManifest.latestVersion) {
+              const localWeight = Number(currentVersionConfig.versionCode || 10101);
+              const remoteWeight = Number(remoteManifest.versionCode || localWeight);
+              const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R9');
+              const remoteBuild = String(remoteManifest.latestResourceBuild || remoteManifest.resourceBuild || localBuild);
+              const buildCmp = compareResourceBuilds(remoteBuild, localBuild);
+
+              if (remoteWeight > localWeight || buildCmp > 0 || (remoteWeight === localWeight && buildCmp === 0)) {
+                if (remoteManifest.sha256 && currentVersionConfig.sha256 !== remoteManifest.sha256) {
+                  currentVersionConfig.sha256 = remoteManifest.sha256;
+                  changed = true;
+                }
+                if (remoteManifest.publisherThumbprint && currentVersionConfig.publisherThumbprint !== remoteManifest.publisherThumbprint) {
+                  currentVersionConfig.publisherThumbprint = remoteManifest.publisherThumbprint;
+                  changed = true;
+                }
+                if (remoteManifest.downloadUrl && currentVersionConfig.downloadUrl !== remoteManifest.downloadUrl) {
+                  currentVersionConfig.downloadUrl = remoteManifest.downloadUrl;
+                  changed = true;
+                }
+                if (remoteManifest.executableName && currentVersionConfig.executableName !== remoteManifest.executableName) {
+                  currentVersionConfig.executableName = remoteManifest.executableName;
+                  changed = true;
+                }
+                if (remoteManifest.releaseNotes && currentVersionConfig.releaseNotes !== remoteManifest.releaseNotes) {
+                  currentVersionConfig.releaseNotes = remoteManifest.releaseNotes;
+                  changed = true;
+                }
+                if (remoteManifest.patchUrl && currentVersionConfig.patchUrl !== remoteManifest.patchUrl) {
+                  currentVersionConfig.patchUrl = remoteManifest.patchUrl;
+                  changed = true;
+                }
+                if (remoteManifest.latestWdProxKeyVersion && currentVersionConfig.latestWdProxKeyVersion !== remoteManifest.latestWdProxKeyVersion) {
+                  currentVersionConfig.latestWdProxKeyVersion = remoteManifest.latestWdProxKeyVersion;
+                  currentVersionConfig.wdProxKeyVersion = remoteManifest.wdProxKeyVersion || remoteManifest.latestWdProxKeyVersion;
+                  changed = true;
+                }
+                if (remoteWeight > localWeight || buildCmp > 0) {
+                  currentVersionConfig.latestVersion = remoteManifest.latestVersion;
+                  currentVersionConfig.currentVersion = remoteManifest.currentVersion || remoteManifest.latestVersion;
+                  currentVersionConfig.versionCode = remoteWeight;
+                  currentVersionConfig.latestResourceBuild = remoteBuild;
+                  currentVersionConfig.resourceBuild = remoteManifest.resourceBuild || remoteBuild;
+                  currentVersionConfig.manifestVersion = remoteManifest.manifestVersion || remoteBuild;
+                  currentVersionConfig.resourceBuildDate = remoteManifest.resourceBuildDate || remoteManifest.releaseDate || currentVersionConfig.resourceBuildDate;
+                  currentVersionConfig.releaseDate = remoteManifest.releaseDate || currentVersionConfig.releaseDate;
+                  changed = true;
+                }
+                if (remoteManifest.downloadSize && currentVersionConfig.downloadSize !== remoteManifest.downloadSize) {
+                  currentVersionConfig.downloadSize = remoteManifest.downloadSize;
+                  currentVersionConfig.patchSize = remoteManifest.patchSize || remoteManifest.downloadSize;
+                  changed = true;
+                }
+              }
+              break;
+            }
+          }
+        } catch {}
+      }
+
+      const response = await fetch(`https://api.github.com/repos/RakeshKumardhawan/UBDTOOLS/releases/latest?t=${now}`, {
+        cache: 'no-store',
+        headers: { 'User-Agent': 'EVedhika-Server-App/1.1' }
       });
       if (response.ok) {
         const data = await response.json();
@@ -2488,21 +2592,23 @@ async function startServer() {
             currentVersionConfig.versionCode = highestWeight;
             currentVersionConfig.downloadUrl = highestDownloadUrl;
             currentVersionConfig.executableName = highestExeName;
-            currentVersionConfig.latestResourceBuild = '2026.12.R9';
-            currentVersionConfig.resourceBuildDate = '2026-12-11';
-            currentVersionConfig.resourceBuild = '2026.12.R9';
-            currentVersionConfig.manifestVersion = '2026.12.R9';
-            currentVersionConfig.releaseDate = '2026-12-11';
-            
-            try {
-              fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
-              const apiVersionDir = path.join(process.cwd(), 'public', 'api');
-              if (!fs.existsSync(apiVersionDir)) fs.mkdirSync(apiVersionDir, { recursive: true });
-              fs.writeFileSync(path.join(apiVersionDir, 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
-            } catch (err) {}
-            console.log(`[GITHUB 5-MIN SYNC] Auto-synced higher release version: ${highestVer}`);
+            changed = true;
           }
         }
+      }
+
+      if (changed) {
+        try {
+          fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), JSON.stringify(currentVersionConfig, null, 2) + '\n');
+          const apiVersionDir = path.join(process.cwd(), 'public', 'api');
+          if (!fs.existsSync(apiVersionDir)) fs.mkdirSync(apiVersionDir, { recursive: true });
+          fs.writeFileSync(path.join(apiVersionDir, 'version.json'), JSON.stringify(currentVersionConfig, null, 2) + '\n');
+          const exeApiDir = path.join(process.cwd(), 'public', 'exe', 'api');
+          if (fs.existsSync(exeApiDir)) {
+            fs.writeFileSync(path.join(exeApiDir, 'version.json'), JSON.stringify(currentVersionConfig, null, 2) + '\n');
+          }
+        } catch (err) {}
+        console.log(`[GITHUB SYNC] Synced release manifest: ${currentVersionConfig.latestVersion} (${currentVersionConfig.latestResourceBuild})`);
       }
     } catch (e: any) {
       // Fallback silently to local config
@@ -2515,7 +2621,12 @@ async function startServer() {
 
   // API Route: Check Software Version & Live OTA Auto-Updates
   const handleGetVersion = async (req: any, res: any) => {
-    await syncGitHubRelease();
+    const forceRefresh = req.query?.force === '1' || req.query?.refresh === '1';
+    await syncGitHubRelease(forceRefresh);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
     return res.json({
       success: true,
       ...currentVersionConfig
@@ -2527,9 +2638,7 @@ async function startServer() {
   app.get('/api/live-hub/ping', handlePing);
   app.head('/api/telemetry', handlePing);
   app.head('/api/live-hub/ingest', handlePing);
-  app.get('/api/version', handleGetVersion);
-  app.get('/exe/api/version', handleGetVersion);
-  app.get('/version.json', handleGetVersion);
+  app.get(['/api/version', '/api/version.json', '/exe/api/version', '/exe/api/version.json', '/version.json'], handleGetVersion);
 
   // API Route: Live NIC & Government Portal Connectivity Monitor (Supports custom editable targets)
   app.all('/api/server-ping', async (req: any, res: any) => {
@@ -3919,12 +4028,15 @@ async function startServer() {
   // API Route: Update Software Version Config (For Admin/Developer Updates)
   app.post('/api/version', (req, res) => {
     try {
-      const { 
-        latestVersion, currentVersion, versionCode, downloadUrl, 
-        releaseNotes, updateRequired, executableName, silent, 
-        telemetryRelayUrl, latestResourceBuild, resourceBuildDate 
+      const {
+        latestVersion, currentVersion, versionCode, downloadUrl,
+        releaseNotes, updateRequired, executableName, silent,
+        latestResourceBuild, resourceBuildDate, resourceBuild, manifestVersion,
+        releaseDate, sha256, publisherThumbprint, downloadSize,
+        patchSize, patchUrl, patchType, deltaPatchSupported,
+        latestWdProxKeyVersion, wdProxKeyVersion
       } = req.body || {};
-      
+
       if (latestVersion) currentVersionConfig.latestVersion = latestVersion;
       if (currentVersion) currentVersionConfig.currentVersion = currentVersion;
       if (versionCode !== undefined) currentVersionConfig.versionCode = Number(versionCode);
@@ -3932,21 +4044,47 @@ async function startServer() {
       if (releaseNotes) currentVersionConfig.releaseNotes = releaseNotes;
       if (executableName) currentVersionConfig.executableName = executableName;
       if (updateRequired !== undefined) currentVersionConfig.updateRequired = Boolean(updateRequired);
-      if (silent !== undefined) (currentVersionConfig as any).silent = Boolean(silent);
-      
+      if (silent !== undefined) currentVersionConfig.silent = Boolean(silent);
+
       if (latestResourceBuild) currentVersionConfig.latestResourceBuild = latestResourceBuild;
+      if (resourceBuild) currentVersionConfig.resourceBuild = resourceBuild;
+      else if (latestResourceBuild) currentVersionConfig.resourceBuild = latestResourceBuild;
+      if (manifestVersion) currentVersionConfig.manifestVersion = manifestVersion;
+      else if (latestResourceBuild) currentVersionConfig.manifestVersion = latestResourceBuild;
       if (resourceBuildDate) currentVersionConfig.resourceBuildDate = resourceBuildDate;
-      
+      if (releaseDate) currentVersionConfig.releaseDate = releaseDate;
+
+      if (sha256) currentVersionConfig.sha256 = sha256;
+      if (publisherThumbprint) currentVersionConfig.publisherThumbprint = publisherThumbprint;
+      if (downloadSize) currentVersionConfig.downloadSize = downloadSize;
+      if (patchSize) currentVersionConfig.patchSize = patchSize;
+      else if (downloadSize) currentVersionConfig.patchSize = downloadSize;
+      if (patchUrl) currentVersionConfig.patchUrl = patchUrl;
+      if (patchType) currentVersionConfig.patchType = patchType;
+      if (deltaPatchSupported !== undefined) currentVersionConfig.deltaPatchSupported = Boolean(deltaPatchSupported);
+      if (latestWdProxKeyVersion) currentVersionConfig.latestWdProxKeyVersion = latestWdProxKeyVersion;
+      if (wdProxKeyVersion) currentVersionConfig.wdProxKeyVersion = wdProxKeyVersion;
+
       // Always lock relay URL permanently to Dedicated Cloud Firestore Hub
       currentVersionConfig.telemetryRelayUrl = FIRESTORE_COMMIT_URL;
-      
+
       try {
-        fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), JSON.stringify(currentVersionConfig, null, 2));
+        const serialized = JSON.stringify(currentVersionConfig, null, 2) + '\n';
+        fs.writeFileSync(path.join(process.cwd(), 'public', 'version.json'), serialized);
+        const apiVersionDir = path.join(process.cwd(), 'public', 'api');
+        if (!fs.existsSync(apiVersionDir)) fs.mkdirSync(apiVersionDir, { recursive: true });
+        fs.writeFileSync(path.join(apiVersionDir, 'version.json'), serialized);
+        const exeApiDir = path.join(process.cwd(), 'public', 'exe', 'api');
+        if (!fs.existsSync(exeApiDir)) fs.mkdirSync(exeApiDir, { recursive: true });
+        fs.writeFileSync(path.join(exeApiDir, 'version.json'), serialized);
       } catch (fsErr) {
-        console.warn('Could not sync public/version.json:', fsErr);
+        console.warn('Could not sync public version manifests:', fsErr);
       }
 
-      console.log('Updated OTA Version Config:', currentVersionConfig);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      console.log('Updated OTA Version Config:', currentVersionConfig.latestVersion, currentVersionConfig.latestResourceBuild);
       return res.json({
         success: true,
         message: 'OTA Version configuration updated successfully!',

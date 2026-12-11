@@ -36,7 +36,7 @@ import { AdminPortalView } from './components/AdminPortalView';
 import { LiveSupportChatWidget } from './components/LiveSupportChatWidget';
 import { ServiceStateWizard, SetupRegistrationData } from './components/ServiceStateWizard';
 import { ToastProvider, useToast } from './components/Toast';
-import { checkForUpdates, CURRENT_APP_VERSION } from './utils/updateEngine';
+import { checkForUpdates, CURRENT_APP_VERSION, LOCAL_BUILD_VERSION, compareResourceBuilds } from './utils/updateEngine';
 import { SendDeploymentSummaryToTelegram } from './utils/telegram';
 import { getDeviceHardwareIdentity } from './utils/hardwareIdentity';
 import { resolveRouteFromLocation } from './utils/urlRouting';
@@ -232,17 +232,17 @@ function MainAppContent() {
       try {
         const baseUrl = import.meta.env.BASE_URL || '/';
         const candidateUrls = [
-          `${baseUrl}version.json`,
-          '/api/version',
-          'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json'
+          `https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=${Date.now()}`,
+          `/api/version?t=${Date.now()}`,
+          `${baseUrl}version.json?t=${Date.now()}`
         ];
 
         let remoteData: any = null;
         for (const url of candidateUrls) {
           try {
-            const res = await fetch(url, { cache: 'no-cache' });
+            const res = await fetch(url, { cache: 'no-store' });
             const cType = res.headers.get('content-type') || '';
-            if (res.ok && (cType.includes('application/json') || url.endsWith('.json'))) {
+            if (res.ok && (cType.includes('application/json') || url.includes('.json'))) {
               remoteData = await res.json();
               if (remoteData) break;
             }
@@ -252,7 +252,7 @@ function MainAppContent() {
         if (!remoteData) return;
 
         const latestVersion = remoteData.latestVersion || remoteData.currentVersion || CURRENT_APP_VERSION;
-        const latestBuild = remoteData.latestResourceBuild || remoteData.resourceBuild || '2026.11.10.R2';
+        const latestBuild = remoteData.latestResourceBuild || remoteData.resourceBuild || LOCAL_BUILD_VERSION;
 
         // Save latest version & build to localStorage as requested
         localStorage.setItem('evedhika_latest_version', latestVersion);
@@ -270,11 +270,12 @@ function MainAppContent() {
 
         const currentWeight = parseVer(CURRENT_APP_VERSION);
         const remoteWeight = parseVer(latestVersion);
+        const isNewerBuild = compareResourceBuilds(latestBuild, LOCAL_BUILD_VERSION) > 0;
 
-        // Notify user via toast if current version is behind the remote version
-        if (remoteWeight > currentWeight) {
+        // Notify user via toast if current version or resource build is behind remote
+        if (remoteWeight > currentWeight || isNewerBuild) {
           showInfo(
-            `Update Notice: A newer version (${latestVersion}) is available! Your current version is ${CURRENT_APP_VERSION}.`,
+            `Update Notice: A newer build (${latestVersion} • ${latestBuild}) is available! Your current build is ${CURRENT_APP_VERSION} (${LOCAL_BUILD_VERSION}).`,
             'Version Update Available'
           );
         }

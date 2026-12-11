@@ -11,7 +11,7 @@ import {
   Info,
   Clock
 } from 'lucide-react';
-import { checkForUpdates, CURRENT_APP_VERSION, UpdateCheckResult, downloadRequiredPatchesOnly, getLocalResourceManifest } from '../utils/updateEngine';
+import { checkForUpdates, CURRENT_APP_VERSION, LOCAL_BUILD_VERSION, UpdateCheckResult, downloadRequiredPatchesOnly } from '../utils/updateEngine';
 import { UpdateAvailableModal } from './UpdateAvailableModal';
 import { useToast } from './Toast';
 
@@ -27,6 +27,7 @@ export const SoftwareVersionCard: React.FC<SoftwareVersionCardProps> = ({
   const { showSuccess, showInfo, showError } = useToast();
   const [currentVersion, setCurrentVersion] = useState<string>(CURRENT_APP_VERSION);
   const [latestVersion, setLatestVersion] = useState<string>(CURRENT_APP_VERSION);
+  const [latestBuild, setLatestBuild] = useState<string>(LOCAL_BUILD_VERSION);
   const [hasUpdate, setHasUpdate] = useState<boolean>(false);
   const [downloadUrl, setDownloadUrl] = useState<string>(`https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_${CURRENT_APP_VERSION}.exe`);
   const [releaseNotes, setReleaseNotes] = useState<string>('');
@@ -52,6 +53,7 @@ export const SoftwareVersionCard: React.FC<SoftwareVersionCardProps> = ({
       setCurrentVersion(res.currentVersion || CURRENT_APP_VERSION);
       const targetLatest = res.latestVersion || CURRENT_APP_VERSION;
       setLatestVersion(targetLatest);
+      if (res.latestResourceBuild) setLatestBuild(res.latestResourceBuild);
       const updateFlag = res.hasUpdate || (targetLatest !== currentVersion);
       setHasUpdate(updateFlag);
       if (res.downloadUrl) setDownloadUrl(res.downloadUrl);
@@ -172,7 +174,7 @@ export const SoftwareVersionCard: React.FC<SoftwareVersionCardProps> = ({
           <div className="p-3 bg-[#13141A] rounded-xl border border-white/5 space-y-1">
             <span className="text-[10px] text-slate-400 block uppercase">Current Version</span>
             <div className="text-sm font-bold text-cyan-300 flex items-center justify-between">
-              <span>{currentVersion}</span>
+              <span>{currentVersion} ({LOCAL_BUILD_VERSION})</span>
               <span className="text-[10px] text-emerald-400 font-normal">Installed & Active</span>
             </div>
           </div>
@@ -180,9 +182,9 @@ export const SoftwareVersionCard: React.FC<SoftwareVersionCardProps> = ({
           <div className="p-3 bg-[#13141A] rounded-xl border border-white/5 space-y-1">
             <span className="text-[10px] text-slate-400 block uppercase">Latest Version</span>
             <div className="text-sm font-bold text-emerald-400 flex items-center justify-between">
-              <span>{latestVersion}</span>
+              <span>{latestVersion} ({latestBuild})</span>
               <span className={`text-[10px] ${hasUpdate ? 'text-amber-400 font-bold animate-bounce' : 'text-slate-400'}`}>
-                {hasUpdate ? `🚀 Build ${latestVersion} Ready` : 'Latest'}
+                {hasUpdate ? `🚀 Build ${latestBuild} Ready` : 'Latest'}
               </span>
             </div>
           </div>

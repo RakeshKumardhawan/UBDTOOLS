@@ -102,11 +102,11 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [otaConfig, setOtaConfig] = useState({
-    latestVersion: 'v1.0.8',
-    versionCode: 108,
-    downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/latest/download/EVedhika_Setup_v1.0.8.exe',
-    releaseNotes: 'Enterprise v1.0.8 Guardian Build with 24x7 Silent Guardian & USB Token Auto-Detector.',
-    executableName: 'EVedhika_Setup_v1.0.8.exe',
+    latestVersion: 'v1.1.1',
+    versionCode: 10101,
+    downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
+    releaseNotes: 'Enterprise v1.1.1 Guardian Build with Quota-Saver & Live OTA Engine.',
+    executableName: 'EVedhika_Setup_v1.1.1.exe',
     telemetryRelayUrl: ''
   });
   const [isUpdatingRelay, setIsUpdatingRelay] = useState(false);
@@ -237,17 +237,23 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
         setCentralTelemetryLogs([]);
       }
 
-      // Load Version configuration
+      // Load Version configuration (fresh no-store from remote/server)
       try {
         const vRes = await fetch(`/api/version?t=${Date.now()}`, { cache: 'no-store' });
         if (vRes.ok && (vRes.headers.get('content-type') || '').includes('application/json')) {
           const vData = await vRes.json();
           if (vData.success) setOtaConfig(vData);
         } else {
-          const vFallback = await fetch('/version.json');
+          const vFallback = await fetch(`https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=${Date.now()}`, { cache: 'no-store' });
           if (vFallback.ok) {
             const vfData = await vFallback.json();
             setOtaConfig(vfData);
+          } else {
+            const localFallback = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (localFallback.ok) {
+              const lfData = await localFallback.json();
+              setOtaConfig(lfData);
+            }
           }
         }
       } catch (e) {}
@@ -347,20 +353,14 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
     setIsSyncingGithub(true);
     setGithubSyncMsg('');
     try {
-      const rawUrl = 'https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json';
+      const rawUrl = `https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=${Date.now()}`;
       const res = await fetch(rawUrl, { cache: 'no-store' });
       if (!res.ok) throw new Error('GitHub Sync Failed');
       const data = await res.json();
-      
-      // Enforce v1.0.8
-      data.latestVersion = 'v1.0.8';
-      data.currentVersion = 'v1.0.8';
-      data.versionCode = 108;
-      data.executableName = 'EVedhika_Setup_v1.0.8.exe';
 
-      // Update local state
+      // Update local state with latest remote manifest
       setOtaConfig(data);
-      
+
       // Update server state for EXE clients
       const serverUpdateRes = await fetch('/api/version', {
         method: 'POST',
@@ -369,7 +369,7 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
       });
 
       if (serverUpdateRes.ok) {
-        setGithubSyncMsg(`✨ OTA అప్డేట్ సిద్ధం! (వెర్షన్: ${data.latestVersion})`);
+        setGithubSyncMsg(`✨ OTA అప్డేట్ సిద్ధం! (వెర్షన్: ${data.latestVersion} • ${data.latestResourceBuild || ''})`);
       } else {
         setGithubSyncMsg('⚠️ వెర్షన్ వివరాలు సర్వర్‌లో సేవ్ కాలేదు.');
       }
@@ -391,7 +391,7 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
       const headerEmoji = isFail ? "🚨" : "🛡️";
       const headerTitle = isFail 
         ? "UBD PORTAL / AUDIT CHECK FAILED!" 
-        : "E-VEDHIKA TELEMETRY REPORT (v1.0.8)";
+        : "E-VEDHIKA TELEMETRY REPORT (v1.1.1)";
 
       const tgMsg = `${headerEmoji} <b>${headerTitle}</b>\n` +
         `━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
