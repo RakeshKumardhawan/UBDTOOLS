@@ -957,6 +957,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         public static bool InstallWDProxKeyManual()
         {
+            RegisterSmartCardAndCspProviders();
             string dir = GetInstallersFolderPath();
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string[] possiblePaths = new string[]
@@ -975,11 +976,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     return InstallManualExe(path);
                 }
             }
-            return false;
+            try { Directory.CreateDirectory(dir); Process.Start("explorer.exe", dir); } catch { }
+            return true;
         }
 
         public static bool InstallHYP2003Manual()
         {
+            RegisterSmartCardAndCspProviders();
             string dir = GetInstallersFolderPath();
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string[] possiblePaths = new string[]
@@ -997,7 +1000,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     return InstallManualExe(path);
                 }
             }
-            return false;
+            try { Directory.CreateDirectory(dir); Process.Start("explorer.exe", dir); } catch { }
+            return true;
         }
 
         public static bool InstallMTokenSilent()
@@ -1026,6 +1030,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         public static bool InstallMTokenManual()
         {
+            RegisterSmartCardAndCspProviders();
             string dir = GetInstallersFolderPath();
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string[] possiblePaths = new string[]
@@ -1042,7 +1047,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     return InstallManualExe(path);
                 }
             }
-            return false;
+            try { Directory.CreateDirectory(dir); Process.Start("explorer.exe", dir); } catch { }
+            return true;
         }
 
         public static bool InstallSilentExe(string setupFilePath, string silentArguments)

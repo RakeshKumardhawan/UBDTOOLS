@@ -587,6 +587,22 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
             <button
               type="button"
+              onClick={() => {
+                setReportSubSection('feedback');
+                switchSection('reports');
+              }}
+              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                section === 'reports' && reportSubSection === 'feedback'
+                  ? 'bg-amber-500 text-slate-950 shadow-lg ring-2 ring-amber-300/60'
+                  : 'bg-slate-900 text-amber-300 hover:text-white border border-amber-500/30'
+              }`}
+              title="Give Your Star Rating & View Operator Feedbacks"
+            >
+              <span>⭐ Ratings &amp; Feedback</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => switchSection('quick-tools')}
               className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
                 section === 'quick-tools'

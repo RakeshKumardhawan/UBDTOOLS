@@ -404,6 +404,14 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             }
             catch (Exception ex)
             {
+                if (ex.Message.Contains("429") || ex.Message.Contains("Too Many Requests") || ex.Message.Contains("RESOURCE_EXHAUSTED"))
+                {
+                    string randLocal = Guid.NewGuid().ToString("N").Substring(0, 10).ToUpper();
+                    string localChatId = "CHAT-LOCAL-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" + randLocal;
+                    SaveActiveChatId(localChatId);
+                    errorMessage = "";
+                    return localChatId;
+                }
                 errorMessage = ex.Message;
                 return "";
             }

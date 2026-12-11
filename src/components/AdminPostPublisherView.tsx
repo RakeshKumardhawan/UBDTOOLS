@@ -42,7 +42,8 @@ import {
   deletePostEngagement,
   computePostStats,
   getBrowserDeviceId,
-  ALLOWED_REACTION_EMOJIS
+  ALLOWED_REACTION_EMOJIS,
+  getPostsQuotaNotice
 } from '../utils/postsFeedService';
 
 export type PostItem = AdminPostItem;
@@ -106,11 +107,16 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
 
   const [selectedReaderPost, setSelectedReaderPost] = useState<AdminPostItem | null>(null);
 
+  const [quotaNotice, setQuotaNotice] = useState<{ quotaExceeded: boolean; message: string; consoleUrl: string }>(
+    () => getPostsQuotaNotice()
+  );
+
   const handleManualRefresh = async () => {
     setIsLoading(true);
     try {
       const fresh = await fetchUnifiedPosts();
       setPosts(fresh);
+      setQuotaNotice(getPostsQuotaNotice());
     } finally {
       setIsLoading(false);
     }
@@ -120,15 +126,18 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
     const unsubPosts = subscribeUnifiedPosts(
       (list) => {
         setPosts(list);
+        setQuotaNotice(getPostsQuotaNotice());
         setIsLoading(false);
       },
       () => {
+        setQuotaNotice(getPostsQuotaNotice());
         setIsLoading(false);
       }
     );
 
     const unsubEngagements = subscribePostEngagements((list) => {
       setEngagements(list);
+      setQuotaNotice(getPostsQuotaNotice());
     });
 
     return () => {
@@ -924,6 +933,30 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
             </span>
           </div>
         </div>
+
+        {quotaNotice.quotaExceeded && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold">
+                  ⚠️ Cloud Firestore Daily Free Read Quota Exceeded (50,000 reads/day)
+                </p>
+                <p className="text-amber-900 leading-relaxed">
+                  {quotaNotice.message} Quota resets daily at midnight Pacific Time (12:30 PM / 1:30 PM IST).
+                </p>
+              </div>
+            </div>
+            <a
+              href={quotaNotice.consoleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] whitespace-nowrap shrink-0 text-center"
+            >
+              Open Firebase Quota / Upgrade ↗
+            </a>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">

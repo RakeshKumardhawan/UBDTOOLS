@@ -12,8 +12,27 @@ import {
   limit,
   serverTimestamp,
   OperationType,
-  handleFirestoreError
+  handleFirestoreError,
+  FIREBASE_PROJECT_ID,
+  FIRESTORE_DATABASE_ID
 } from '../firebase';
+
+const FIRESTORE_QUOTA_CONSOLE_URL = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/firestore/databases/${FIRESTORE_DATABASE_ID}/data?openUpgradeDialog=true`;
+
+let lastPostsQuotaExceeded = false;
+let lastPostsQuotaMessage = '';
+
+export function getPostsQuotaNotice(): {
+  quotaExceeded: boolean;
+  message: string;
+  consoleUrl: string;
+} {
+  return {
+    quotaExceeded: lastPostsQuotaExceeded,
+    message: lastPostsQuotaMessage,
+    consoleUrl: FIRESTORE_QUOTA_CONSOLE_URL
+  };
+}
 
 export interface AdminPostItem {
   id: string;
@@ -378,7 +397,7 @@ function mergeServerAndFirestorePosts(
 }
 
 const POSTS_FS_CACHE_KEY = 'evedhika_posts_fs_cache_v1';
-const POSTS_FS_CACHE_TTL_MS = 5 * 60 * 1000; // 5-minute quota-saver cache
+const POSTS_FS_CACHE_TTL_MS = 10 * 60 * 1000; // 10-minute quota-saver cache
 let memoryPostsFsDocs: Array<{ id: string; data: any }> | null = null;
 let memoryPostsFsAt = 0;
 
@@ -414,13 +433,21 @@ async function fetchFirestorePostsCached(forceRefresh = false): Promise<Array<{ 
     const q = query(
       collection(db, 'admin_posts'),
       where('status', 'in', ['PUBLISHED', 'DELETED']),
-      limit(20)
+      limit(40)
     );
     const snap = await getDocs(q);
     const docs = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+    lastPostsQuotaExceeded = false;
+    lastPostsQuotaMessage = '';
     writeCachedPostsFsDocs(docs);
     return docs;
-  } catch (err) {
+  } catch (err: any) {
+    const errText = String(err?.message || err || '');
+    if (/quota|resource-exhausted|429/i.test(errText)) {
+      lastPostsQuotaExceeded = true;
+      lastPostsQuotaMessage =
+        'Firestore రోజువారీ ఉచిత రీడ్ కోటా (Free daily read units) పూర్తయింది — అందువల్ల క్లౌడ్ పోస్ట్‌లు & లైవ్ పోల్స్ తాత్కాలికంగా ఆగాయి. కోటా మళ్ళీ రీసెట్ అయిన తర్వాత ఆటోమేటిక్‌గా లోడ్ అవుతాయి.';
+    }
     console.warn('[PostsFeed] Firestore read fallback to cache/server/static:', err);
     return cached?.docs || [];
   }
@@ -865,7 +892,7 @@ function mergeEngagements(
 }
 
 const ENGAGEMENTS_FS_CACHE_KEY = 'evedhika_engagements_fs_cache_v1';
-const ENGAGEMENTS_FS_CACHE_TTL_MS = 5 * 60 * 1000;
+const ENGAGEMENTS_FS_CACHE_TTL_MS = 10 * 60 * 1000; // 10-minute quota-saver cache
 let memoryEngagementsFs: PostEngagementItem[] | null = null;
 let memoryEngagementsFsAt = 0;
 
@@ -909,7 +936,13 @@ async function fetchFirestoreEngagementsCached(forceRefresh = false): Promise<Po
       .filter(Boolean) as PostEngagementItem[];
     writeCachedEngagementsFs(items);
     return items;
-  } catch (err) {
+  } catch (err: any) {
+    const errText = String(err?.message || err || '');
+    if (/quota|resource-exhausted|429/i.test(errText)) {
+      lastPostsQuotaExceeded = true;
+      lastPostsQuotaMessage =
+        'Firestore రోజువారీ ఉచిత రీడ్ కోటా (Free daily read units) పూర్తయింది — లైక్స్, పోల్స్ & కామెంట్స్ లోడ్ కావడం తాత్కాలికంగా ఆగింది.';
+    }
     console.warn('[PostEngagements] Firestore read fallback to cache/server:', err);
     return cached?.items || [];
   }

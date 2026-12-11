@@ -23,7 +23,8 @@ import {
   togglePostLike,
   setPostReaction,
   castPollVote,
-  ALLOWED_REACTION_EMOJIS
+  ALLOWED_REACTION_EMOJIS,
+  getPostsQuotaNotice
 } from '../utils/postsFeedService';
 import { useToast } from './Toast';
 
@@ -45,6 +46,8 @@ export const LiveAnnouncementWidget: React.FC<LiveAnnouncementWidgetProps> = ({
   const knownPostIdsRef = React.useRef<Set<string>>(new Set());
   const initialLoadDoneRef = React.useRef(false);
 
+  const [quotaNotice, setQuotaNotice] = useState(() => getPostsQuotaNotice());
+
   useEffect(() => {
     const unsubPosts = subscribeUnifiedPosts(
       (list) => {
@@ -65,15 +68,18 @@ export const LiveAnnouncementWidget: React.FC<LiveAnnouncementWidgetProps> = ({
           }
         }
         setPosts(list);
+        setQuotaNotice(getPostsQuotaNotice());
         setIsLoading(false);
       },
       () => {
+        setQuotaNotice(getPostsQuotaNotice());
         setIsLoading(false);
       }
     );
 
     const unsubEng = subscribePostEngagements((list) => {
       setEngagements(list);
+      setQuotaNotice(getPostsQuotaNotice());
     });
 
     return () => {
@@ -117,6 +123,20 @@ export const LiveAnnouncementWidget: React.FC<LiveAnnouncementWidgetProps> = ({
           <ArrowRight className="w-3 h-3 text-indigo-200" />
         </button>
       </div>
+
+      {quotaNotice.quotaExceeded && (
+        <div className="px-3 py-2 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex flex-wrap items-center justify-between gap-2">
+          <span>⚠️ Firestore రోజువారీ రీడ్ కోటా పూర్తవడంతో పాత సేవ్ చేసిన పోస్ట్‌లు కనిపిస్తున్నాయి.</span>
+          <a
+            href={quotaNotice.consoleUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline font-bold text-amber-300 hover:text-white"
+          >
+            Quota Details ↗
+          </a>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="py-4 text-xs text-slate-400 text-center animate-pulse">

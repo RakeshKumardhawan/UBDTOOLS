@@ -332,6 +332,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                     if (!string.IsNullOrEmpty(serverBuild) && CompareResourceBuilds(serverBuild, CurrentResourceBuild) > 0)
                     {
+                        if (CompareResourceBuilds(serverBuild, ActiveResourceBuild) > 0)
+                        {
+                            ActiveResourceBuild = serverBuild;
+                        }
                         resInfo.IsNewResourceAvailable = true;
                         resInfo.ServerResourceBuild = serverBuild;
                         resInfo.Message = $"[UPDATE] Live Resource Update Applied: {serverBuild} (Seamless Background Update)";
@@ -341,10 +345,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 logCallback?.Invoke("[RESOURCE ENGINE] Syncing dynamic rules, sites.xml policies & live posts Over-The-Air (OTA)...");
 
-                var posts = GetLiveNewsFeed();
+                // Quota-Saver: background sync uses includeEngagements=false + 10-min cache (0 engagement reads)
+                var posts = GetLiveNewsFeed(false);
                 if (posts.Count > 0)
                 {
-                    logCallback?.Invoke($"[RESOURCE ENGINE] Live Posts & Announcements updated ({posts.Count} active items synced).");
+                    logCallback?.Invoke($"[RESOURCE ENGINE] Live Posts & Announcements synced ({posts.Count} active items).");
                 }
 
                 bool healed = AutoRepairEngine.PerformSelfHealingAudit(logCallback);
@@ -450,6 +455,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
             };
 
             bool fetched = false;
+            UpdateInfo bestInfo = null;
+            int bestVerWeight = -1;
+            string bestResBuild = "";
 
             foreach (string url in candidateUrls)
             {
@@ -472,6 +480,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         string dSize = "";
                         string sha256 = "";
                         string pubThumbprint = "";
+                        string serverResBuild = "";
                         int serverCode = 0;
                         bool isSilent = false;
 
@@ -484,6 +493,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             dSize = ExtractJsonValue(jsonResponse, "downloadSize");
                             sha256 = ExtractJsonValue(jsonResponse, "sha256");
                             pubThumbprint = ExtractJsonValue(jsonResponse, "publisherThumbprint");
+                            serverResBuild = ExtractJsonValue(jsonResponse, "latestResourceBuild");
+                            if (string.IsNullOrEmpty(serverResBuild)) serverResBuild = ExtractJsonValue(jsonResponse, "resourceBuild");
 
                             string vCodeStr = ExtractJsonValue(jsonResponse, "versionCode");
                             string silentStr = ExtractJsonValue(jsonResponse, "silent");
@@ -524,7 +535,6 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 latestVer = highestAssetVer;
                                 serverCode = highestAssetWeight;
                                 downloadUrl = $"https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/{highestAssetFile}";
-                                releaseNotes = "Official GitHub Release: " + latestVer;
                             }
                             else
                             {
@@ -535,86 +545,135 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     serverCode = ParseVersionToWeight(latestVer);
                                 }
                             }
-                        }
 
-                        string serverResBuild = ExtractJsonValue(jsonResponse, "latestResourceBuild");
-                        if (string.IsNullOrEmpty(serverResBuild)) serverResBuild = ExtractJsonValue(jsonResponse, "resourceBuild");
-                        if (!string.IsNullOrEmpty(serverResBuild))
-                        {
-                            if (CompareResourceBuilds(serverResBuild, CurrentResourceBuild) >= 0)
+                            string relSha, relThumb, relVer, relBuild;
+                            ParseReleaseBodySecurityMetadata(jsonResponse, out relSha, out relThumb, out relVer, out relBuild);
+                            if (string.IsNullOrEmpty(latestVer) && !string.IsNullOrEmpty(relVer)) latestVer = relVer;
+                            if (!string.IsNullOrEmpty(relBuild)) serverResBuild = relBuild;
+                            if (string.IsNullOrEmpty(serverResBuild))
                             {
-                                ActiveResourceBuild = serverResBuild;
-                                info.LatestResourceBuild = serverResBuild;
+                                string relName = ExtractJsonValue(jsonResponse, "name");
+                                var nameBuildMatch = Regex.Match(relName ?? "", @"Resource\s+Build\s+([0-9]+\.[0-9]+(?:\.[0-9]+)*\.R[0-9]+)", RegexOptions.IgnoreCase);
+                                if (nameBuildMatch.Success) serverResBuild = nameBuildMatch.Groups[1].Value.Trim();
                             }
-                            else
-                            {
-                                ActiveResourceBuild = CurrentResourceBuild;
-                                info.LatestResourceBuild = CurrentResourceBuild;
-                            }
-                        }
-                        else
-                        {
-                            ActiveResourceBuild = CurrentResourceBuild;
-                            info.LatestResourceBuild = CurrentResourceBuild;
+                            if (IsValidSha256Hex(relSha)) sha256 = relSha;
+                            if (!string.IsNullOrEmpty(relThumb)) pubThumbprint = relThumb;
+
+                            var sizeMatch = Regex.Match(jsonResponse, @"Installer\s+Size\s*:\s*`?([0-9\.]+\s*MB)`?", RegexOptions.IgnoreCase);
+                            if (sizeMatch.Success) dSize = sizeMatch.Groups[1].Value.Trim();
+                            releaseNotes = !string.IsNullOrEmpty(serverResBuild)
+                                ? $"Official GitHub Release {latestVer} ({serverResBuild})"
+                                : $"Official GitHub Release: {latestVer}";
                         }
 
                         if (!string.IsNullOrEmpty(latestVer))
                         {
-                            info.Success = true;
-                            info.LatestVersion = latestVer;
-                            info.ReleaseNotes = string.IsNullOrEmpty(releaseNotes) ? "Official E-Vedhika Portal & UBD Deployment Suite Release." : releaseNotes;
-                            info.CategorizedChangelog = ParseCategorizedChangelog(info.ReleaseNotes);
-                            info.DownloadUrl = string.IsNullOrEmpty(downloadUrl) ? "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe" : downloadUrl;
-                            info.ReleaseDate = string.IsNullOrEmpty(relDate) ? ResourceDate : relDate;
-                            info.DownloadSize = string.IsNullOrEmpty(dSize) ? "8.5 MB" : dSize;
-                            info.Sha256Hash = sha256;
-                            info.PublisherThumbprint = pubThumbprint;
-                            info.IsSilent = isSilent;
-                            info.VersionCode = serverCode > 0 ? serverCode : ParseVersionToWeight(latestVer);
-
-                            int latestWeight = ParseVersionToWeight(info.LatestVersion);
-                            int currentWeight = ParseVersionToWeight(CurrentVersion);
-                            bool isNewerAppVersion = latestWeight > currentWeight;
-                            bool isNewerBuild = !string.IsNullOrEmpty(serverResBuild) &&
-                                                CompareResourceBuilds(serverResBuild, CurrentResourceBuild) > 0;
-
-                            if (isNewerAppVersion)
-                            {
-                                // Major or Minor Application Binary Upgrade (requires full executable/setup installer)
-                                info.IsUpdateAvailable = true;
-                                info.IsDeltaPatch = false;
-                                info.PatchType = "FULL_INSTALLER";
-                                info.IsRestartRequired = true;
-                                info.Message = $"[MAJOR UPDATE] New Version Available: {info.LatestVersion} (Build: {info.LatestResourceBuild})!\n\nRelease Date: {info.ReleaseDate}\nDownload Size: {info.DownloadSize}";
-                                logCallback?.Invoke($"[AUTO-UPDATE] NEW MAJOR VERSION DETECTED: {info.LatestVersion} from {url}");
-                                OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{info.LatestVersion} ({info.LatestResourceBuild})", info.DownloadUrl, info.ReleaseNotes);
-                            }
-                            else if (isNewerBuild)
-                            {
-                                // Full Binary & Resource Build Upgrade: Download the complete setup installer (.exe) and restart
-                                info.IsUpdateAvailable = true;
-                                info.IsDeltaPatch = false;
-                                info.PatchType = "FULL_INSTALLER";
-                                info.IsRestartRequired = true;
-                                info.Message = $"[NEW BUILD UPDATE] Full Update Available: {info.LatestVersion} (Build: {info.LatestResourceBuild})!\n\nComplete setup file will be downloaded and installed automatically.\nRelease Date: {info.ReleaseDate}\nDownload Size: {info.DownloadSize}";
-                                logCallback?.Invoke($"[AUTO-UPDATE] NEW BUILD DETECTED: {info.LatestResourceBuild} (Full Installer Download: {info.DownloadSize})");
-                                OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{info.LatestVersion} ({info.LatestResourceBuild})", info.DownloadUrl, $"[FULL BUILD UPDATE] {info.ReleaseNotes}");
-                            }
-                            else
-                            {
-                                info.IsUpdateAvailable = false;
-                                info.Message = $"[OK] You are using the latest version ({CurrentVersion} | Build: {CurrentResourceBuild}). Your software is 100% up to date!\n\nResource Build: {ActiveResourceBuild}\nControl Panel Status: Registered in Windows Control Panel (Add/Remove Programs).";
-                                logCallback?.Invoke($"[AUTO-UPDATE] Software is up to date ({CurrentVersion} | Build: {CurrentResourceBuild}). Verified via {url}");
-                            }
-
                             fetched = true;
-                            break;
+                            int verWeight = ParseVersionToWeight(latestVer);
+                            string effectiveBuild = !string.IsNullOrEmpty(serverResBuild) ? serverResBuild : CurrentResourceBuild;
+                            bool isHigherCandidate = bestInfo == null ||
+                                verWeight > bestVerWeight ||
+                                (verWeight == bestVerWeight && CompareResourceBuilds(effectiveBuild, bestResBuild) > 0);
+
+                            if (isHigherCandidate)
+                            {
+                                bestVerWeight = verWeight;
+                                bestResBuild = effectiveBuild;
+                                bestInfo = new UpdateInfo
+                                {
+                                    Success = true,
+                                    PreviousVersion = CurrentVersion,
+                                    CurrentVersion = CurrentVersion,
+                                    LatestVersion = latestVer,
+                                    PreviousResourceBuild = CurrentResourceBuild,
+                                    CurrentResourceBuild = CurrentResourceBuild,
+                                    LatestResourceBuild = CompareResourceBuilds(effectiveBuild, CurrentResourceBuild) >= 0 ? effectiveBuild : CurrentResourceBuild,
+                                    ReleaseNotes = string.IsNullOrEmpty(releaseNotes) ? "Official E-Vedhika Portal & UBD Deployment Suite Release." : releaseNotes,
+                                    DownloadUrl = string.IsNullOrEmpty(downloadUrl) ? "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe" : downloadUrl,
+                                    ReleaseDate = string.IsNullOrEmpty(relDate) ? ResourceDate : relDate,
+                                    DownloadSize = string.IsNullOrEmpty(dSize) ? "136.1 MB" : dSize,
+                                    Sha256Hash = sha256,
+                                    PublisherThumbprint = pubThumbprint,
+                                    IsSilent = isSilent,
+                                    VersionCode = serverCode > 0 ? serverCode : verWeight
+                                };
+                                bestInfo.CategorizedChangelog = ParseCategorizedChangelog(bestInfo.ReleaseNotes);
+                            }
+                            else if (bestInfo != null)
+                            {
+                                // Enrich existing higher candidate with any missing SHA-256 / notes from later mirrors
+                                if (!IsValidSha256Hex(bestInfo.Sha256Hash) && IsValidSha256Hex(sha256)) bestInfo.Sha256Hash = sha256;
+                                if (string.IsNullOrEmpty(bestInfo.PublisherThumbprint) && !string.IsNullOrEmpty(pubThumbprint)) bestInfo.PublisherThumbprint = pubThumbprint;
+                                if (!string.IsNullOrEmpty(releaseNotes) && bestInfo.ReleaseNotes.StartsWith("Official GitHub Release", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    bestInfo.ReleaseNotes = releaseNotes;
+                                    bestInfo.CategorizedChangelog = ParseCategorizedChangelog(releaseNotes);
+                                }
+                            }
+
+                            // Fast path: if we already found a newer update with valid SHA-256, return immediately;
+                            // otherwise keep checking remaining endpoints (e.g. releases/latest) in case CDN served a stale manifest.
+                            int currentWeight = ParseVersionToWeight(CurrentVersion);
+                            bool hasUpdateWithHash = bestInfo != null &&
+                                IsValidSha256Hex(bestInfo.Sha256Hash) &&
+                                (ParseVersionToWeight(bestInfo.LatestVersion) > currentWeight ||
+                                 CompareResourceBuilds(bestInfo.LatestResourceBuild, CurrentResourceBuild) > 0);
+                            if (hasUpdateWithHash)
+                            {
+                                break;
+                            }
                         }
                     }
                 }
                 catch (Exception ex)
                 {
                     logCallback?.Invoke($"[AUTO-UPDATE CHECK] Endpoint {url}: {ex.Message}");
+                }
+            }
+
+            if (bestInfo != null)
+            {
+                info = bestInfo;
+                if (CompareResourceBuilds(info.LatestResourceBuild, ActiveResourceBuild) > 0)
+                {
+                    ActiveResourceBuild = info.LatestResourceBuild;
+                }
+                else if (CompareResourceBuilds(ActiveResourceBuild, CurrentResourceBuild) < 0)
+                {
+                    ActiveResourceBuild = CurrentResourceBuild;
+                }
+
+                int latestWeight = ParseVersionToWeight(info.LatestVersion);
+                int currentWeight = ParseVersionToWeight(CurrentVersion);
+                bool isNewerAppVersion = latestWeight > currentWeight;
+                bool isNewerBuild = !string.IsNullOrEmpty(info.LatestResourceBuild) &&
+                                    CompareResourceBuilds(info.LatestResourceBuild, CurrentResourceBuild) > 0;
+
+                if (isNewerAppVersion)
+                {
+                    info.IsUpdateAvailable = true;
+                    info.IsDeltaPatch = false;
+                    info.PatchType = "FULL_INSTALLER";
+                    info.IsRestartRequired = true;
+                    info.Message = $"[MAJOR UPDATE] New Version Available: {info.LatestVersion} (Build: {info.LatestResourceBuild})!\n\nRelease Date: {info.ReleaseDate}\nDownload Size: {info.DownloadSize}";
+                    logCallback?.Invoke($"[AUTO-UPDATE] NEW MAJOR VERSION DETECTED: {info.LatestVersion} ({info.LatestResourceBuild})");
+                    OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{info.LatestVersion} ({info.LatestResourceBuild})", info.DownloadUrl, info.ReleaseNotes);
+                }
+                else if (isNewerBuild)
+                {
+                    info.IsUpdateAvailable = true;
+                    info.IsDeltaPatch = false;
+                    info.PatchType = "FULL_INSTALLER";
+                    info.IsRestartRequired = true;
+                    info.Message = $"[NEW BUILD UPDATE] Full Update Available: {info.LatestVersion} (Build: {info.LatestResourceBuild})!\n\nComplete setup file will be downloaded and installed automatically.\nRelease Date: {info.ReleaseDate}\nDownload Size: {info.DownloadSize}";
+                    logCallback?.Invoke($"[AUTO-UPDATE] NEW BUILD DETECTED: {info.LatestResourceBuild} (Full Installer Download: {info.DownloadSize})");
+                    OtaNotificationService.SendOtaTriggeredNotification($"{CurrentVersion} ({CurrentResourceBuild})", $"{info.LatestVersion} ({info.LatestResourceBuild})", info.DownloadUrl, $"[FULL BUILD UPDATE] {info.ReleaseNotes}");
+                }
+                else
+                {
+                    info.IsUpdateAvailable = false;
+                    info.Message = $"[OK] You are using the latest version ({CurrentVersion} | Build: {CurrentResourceBuild}). Your software is 100% up to date!\n\nResource Build: {ActiveResourceBuild}\nControl Panel Status: Registered in Windows Control Panel (Add/Remove Programs).";
+                    logCallback?.Invoke($"[AUTO-UPDATE] Software is up to date ({CurrentVersion} | Build: {CurrentResourceBuild}).");
                 }
             }
 
@@ -2016,7 +2075,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (isOtaPending)
                 {
                     bool verMatches = string.IsNullOrEmpty(targetVer) || CurrentVersion.Equals(targetVer, StringComparison.OrdinalIgnoreCase) || ParseVersionToWeight(CurrentVersion) >= ParseVersionToWeight(targetVer);
-                    bool buildMatches = string.IsNullOrEmpty(targetBuild) || CurrentResourceBuild.Equals(targetBuild, StringComparison.OrdinalIgnoreCase);
+                    bool buildMatches = string.IsNullOrEmpty(targetBuild) || CurrentResourceBuild.Equals(targetBuild, StringComparison.OrdinalIgnoreCase) || CompareResourceBuilds(CurrentResourceBuild, targetBuild) >= 0;
                     if (!verMatches || !buildMatches)
                     {
                         versionMismatchAfterOta = true;
@@ -2294,18 +2353,48 @@ namespace EVedhikaUBDDeploymentTool.Engine
             return !string.IsNullOrEmpty(value) && Regex.IsMatch(value.Trim(), "^[a-fA-F0-9]{64}$");
         }
 
+        private static void ParseReleaseBodySecurityMetadata(string releaseJson, out string relSha256, out string relThumbprint, out string relVersion, out string relBuild)
+        {
+            relSha256 = "";
+            relThumbprint = "";
+            relVersion = "";
+            relBuild = "";
+            if (string.IsNullOrEmpty(releaseJson)) return;
+
+            try
+            {
+                string body = ExtractJsonValue(releaseJson, "body");
+                if (string.IsNullOrEmpty(body)) body = releaseJson;
+                body = NormalizeReleaseNotes(body);
+
+                var shaMatch = Regex.Match(body, @"Final\s+Installer\s+SHA-256\s*:\s*`?([a-fA-F0-9]{64})`?", RegexOptions.IgnoreCase);
+                if (shaMatch.Success) relSha256 = shaMatch.Groups[1].Value.Trim().ToLowerInvariant();
+
+                var thumbMatch = Regex.Match(body, @"Publisher\s+Certificate\s+Thumbprint\s*:\s*`?([a-fA-F0-9]{40})`?", RegexOptions.IgnoreCase);
+                if (thumbMatch.Success) relThumbprint = thumbMatch.Groups[1].Value.Trim().ToUpperInvariant();
+
+                var buildMatch = Regex.Match(body, @"Resource\s+Build\s+([0-9]+\.[0-9]+(?:\.[0-9]+)*\.R[0-9]+)", RegexOptions.IgnoreCase);
+                if (buildMatch.Success) relBuild = buildMatch.Groups[1].Value.Trim();
+
+                var verMatch = Regex.Match(body, @"Version\s*:\s*(v[0-9]+(?:\.[0-9]+)+)", RegexOptions.IgnoreCase);
+                if (verMatch.Success) relVersion = verMatch.Groups[1].Value.Trim();
+            }
+            catch { }
+        }
+
         private static void ResolveOfficialSecurityMetadata(UpdateInfo updateInfo, Action<string> logCallback, out string expectedSha256, out string expectedThumbprint)
         {
             expectedSha256 = (updateInfo != null && !string.IsNullOrEmpty(updateInfo.Sha256Hash)) ? updateInfo.Sha256Hash.Trim().ToLowerInvariant() : "";
             expectedThumbprint = (updateInfo != null && !string.IsNullOrEmpty(updateInfo.PublisherThumbprint)) ? updateInfo.PublisherThumbprint.Trim().ToUpperInvariant() : "";
 
-            // 1. If version.json metadata was missing (e.g. direct/fallback call), fetch authoritative version.json over HTTPS
+            // 1. If version.json metadata was missing (e.g. direct/fallback call or Pages mirror lag), fetch authoritative version.json over HTTPS
             if (!IsValidSha256Hex(expectedSha256) || string.IsNullOrEmpty(expectedThumbprint))
             {
                 string[] manifestUrls = new string[]
                 {
                     "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json",
-                    "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/api/version.json"
+                    "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/api/version.json",
+                    "https://rakeshkumardhawan.github.io/UBDTOOLS/version.json"
                 };
 
                 foreach (var url in manifestUrls)
@@ -2338,7 +2427,35 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
             }
 
-            // 2. Fallback: fetch sidecar .sha256 checksum published alongside the GitHub Release installer
+            // 2. Query live GitHub Release API body if SHA-256 or thumbprint is still missing
+            if (!IsValidSha256Hex(expectedSha256) || string.IsNullOrEmpty(expectedThumbprint))
+            {
+                try
+                {
+                    using (var wc = new TimeoutWebClient(6000))
+                    {
+                        wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
+                        wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                        wc.Headers[HttpRequestHeader.Pragma] = "no-cache";
+                        wc.Encoding = Encoding.UTF8;
+                        string releaseJson = wc.DownloadString(AppendCacheBuster("https://api.github.com/repos/RakeshKumardhawan/UBDTOOLS/releases/latest"));
+                        string relSha, relThumb, relVer, relBuild;
+                        ParseReleaseBodySecurityMetadata(releaseJson, out relSha, out relThumb, out relVer, out relBuild);
+                        if (!IsValidSha256Hex(expectedSha256) && IsValidSha256Hex(relSha))
+                        {
+                            expectedSha256 = relSha;
+                            logCallback?.Invoke("[AUTO-UPDATE SECURITY] Resolved expected SHA-256 from official GitHub Release manifest.");
+                        }
+                        if (string.IsNullOrEmpty(expectedThumbprint) && !string.IsNullOrEmpty(relThumb))
+                        {
+                            expectedThumbprint = relThumb;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // 3. Fallback: fetch sidecar .sha256 checksum published alongside the GitHub Release installer
             if (!IsValidSha256Hex(expectedSha256) && updateInfo != null && !string.IsNullOrEmpty(updateInfo.DownloadUrl) && updateInfo.DownloadUrl.StartsWith("https://github.com/RakeshKumardhawan/UBDTOOLS/", StringComparison.OrdinalIgnoreCase))
             {
                 try
@@ -2361,6 +2478,130 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
                 catch { }
             }
+        }
+
+        private static bool TryRefreshExpectedSha256OnMidDownloadUpdate(
+            UpdateInfo updateInfo,
+            string downloadedSha256,
+            Action<string> logCallback,
+            ref string expectedSha256,
+            ref string expectedThumbprint)
+        {
+            if (!IsValidSha256Hex(downloadedSha256)) return false;
+
+            logCallback?.Invoke("[AUTO-UPDATE INTEGRITY] Initial manifest SHA-256 differed — checking if a newer official build was published while downloading...");
+
+            // 1. Check fresh raw.githubusercontent manifests (cache-busted)
+            string[] freshManifestUrls = new string[]
+            {
+                "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json",
+                "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/api/version.json"
+            };
+
+            foreach (string url in freshManifestUrls)
+            {
+                try
+                {
+                    using (var wc = new TimeoutWebClient(6000))
+                    {
+                        wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
+                        wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                        wc.Headers[HttpRequestHeader.Pragma] = "no-cache";
+                        wc.Encoding = Encoding.UTF8;
+                        string json = wc.DownloadString(AppendCacheBuster(url));
+                        if (string.IsNullOrEmpty(json)) continue;
+
+                        string freshSha = ExtractJsonValue(json, "sha256");
+                        if (IsValidSha256Hex(freshSha) && freshSha.Trim().Equals(downloadedSha256, StringComparison.OrdinalIgnoreCase))
+                        {
+                            expectedSha256 = freshSha.Trim().ToLowerInvariant();
+                            string freshThumb = ExtractJsonValue(json, "publisherThumbprint");
+                            if (!string.IsNullOrEmpty(freshThumb)) expectedThumbprint = freshThumb.Trim().ToUpperInvariant();
+
+                            if (updateInfo != null)
+                            {
+                                string freshVer = ExtractJsonValue(json, "latestVersion");
+                                string freshBuild = ExtractJsonValue(json, "latestResourceBuild");
+                                string freshNotes = NormalizeReleaseNotes(ExtractJsonValue(json, "releaseNotes"));
+                                if (!string.IsNullOrEmpty(freshVer)) updateInfo.LatestVersion = freshVer;
+                                if (!string.IsNullOrEmpty(freshBuild)) updateInfo.LatestResourceBuild = freshBuild;
+                                if (!string.IsNullOrEmpty(freshNotes)) updateInfo.ReleaseNotes = freshNotes;
+                                updateInfo.Sha256Hash = expectedSha256;
+                                updateInfo.PublisherThumbprint = expectedThumbprint;
+                            }
+
+                            logCallback?.Invoke("[AUTO-UPDATE INTEGRITY] Fresh manifest confirmed a new official release published during download. SHA-256 updated & matched.");
+                            return true;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // 2. Check live GitHub Releases API (zero CDN lag immediately after CI publishes EVedhika_Setup_v1.1.1.exe)
+            try
+            {
+                using (var wc = new TimeoutWebClient(6000))
+                {
+                    wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
+                    wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                    wc.Headers[HttpRequestHeader.Pragma] = "no-cache";
+                    wc.Encoding = Encoding.UTF8;
+                    string releaseJson = wc.DownloadString(AppendCacheBuster("https://api.github.com/repos/RakeshKumardhawan/UBDTOOLS/releases/latest"));
+                    string relSha, relThumb, relVer, relBuild;
+                    ParseReleaseBodySecurityMetadata(releaseJson, out relSha, out relThumb, out relVer, out relBuild);
+
+                    if (IsValidSha256Hex(relSha) && relSha.Equals(downloadedSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        expectedSha256 = relSha;
+                        if (!string.IsNullOrEmpty(relThumb)) expectedThumbprint = relThumb;
+
+                        if (updateInfo != null)
+                        {
+                            if (!string.IsNullOrEmpty(relVer)) updateInfo.LatestVersion = relVer;
+                            if (!string.IsNullOrEmpty(relBuild)) updateInfo.LatestResourceBuild = relBuild;
+                            updateInfo.Sha256Hash = expectedSha256;
+                            updateInfo.PublisherThumbprint = expectedThumbprint;
+                        }
+
+                        logCallback?.Invoke($"[AUTO-UPDATE INTEGRITY] Live GitHub Releases API confirmed newer official build ({relBuild}) published during download. SHA-256 matched.");
+                        return true;
+                    }
+                }
+            }
+            catch { }
+
+            // 3. Corroborated sidecar .sha256 fallback ONLY when publisher thumbprint is pinned & DownloadUrl is the official GitHub Releases URL
+            if (!string.IsNullOrEmpty(expectedThumbprint) &&
+                Regex.IsMatch(expectedThumbprint, "^[A-F0-9]{40}$") &&
+                updateInfo != null &&
+                !string.IsNullOrEmpty(updateInfo.DownloadUrl) &&
+                updateInfo.DownloadUrl.StartsWith("https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    using (var wc = new TimeoutWebClient(6000))
+                    {
+                        wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
+                        wc.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store, max-age=0";
+                        string sidecar = wc.DownloadString(AppendCacheBuster(updateInfo.DownloadUrl + ".sha256"));
+                        if (!string.IsNullOrEmpty(sidecar))
+                        {
+                            var m = Regex.Match(sidecar, @"\b([a-fA-F0-9]{64})\b");
+                            if (m.Success && m.Groups[1].Value.Equals(downloadedSha256, StringComparison.OrdinalIgnoreCase))
+                            {
+                                expectedSha256 = m.Groups[1].Value.ToLowerInvariant();
+                                updateInfo.Sha256Hash = expectedSha256;
+                                logCallback?.Invoke("[AUTO-UPDATE INTEGRITY] Official release .sha256 sidecar confirmed newer build uploaded during download (Authenticode thumbprint verification next).");
+                                return true;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return false;
         }
 
         public static bool VerifyTrustedPublisherSignature(string filePath, string expectedThumbprint, Action<string> logCallback, out string signerSummary, out string failureReason)
@@ -2544,6 +2785,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     isUpdateInProgress = false;
                     errorCallback?.Invoke("Security check failed: Official SHA-256 hash is unavailable. Update blocked for your safety.");
                     return false;
+                }
+
+                if (!downloadedSha256.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    TryRefreshExpectedSha256OnMidDownloadUpdate(updateInfo, downloadedSha256, logCallback, ref expectedSha256, ref expectedThumbprint);
                 }
 
                 if (!downloadedSha256.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
@@ -3021,8 +3267,23 @@ del ""%~f0"" >nul 2>&1
             }
         }
 
+        private static readonly object _newsFeedCacheLock = new object();
+        private static List<NewsItem> _cachedBgNewsFeed = null;
+        private static DateTime _cachedBgNewsFeedUtc = DateTime.MinValue;
+
         public static List<NewsItem> GetLiveNewsFeed(bool includeEngagements = true)
         {
+            if (!includeEngagements)
+            {
+                lock (_newsFeedCacheLock)
+                {
+                    if (_cachedBgNewsFeed != null && (DateTime.UtcNow - _cachedBgNewsFeedUtc).TotalMinutes < 10)
+                    {
+                        return new List<NewsItem>(_cachedBgNewsFeed);
+                    }
+                }
+            }
+
             var news = new List<NewsItem>();
             var overriddenOrDeletedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string myDeviceId = SanitizeFsId(Helpers.Logger.GetUniqueMachineId(), 60);
@@ -3034,7 +3295,7 @@ del ""%~f0"" >nul 2>&1
             try
             {
                 string queryUrl = FirestoreBaseUrl + ":runQuery";
-                int postLimit = includeEngagements ? 20 : 8;
+                int postLimit = includeEngagements ? 25 : 8;
                 string queryBody = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"admin_posts\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"status\"},\"op\":\"IN\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"PUBLISHED\"},{\"stringValue\":\"DELETED\"}]}}}},\"limit\":" + postLimit + "}}";
                 using (var wc = new TimeoutWebClient(6000))
                 {
@@ -3231,6 +3492,15 @@ del ""%~f0"" >nul 2>&1
                     Date = DateTime.Now.ToString("yyyy-MM-dd"),
                     Importance = "High"
                 });
+            }
+
+            if (!includeEngagements && news.Count > 0)
+            {
+                lock (_newsFeedCacheLock)
+                {
+                    _cachedBgNewsFeed = new List<NewsItem>(news);
+                    _cachedBgNewsFeedUtc = DateTime.UtcNow;
+                }
             }
 
             return news;

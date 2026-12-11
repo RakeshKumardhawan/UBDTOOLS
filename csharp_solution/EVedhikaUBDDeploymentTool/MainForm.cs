@@ -572,8 +572,8 @@ namespace EVedhikaUBDDeploymentTool
                 tabRemote.Text = "PC Boost & Live Resources";
             }
 
-            ApplyExtraModernDarkTheme();
             SetupFeedbackTab();
+            ApplyExtraModernDarkTheme();
 
             // Auto-register in Control Panel (Programs and Features) for v1.1.1
             try
@@ -4654,7 +4654,7 @@ namespace EVedhikaUBDDeploymentTool
                 card.Padding = new Padding(18);
 
                 Label lblTitle = new Label();
-                lblTitle.Text = "E-Vedhika Operator Rating & Feedback";
+                lblTitle.Text = "Give Your Star Rating & Feedback (Operator Rating)";
                 lblTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
                 lblTitle.ForeColor = Color.FromArgb(251, 191, 36);
                 lblTitle.Location = new Point(18, 14);
