@@ -979,19 +979,36 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         if (updData.success && Array.isArray(updData.releases)) {
           setReleases(updData.releases);
         }
+        if (updData.currentResourceBuild) {
+          setSummary(prev => ({ ...prev, latestResourceBuild: updData.currentResourceBuild }));
+        }
       } else {
         try {
           const base = import.meta.env.BASE_URL || '/';
-          const staticVer = await fetch(`${base}version.json?t=${Date.now()}`, { cache: 'no-store' });
-          if (staticVer.ok) {
-            const vd = await staticVer.json();
+          let vd: any = null;
+          try {
+            const rawVer = await fetch(`https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (rawVer.ok) vd = await rawVer.json();
+          } catch {}
+          if (!vd) {
+            const staticVer = await fetch(`${base}version.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (staticVer.ok) vd = await staticVer.json();
+          }
+          if (vd) {
+            if (vd.latestResourceBuild || vd.resourceBuild) {
+              setSummary(prev => ({
+                ...prev,
+                latestVersion: vd.latestVersion || prev.latestVersion,
+                latestResourceBuild: vd.latestResourceBuild || vd.resourceBuild || prev.latestResourceBuild
+              }));
+            }
             setReleases([
               {
                 releaseId: `REL-${vd.latestVersion || 'v1.1.1'}`,
                 version: vd.latestVersion || 'v1.1.1',
                 resourceBuild: vd.latestResourceBuild || '2026.12.R8',
-                releaseDate: vd.releaseDate || '2026-12-10',
-                packageSize: vd.downloadSize || '25.0 MB',
+                releaseDate: vd.releaseDate || '2026-12-11',
+                packageSize: vd.downloadSize || '136 MB',
                 signatureStatus: 'SHA-256 + Authenticode Signed',
                 sha256: vd.sha256 || 'AUTO-VERIFIED-IN-GITHUB-ACTIONS',
                 newFeatures: String(vd.releaseNotes || '').split('\n').filter(Boolean),

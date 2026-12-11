@@ -1989,9 +1989,15 @@ timeout /t 2 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 3 >nul
 taskkill /F /IM ""{exeName}"" >nul 2>&1
 timeout /t 1 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 2 >nul
 start /wait """" ""{newExePath}"" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /SP-
-if exist ""{currentExePath}"" (
+set ""LAUNCH_EXE={currentExePath}""
+if exist ""%ProgramFiles%\E-Vedhika UBD Tool\{exeName}"" set ""LAUNCH_EXE=%ProgramFiles%\E-Vedhika UBD Tool\{exeName}""
+if exist ""%ProgramFiles(x86)%\E-Vedhika UBD Tool\{exeName}"" set ""LAUNCH_EXE=%ProgramFiles(x86)%\E-Vedhika UBD Tool\{exeName}""
+if /I not ""%LAUNCH_EXE%""==""{currentExePath}"" (
+    copy /y ""%LAUNCH_EXE%"" ""{currentExePath}"" >nul 2>&1
+)
+if exist ""%LAUNCH_EXE%"" (
     tasklist /FI ""IMAGENAME eq {exeName}"" 2>nul | find /I ""{exeName}"" >nul
-    if errorlevel 1 start """" ""{currentExePath}""
+    if errorlevel 1 start """" ""%LAUNCH_EXE%""
 )
 del /f /q ""{newExePath}"" >nul 2>&1
 del ""%~f0"" >nul 2>&1
