@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Microsoft.Win32;
 using EVedhikaUBDDeploymentTool.Helpers;
 
@@ -634,7 +635,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                                                      foreach (var root in searchRoots)
                                                                      {
                                                                          if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
-                                                                         string foundIni = Directory.GetFiles(root, "watchsafe.ini", SearchOption.AllDirectories).FirstOrDefault();
+                                                                         string[] foundIniFiles = Directory.GetFiles(root, "watchsafe.ini", SearchOption.AllDirectories);
+                                                                         string foundIni = (foundIniFiles != null && foundIniFiles.Length > 0) ? foundIniFiles[0] : null;
                                                                          if (!string.IsNullOrEmpty(foundIni) && File.Exists(foundIni))
                                                                          {
                                                                              File.Copy(foundIni, iniPath, true);

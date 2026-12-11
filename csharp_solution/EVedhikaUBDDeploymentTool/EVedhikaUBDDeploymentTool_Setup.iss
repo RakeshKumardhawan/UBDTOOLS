@@ -88,7 +88,7 @@ var
   GUninstallReason: String;
   GReasonFilePath: String;
   GReasonCombo: TNewComboBox;
-  GReasonMemo: TNewMemo;
+  GReasonMemo: TMemo;
 
 function IsWin7SP1OrHigher: Boolean;
 var
@@ -248,7 +248,7 @@ begin
     Exit;
   end;
 
-  SelectedReason := Trim(GReasonCombo.Text);
+  SelectedReason := Trim(GReasonCombo.Items[GReasonCombo.ItemIndex]);
   NoteText := Trim(GReasonMemo.Text);
   StringChangeEx(NoteText, #13, ' ', True);
   StringChangeEx(NoteText, #10, ' ', True);
@@ -335,12 +335,13 @@ begin
     LblNote.Top := 130;
     LblNote.Caption := '2. Additional Details / Explanation (Required for Other Reason):';
 
-    GReasonMemo := TNewMemo.Create(Form);
+    GReasonMemo := TMemo.Create(Form);
     GReasonMemo.Parent := Form;
     GReasonMemo.Left := 16;
     GReasonMemo.Top := 150;
     GReasonMemo.Width := 448;
     GReasonMemo.Height := 96;
+    GReasonMemo.WordWrap := True;
     GReasonMemo.ScrollBars := ssVertical;
 
     BtnCancel := TNewButton.Create(Form);
