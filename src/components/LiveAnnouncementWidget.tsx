@@ -42,9 +42,28 @@ export const LiveAnnouncementWidget: React.FC<LiveAnnouncementWidgetProps> = ({
   const [selectedPost, setSelectedPost] = useState<BroadcastPost | null>(null);
   const currentDeviceId = useMemo(() => getBrowserDeviceId(), []);
 
+  const knownPostIdsRef = React.useRef<Set<string>>(new Set());
+  const initialLoadDoneRef = React.useRef(false);
+
   useEffect(() => {
     const unsubPosts = subscribeUnifiedPosts(
       (list) => {
+        if (!initialLoadDoneRef.current) {
+          list.forEach((p) => knownPostIdsRef.current.add(p.id));
+          initialLoadDoneRef.current = true;
+        } else {
+          const brandNew = list.filter((p) => !knownPostIdsRef.current.has(p.id));
+          if (brandNew.length > 0) {
+            brandNew.forEach((p) => knownPostIdsRef.current.add(p.id));
+            const newest = brandNew[0];
+            const isPoll = Array.isArray(newest.pollOptions) && newest.pollOptions.length >= 2;
+            showSuccess(
+              isPoll
+                ? `📊 కొత్త Live Poll వచ్చింది: ${newest.title}`
+                : `📢 కొత్త Admin నోటీసు వచ్చింది: ${newest.title}`
+            );
+          }
+        }
         setPosts(list);
         setIsLoading(false);
       },
@@ -61,7 +80,7 @@ export const LiveAnnouncementWidget: React.FC<LiveAnnouncementWidgetProps> = ({
       unsubPosts();
       unsubEng();
     };
-  }, []);
+  }, [showSuccess]);
 
   const latestPost = posts[0];
 

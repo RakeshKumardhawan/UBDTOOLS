@@ -1235,7 +1235,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R7'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R8'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -2401,13 +2401,13 @@ async function startServer() {
     silent: false,
     downloadSize: '136 MB',
     sha256: '',
-    releaseNotes: 'v1.1.1 Resource Update (2026.12.R7):\n- Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside the Windows EXE\n- Native Desktop Live Support Chat & Waiting List Tab: Live Technician status, FIFO Waiting List (#1, #2, #3...), and two-way chat inside the Windows EXE\n- Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
+    releaseNotes: 'v1.1.1 Resource Update (2026.12.R8):\n- Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside the Windows EXE\n- Native Desktop Live Support Chat & Waiting List Tab: Live Technician status, FIFO Waiting List (#1, #2, #3...), and two-way chat inside the Windows EXE\n- Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
     publisher: 'E-Vedhika.in (Rakesh Dhawan)',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R7',
+    latestResourceBuild: '2026.12.R8',
     resourceBuildDate: '2026-12-11',
-    resourceBuild: '2026.12.R7',
-    manifestVersion: '2026.12.R7',
+    resourceBuild: '2026.12.R8',
+    manifestVersion: '2026.12.R8',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2477,10 +2477,10 @@ async function startServer() {
             currentVersionConfig.versionCode = highestWeight;
             currentVersionConfig.downloadUrl = highestDownloadUrl;
             currentVersionConfig.executableName = highestExeName;
-            currentVersionConfig.latestResourceBuild = '2026.12.R7';
+            currentVersionConfig.latestResourceBuild = '2026.12.R8';
             currentVersionConfig.resourceBuildDate = '2026-12-11';
-            currentVersionConfig.resourceBuild = '2026.12.R7';
-            currentVersionConfig.manifestVersion = '2026.12.R7';
+            currentVersionConfig.resourceBuild = '2026.12.R8';
+            currentVersionConfig.manifestVersion = '2026.12.R8';
             currentVersionConfig.releaseDate = '2026-12-11';
             
             try {
@@ -3477,11 +3477,11 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: 'v1.1.1',
-      currentResourceBuild: '2026.12.R7',
+      currentResourceBuild: '2026.12.R8',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.12.R7',
+          resourceBuild: '2026.12.R8',
           releaseId: 'REL-2026-12-11-R7',
           releaseDate: '2026-12-11',
           packageSize: '136 MB',

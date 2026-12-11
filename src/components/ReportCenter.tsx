@@ -142,7 +142,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     runningApps: 0,
     closedApps: 0,
     latestVersion: 'v1.1.1',
-    latestResourceBuild: '2026.12.R7',
+    latestResourceBuild: '2026.12.R8',
     totalDeployments: 0,
     successfulDeployments: 0,
     failedDeployments: 0,
@@ -195,7 +195,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
       runningApps: 3,
       closedApps: 2,
       latestVersion: 'v1.1.1',
-      latestResourceBuild: '2026.12.R7',
+      latestResourceBuild: '2026.12.R8',
       totalDeployments: 5,
       successfulDeployments: 4,
       failedDeployments: 1,
@@ -414,7 +414,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const transMatch = detailsStr.match(/(v?\d+\.\d+\.\d+[^\s->➔]*)\s*(?:->|➔)\s*(v?\d+\.\d+\.\d+[^\s|]*)/i);
         const transition = transMatch
           ? `${transMatch[1]} ➔ ${transMatch[2]}`
-          : `Updated ➔ ${r.appVersion || 'v1.1.1'} (${r.resourceBuild || '2026.12.R7'})`;
+          : `Updated ➔ ${r.appVersion || 'v1.1.1'} (${r.resourceBuild || '2026.12.R8'})`;
         pcUpgradeInfo.set(k, {
           transition,
           details: detailsStr,
@@ -432,7 +432,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
           appVersion: r.appVersion || 'v1.1.1',
-          resourceBuild: r.resourceBuild || '2026.12.R7',
+          resourceBuild: r.resourceBuild || '2026.12.R8',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -657,7 +657,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
             district: r.district || 'Telangana',
             state: r.state || 'Telangana',
             appVersion: r.appVersion || 'v1.1.1',
-            resourceBuild: r.resourceBuild || '2026.12.R7',
+            resourceBuild: r.resourceBuild || '2026.12.R8',
             status: 'APP UNINSTALLED',
             uninstallReason: parsedReason,
             reasonCategory: split.category,
@@ -691,7 +691,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         district: item.district || existing?.district || 'Telangana',
         state: item.state || existing?.state || 'Telangana',
         appVersion: item.appVersion || existing?.appVersion || 'v1.1.1',
-        resourceBuild: item.resourceBuild || existing?.resourceBuild || '2026.12.R7',
+        resourceBuild: item.resourceBuild || existing?.resourceBuild || '2026.12.R8',
         status: 'APP UNINSTALLED',
         uninstallReason: chosenReason,
         reasonCategory: split.category,
@@ -726,7 +726,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           state: pc.state || existing?.state || 'Telangana',
           osVersion: pc.osVersion || 'Windows 10/11',
           appVersion: pc.appVersion || existing?.appVersion || 'v1.1.1',
-          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R7',
+          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R8',
           status: 'APP UNINSTALLED',
           uninstallReason: chosenReason,
           reasonCategory: split.category,
@@ -860,7 +860,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         district: 'Mancherial',
         state: 'Telangana',
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R7',
+        resourceBuild: '2026.12.R8',
         status: 'APP UNINSTALLED',
         appState: 'CLOSED',
         timestampIst: nowStr,
@@ -989,7 +989,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
               {
                 releaseId: `REL-${vd.latestVersion || 'v1.1.1'}`,
                 version: vd.latestVersion || 'v1.1.1',
-                resourceBuild: vd.latestResourceBuild || '2026.12.R7',
+                resourceBuild: vd.latestResourceBuild || '2026.12.R8',
                 releaseDate: vd.releaseDate || '2026-12-10',
                 packageSize: vd.downloadSize || '25.0 MB',
                 signatureStatus: 'SHA-256 + Authenticode Signed',
@@ -1228,7 +1228,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R7'
+        resourceBuild: '2026.12.R8'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -1279,7 +1279,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
         const appVersion = (extractField(block, ['Application Version']) || 'v1.1.1').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R7').slice(0, 48);
+        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R8').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
         const isUninstallBlock =
           block.toUpperCase().includes('UNINSTALLED ALERT') ||
@@ -1506,7 +1506,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R7'}
+              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R8'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -1683,7 +1683,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow">
           <span className="text-[10px] text-slate-400 block font-bold">LATEST RESOURCE BUILD</span>
-          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.12.R7'}</span>
+          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.12.R8'}</span>
           <span className="text-[10px] text-emerald-400/90 font-mono mt-0.5 block">v1.1.1 Active</span>
         </div>
 
@@ -1758,7 +1758,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>6. Release History (2026.12.R7)</span>
+          <span>6. Release History (2026.12.R8)</span>
         </button>
 
         <button
@@ -3012,7 +3012,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R7'})</span></div>
+                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R8'})</span></div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -3112,7 +3112,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R7)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R8)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.

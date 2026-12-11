@@ -86,6 +86,17 @@ namespace EVedhikaUBDDeploymentTool
         private string _activeSupportChatId = "";
         private Helpers.DesktopSupportChatSession _activeSupportSession = null;
 
+        // Automatic Desktop Notifications & Unread Badges for Admin Posts/Polls & Support Replies
+        private Button _sidebarBtnLivePosts;
+        private Button _sidebarBtnLiveSupport;
+        private System.Windows.Forms.Timer _liveNotificationPollTimer;
+        private bool _isPollingLiveNotifications = false;
+        private string _lastBalloonActionTarget = "";
+        private readonly HashSet<string> _seenAdminPostIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _seenPostsLoaded = false;
+        private int _lastNotifiedSupportUnread = 0;
+        private string _lastNotifiedSupportStatus = "";
+
         public MainForm(string initialState = "Telangana", bool startSilent = false)
         {
             InitializeComponent();
@@ -436,6 +447,9 @@ namespace EVedhikaUBDDeploymentTool
                     btn.MouseEnter += delegate { if (tabControlMain.SelectedTab != (TabPage)btn.Tag) btn.BackColor = Color.FromArgb(20, 29, 47); };
                     btn.MouseLeave += delegate { if (tabControlMain.SelectedTab != (TabPage)btn.Tag) btn.BackColor = bgDarker; };
                     
+                    if (page == tabLiveUpdates) _sidebarBtnLivePosts = btn;
+                    else if (page == tabLiveSupport) _sidebarBtnLiveSupport = btn;
+
                     btn.Click += delegate(object s, EventArgs e) 
                     {
                         // Reset all buttons
@@ -456,10 +470,12 @@ namespace EVedhikaUBDDeploymentTool
 
                         if (targetTab == tabLiveUpdates)
                         {
+                            if (_sidebarBtnLivePosts != null) _sidebarBtnLivePosts.Text = "Live Posts & Polls";
                             RefreshNewsFeed();
                         }
                         else if (targetTab == tabLiveSupport)
                         {
+                            if (_sidebarBtnLiveSupport != null) _sidebarBtnLiveSupport.Text = "Live Support Chat";
                             PollDesktopSupportChatNow();
                         }
                     };
@@ -2592,6 +2608,12 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     if (tabLiveUpdates == null || tabLiveUpdates.IsDisposed) return;
 
+                    if (tabControlMain != null && tabControlMain.SelectedTab == tabLiveUpdates)
+                    {
+                        MarkAdminPostsSeen(news);
+                        if (_sidebarBtnLivePosts != null) _sidebarBtnLivePosts.Text = "Live Posts & Polls";
+                    }
+
                     // Dispose previous controls to prevent GDI handle leak
                     while (tabLiveUpdates.Controls.Count > 0)
                     {
@@ -3927,6 +3949,18 @@ namespace EVedhikaUBDDeploymentTool
                 trayNotifyIcon.ContextMenuStrip = trayContextMenu;
                 trayNotifyIcon.Visible = true;
                 trayNotifyIcon.DoubleClick += (s, e) => RestoreFromTray();
+                trayNotifyIcon.BalloonTipClicked += (s, e) =>
+                {
+                    RestoreFromTray();
+                    if (_lastBalloonActionTarget == "POSTS" && _sidebarBtnLivePosts != null)
+                    {
+                        _sidebarBtnLivePosts.PerformClick();
+                    }
+                    else if (_lastBalloonActionTarget == "SUPPORT" && _sidebarBtnLiveSupport != null)
+                    {
+                        _sidebarBtnLiveSupport.PerformClick();
+                    }
+                };
 
                 // Start 24x7 Background Self-Healing Guardian
                 AutoRepairEngine.Start24x7BackgroundGuardian(msg => LogMessage("GUARDIAN", msg));
@@ -3943,8 +3977,208 @@ namespace EVedhikaUBDDeploymentTool
                 _ubdWebsiteWatchTimer.Tick += (s, e) => ProbeUbdWebsiteAndNotifyGuardian(false);
                 _ubdWebsiteWatchTimer.Start();
                 ProbeUbdWebsiteAndNotifyGuardian(false);
+
+                // Start Automatic Live Admin Post/Poll & Technician Reply Notification Poller (60s + 6s initial check)
+                _liveNotificationPollTimer = new System.Windows.Forms.Timer();
+                _liveNotificationPollTimer.Interval = 60000;
+                _liveNotificationPollTimer.Tick += (s, e) => CheckForNewAdminPostsAndSupportAlerts();
+                _liveNotificationPollTimer.Start();
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    Thread.Sleep(6000);
+                    CheckForNewAdminPostsAndSupportAlerts();
+                });
             }
             catch { }
+        }
+
+        private string GetSeenPostsFilePath()
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
+            try { if (!Directory.Exists(dir)) Directory.CreateDirectory(dir); } catch { }
+            return Path.Combine(dir, "seen_admin_posts.txt");
+        }
+
+        private void EnsureSeenAdminPostsLoaded()
+        {
+            if (_seenPostsLoaded) return;
+            _seenPostsLoaded = true;
+            try
+            {
+                string f = GetSeenPostsFilePath();
+                if (File.Exists(f))
+                {
+                    foreach (string line in File.ReadAllLines(f))
+                    {
+                        string id = (line ?? "").Trim();
+                        if (!string.IsNullOrEmpty(id)) _seenAdminPostIds.Add(id);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void MarkAdminPostsSeen(List<AutoUpdateEngine.NewsItem> items)
+        {
+            if (items == null || items.Count == 0) return;
+            try
+            {
+                EnsureSeenAdminPostsLoaded();
+                bool changed = false;
+                foreach (var item in items)
+                {
+                    string key = !string.IsNullOrEmpty(item.PostId) ? item.PostId : item.Title;
+                    if (string.IsNullOrEmpty(key) || key == "default-welcome") continue;
+                    if (_seenAdminPostIds.Add(key)) changed = true;
+                }
+                if (changed)
+                {
+                    var lines = new List<string>(_seenAdminPostIds);
+                    File.WriteAllLines(GetSeenPostsFilePath(), lines.ToArray());
+                }
+            }
+            catch { }
+        }
+
+        private void CheckForNewAdminPostsAndSupportAlerts()
+        {
+            if (_isPollingLiveNotifications || this.IsDisposed) return;
+            _isPollingLiveNotifications = true;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    EnsureSeenAdminPostsLoaded();
+
+                    // 1. Check for newly published Admin Posts / Live Polls
+                    var feed = AutoUpdateEngine.GetLiveNewsFeed();
+                    AutoUpdateEngine.NewsItem newestUnseen = null;
+                    int unseenCount = 0;
+
+                    if (feed != null)
+                    {
+                        foreach (var item in feed)
+                        {
+                            string key = !string.IsNullOrEmpty(item.PostId) ? item.PostId : item.Title;
+                            if (string.IsNullOrEmpty(key) || key == "default-welcome") continue;
+                            if (!_seenAdminPostIds.Contains(key))
+                            {
+                                if (newestUnseen == null) newestUnseen = item;
+                                unseenCount++;
+                            }
+                        }
+                    }
+
+                    if (newestUnseen != null)
+                    {
+                        // Persist immediately so Windows Balloon pops up once per new post without spam
+                        MarkAdminPostsSeen(feed);
+
+                        string balloonTitle = newestUnseen.HasPoll
+                            ? "E-Vedhika: New Live Poll (ఓటు వేయండి!)"
+                            : (newestUnseen.Importance == "High"
+                                ? "E-Vedhika: Urgent Admin Notice"
+                                : "E-Vedhika: New Admin Announcement");
+
+                        string preview = newestUnseen.Title ?? "New update from E-Vedhika Admin";
+                        if (preview.Length > 110) preview = preview.Substring(0, 107) + "...";
+                        string balloonBody = unseenCount > 1
+                            ? $"{preview}\n(+{unseenCount - 1} more new updates — Click to open)"
+                            : $"{preview}\n(Click here to view / vote inside E-Vedhika App)";
+
+                        SafeInvoke(delegate
+                        {
+                            if (this.IsDisposed) return;
+                            bool onPostsTab = this.Visible && this.WindowState != FormWindowState.Minimized &&
+                                              tabControlMain != null && tabControlMain.SelectedTab == tabLiveUpdates;
+
+                            if (!onPostsTab && _sidebarBtnLivePosts != null)
+                            {
+                                _sidebarBtnLivePosts.Text = "Live Posts & Polls [NEW]";
+                                _sidebarBtnLivePosts.ForeColor = Color.FromArgb(253, 224, 71);
+                            }
+
+                            _lastBalloonActionTarget = "POSTS";
+                            if (trayNotifyIcon != null)
+                            {
+                                try
+                                {
+                                    trayNotifyIcon.ShowBalloonTip(9000, balloonTitle, balloonBody, ToolTipIcon.Info);
+                                    System.Media.SystemSounds.Asterisk.Play();
+                                }
+                                catch { }
+                            }
+                            LogMessage("NOTICE", $"New Admin {(newestUnseen.HasPoll ? "Live Poll" : "Post")}: {newestUnseen.Title}");
+                            RefreshNewsFeed();
+                        });
+                    }
+
+                    // 2. Check for Technician Live Support acceptance or reply on active ticket
+                    string activeChat = _activeSupportChatId;
+                    if (string.IsNullOrEmpty(activeChat))
+                    {
+                        activeChat = Helpers.DesktopSupportChatService.LoadSavedChatId();
+                    }
+
+                    if (!string.IsNullOrEmpty(activeChat))
+                    {
+                        var sess = Helpers.DesktopSupportChatService.GetChatSession(activeChat);
+                        if (sess != null)
+                        {
+                            string st = (sess.Status ?? "").ToUpper();
+                            bool justAccepted = (st == "IN_PROGRESS" && _lastNotifiedSupportStatus != "IN_PROGRESS");
+                            bool newTechReply = (sess.UnreadByUser > _lastNotifiedSupportUnread &&
+                                                 string.Equals(sess.LastSenderRole, "ADMIN", StringComparison.OrdinalIgnoreCase));
+
+                            _lastNotifiedSupportStatus = st;
+                            _lastNotifiedSupportUnread = sess.UnreadByUser;
+
+                            if (justAccepted || newTechReply)
+                            {
+                                string sTitle = justAccepted
+                                    ? "E-Vedhika Live Support: Technician Connected!"
+                                    : "E-Vedhika Live Support: New Technician Reply";
+                                string sBody = !string.IsNullOrEmpty(sess.LastMessageText)
+                                    ? sess.LastMessageText
+                                    : "Your support turn has arrived. Click to open Live Support Chat.";
+                                if (sBody.Length > 130) sBody = sBody.Substring(0, 127) + "...";
+
+                                SafeInvoke(delegate
+                                {
+                                    if (this.IsDisposed) return;
+                                    bool onSupportTab = this.Visible && this.WindowState != FormWindowState.Minimized &&
+                                                        tabControlMain != null && tabControlMain.SelectedTab == tabLiveSupport;
+
+                                    if (!onSupportTab)
+                                    {
+                                        if (_sidebarBtnLiveSupport != null)
+                                        {
+                                            _sidebarBtnLiveSupport.Text = "Live Support Chat [NEW]";
+                                            _sidebarBtnLiveSupport.ForeColor = Color.FromArgb(52, 211, 153);
+                                        }
+                                        _lastBalloonActionTarget = "SUPPORT";
+                                        if (trayNotifyIcon != null)
+                                        {
+                                            try
+                                            {
+                                                trayNotifyIcon.ShowBalloonTip(9000, sTitle, sBody, ToolTipIcon.Info);
+                                                System.Media.SystemSounds.Exclamation.Play();
+                                            }
+                                            catch { }
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    _isPollingLiveNotifications = false;
+                }
+            });
         }
 
         private void ProbeUbdWebsiteAndNotifyGuardian(bool manualCheck)
@@ -4955,6 +5189,8 @@ namespace EVedhikaUBDDeploymentTool
                 _ubdWebsiteWatchTimer?.Dispose();
                 _supportChatPollTimer?.Stop();
                 _supportChatPollTimer?.Dispose();
+                _liveNotificationPollTimer?.Stop();
+                _liveNotificationPollTimer?.Dispose();
                 if (trayNotifyIcon != null)
                 {
                     trayNotifyIcon.Visible = false;
@@ -4980,6 +5216,8 @@ namespace EVedhikaUBDDeploymentTool
                 _ubdWebsiteWatchTimer?.Dispose();
                 _supportChatPollTimer?.Stop();
                 _supportChatPollTimer?.Dispose();
+                _liveNotificationPollTimer?.Stop();
+                _liveNotificationPollTimer?.Dispose();
             }
             catch { }
             base.OnFormClosed(e);
