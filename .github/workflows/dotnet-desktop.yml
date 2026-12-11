@@ -3,11 +3,16 @@ name: Build E-Vedhika UBD Deployment Tool
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - 'public/version.json'
+      - 'public/api/version.json'
+      - 'public/exe/api/version.json'
   pull_request:
     branches: [ "main" ]
 
 jobs:
   build:
+    if: "!contains(github.event.head_commit.message, 'auto-update installer SHA-256')"
     runs-on: windows-latest
 
     steps:

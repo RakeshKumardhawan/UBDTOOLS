@@ -1235,7 +1235,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R10'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R91'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -2416,10 +2416,10 @@ async function startServer() {
     releaseNotes: 'NEW FEATURES:\n- Instant Live Update Detection: Faster update alerts right when a new resource build is released\n- Automatic Desktop Tray Notifications & [NEW] Sidebar Badges for Admin Notices, Live Polls, and Technician Live Support Replies\n- Built-in Live Posts, Interactive Polls & Live Support Chat inside the app\n\nBUG FIXES:\n- Faster startup speed and smoother Microsoft Edge IE Mode & USB DSC Token digital signing\n- Improved update download reliability so upgrades complete cleanly and restart automatically',
     publisher: 'E-Vedhika Team',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R10',
+    latestResourceBuild: '2026.12.R91',
     resourceBuildDate: '2026-12-11',
-    resourceBuild: '2026.12.R10',
-    manifestVersion: '2026.12.R10',
+    resourceBuild: '2026.12.R91',
+    manifestVersion: '2026.12.R91',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2501,7 +2501,7 @@ async function startServer() {
               if (remoteManifest && remoteManifest.latestVersion) {
                 const localWeight = Number(currentVersionConfig.versionCode || 10101);
                 const remoteWeight = Number(remoteManifest.versionCode || localWeight);
-                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R10');
+                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R91');
                 const remoteBuild = String(remoteManifest.latestResourceBuild || remoteManifest.resourceBuild || localBuild);
                 const buildCmp = compareResourceBuilds(remoteBuild, localBuild);
 
@@ -3606,11 +3606,11 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: currentVersionConfig.latestVersion || 'v1.1.1',
-      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R10',
+      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R91',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.12.R10',
+          resourceBuild: '2026.12.R91',
           releaseId: 'REL-2026-12-11-R10',
           releaseDate: '2026-12-11',
           packageSize: '136.1 MB',

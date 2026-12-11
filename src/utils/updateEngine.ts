@@ -44,12 +44,12 @@ export interface ResourceManifest {
 
 export const VERSION_HISTORY = [
   {
-    version: 'v1.1.1 (Resource Build 2026.12.R10)',
+    version: 'v1.1.1 (Resource Build 2026.12.R91)',
     date: 'December 2026',
     changes: [
-      'Instant Live Update Detection: Faster update alerts right when a new resource build is released',
-      'Automatic Desktop Tray Notifications & [NEW] Sidebar Badges for Admin Notices, Live Polls, and Technician Live Support Replies',
-      'Faster startup speed, smoother Microsoft Edge IE Mode & USB DSC Token digital signing, and automatic restart on upgrade'
+      'Give Your Star Rating & Feedback menu now accessible directly in the app sidebar',
+      'Universal OTA Upgrade Compatibility: All older installed builds (v1.0.7 to v1.1.1 R1–R10) automatically detect and upgrade cleanly',
+      'Instant Live Update Detection, Desktop Tray Notifications, and smoother Edge IE Mode & USB DSC Token signing'
     ]
   },
   {
@@ -197,7 +197,7 @@ export const CURRENT_APP_VERSION = 'v1.1.1';
 export const DEFAULT_GITHUB_RAW_URL = 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/tag/latest';
 
 export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
-  manifestVersion: '2026.12.R10',
+  manifestVersion: '2026.12.R91',
   appVersion: 'v1.1.1',
   lastSyncTimestamp: new Date().toISOString(),
   totalResources: 5,
@@ -207,8 +207,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'ubd-sites-xml',
       name: 'UBD Sites Enterprise List (sites.xml)',
       category: 'Portal Policy',
-      currentVersion: '2026.12.R10',
-      latestVersion: '2026.12.R10',
+      currentVersion: '2026.12.R91',
+      latestVersion: '2026.12.R91',
       hash: 'c5f8e1a203d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0',
       latestHash: 'c5f8e1a203d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0',
       lastUpdated: '2026-12-11',
@@ -220,8 +220,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'zone2-registry-policy',
       name: 'Zone 2 Trusted Sites & ActiveX Flags',
       category: 'Registry Policy',
-      currentVersion: '2026.12.R10',
-      latestVersion: '2026.12.R10',
+      currentVersion: '2026.12.R91',
+      latestVersion: '2026.12.R91',
       hash: 'd6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7',
       latestHash: 'd6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7',
       lastUpdated: '2026-12-11',
@@ -233,8 +233,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'live-announcements-feed',
       name: 'Live Government Notices & Bulletins Feed',
       category: 'Live Feed',
-      currentVersion: '2026.12.R10',
-      latestVersion: '2026.12.R10',
+      currentVersion: '2026.12.R91',
+      latestVersion: '2026.12.R91',
       hash: 'e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
       latestHash: 'e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
       lastUpdated: '2026-12-11',
@@ -246,8 +246,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'dsc-driver-catalog',
       name: 'DSC Token & SmartCard Driver Catalog',
       category: 'Driver Catalog',
-      currentVersion: '2026.12.R10',
-      latestVersion: '2026.12.R10',
+      currentVersion: '2026.12.R91',
+      latestVersion: '2026.12.R91',
       hash: 'f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9',
       latestHash: 'f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9',
       lastUpdated: '2026-12-11',
@@ -259,8 +259,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'nic-digisigner-bridge',
       name: 'NIC DigiSigner Port 8080/8443 Bridge Rules',
       category: 'Bridge Config',
-      currentVersion: '2026.12.R10',
-      latestVersion: '2026.12.R10',
+      currentVersion: '2026.12.R91',
+      latestVersion: '2026.12.R91',
       hash: 'a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
       latestHash: 'a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
       lastUpdated: '2026-12-11',
@@ -564,7 +564,24 @@ export async function checkForUpdates(
   };
 }
 
-export const LOCAL_BUILD_VERSION = '2026.12.R10';
+export const LOCAL_BUILD_VERSION = '2026.12.R91';
+
+/**
+ * Legacy C# builds (R1–R9) used ordinal case-insensitive string comparison.
+ * This helper mirrors legacy string.Compare(server, current, OrdinalIgnoreCase) > 0
+ * so we can verify every release build triggers OTA on both legacy and modern clients.
+ */
+export function legacyOrdinalCompareResourceBuild(serverBuild: string, currentBuild: string): number {
+  const a = (serverBuild || '').trim().toUpperCase();
+  const b = (currentBuild || '').trim().toUpperCase();
+  if (a === b) return 0;
+  const minLen = Math.min(a.length, b.length);
+  for (let i = 0; i < minLen; i++) {
+    const diff = a.charCodeAt(i) - b.charCodeAt(i);
+    if (diff !== 0) return diff;
+  }
+  return a.length - b.length;
+}
 
 export interface SelectivePatchDownloadResult {
   success: boolean;

@@ -68,8 +68,8 @@ try {
     # Verify version synchronization across manifests & source
     foreach ($manifestPath in @("public/version.json", "public/api/version.json", "public/exe/api/version.json")) {
         $m = Get-Content $manifestPath -Raw | ConvertFrom-Json
-        Assert-Condition ($m.latestVersion -eq "v1.1.1" -and $m.versionCode -eq 10101 -and $m.latestResourceBuild -eq "2026.12.R10") `
-            "$manifestPath synced (v1.1.1 / 10101 / 2026.12.R10)" `
+        Assert-Condition ($m.latestVersion -eq "v1.1.1" -and $m.versionCode -eq 10101 -and $m.latestResourceBuild -eq "2026.12.R91") `
+            "$manifestPath synced (v1.1.1 / 10101 / 2026.12.R91)" `
             "$manifestPath out of sync: $($m.latestVersion) / $($m.versionCode) / $($m.latestResourceBuild)"
     }
 
@@ -217,7 +217,7 @@ try {
     # Simulate pending OTA to v9.9.9 where installer failed (exit code 5) and restored working EXE
     $otaTempDir = Join-Path $env:TEMP "EVedhika_Update"
     New-Item -ItemType Directory -Path $otaTempDir -Force | Out-Null
-    Set-Content -Path (Join-Path $otaTempDir "update_pending_state.json") -Value '{"isUpdateJustCompleted":true,"prevVersion":"v1.1.1","currVersion":"v9.9.9","prevBuild":"2026.12.R10","currBuild":"2099.01.R1"}' -Encoding UTF8
+    Set-Content -Path (Join-Path $otaTempDir "update_pending_state.json") -Value '{"isUpdateJustCompleted":true,"prevVersion":"v1.1.1","currVersion":"v9.9.9","prevBuild":"2026.12.R91","currBuild":"2099.01.R1"}' -Encoding UTF8
     Set-Content -Path (Join-Path $progDataDir "last_update_failed.flag") -Value "SETUP_FAILED_EXIT=5" -Encoding UTF8
 
     $rbProc = Start-Process -FilePath $upgradedExe -ArgumentList "--ci-verify-rollback" -Wait -PassThru
