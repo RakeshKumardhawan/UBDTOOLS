@@ -2382,13 +2382,27 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         var rawRunningCert = X509Certificate.CreateFromSignedFile(currentExe);
                         if (rawRunningCert != null)
                         {
-                            using (var runningCert = new X509Certificate2(rawRunningCert))
+                            X509Certificate2 runningCert = null;
+                            try
                             {
+                                runningCert = new X509Certificate2(rawRunningCert);
                                 if (!string.IsNullOrEmpty(runningCert.Thumbprint) &&
                                     thumbprint.Equals(runningCert.Thumbprint.Trim().ToUpperInvariant(), StringComparison.OrdinalIgnoreCase))
                                 {
                                     matchesRunningExeCert = true;
                                 }
+                            }
+                            finally
+                            {
+                                try
+                                {
+                                    if (runningCert != null)
+                                    {
+                                        var disp = runningCert as IDisposable;
+                                        if (disp != null) disp.Dispose();
+                                    }
+                                }
+                                catch { }
                             }
                         }
                     }
