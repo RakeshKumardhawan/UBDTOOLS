@@ -1,6 +1,6 @@
 #define MyAppName "E-Vedhika UBD Tool"
 #define MyAppVersion "1.1.1"
-#define MyAppPublisher "E-Vedhika Development Community"
+#define MyAppPublisher "E-Vedhika Team"
 #define MyAppExeName "EVedhikaUBDDeploymentTool.exe"
 
 [Setup]
