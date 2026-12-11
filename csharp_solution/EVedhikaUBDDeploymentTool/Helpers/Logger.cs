@@ -103,11 +103,135 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             return s.Length > maxLen ? s.Substring(0, maxLen) : s;
         }
 
+        private static readonly object _deviceAuthLock = new object();
+        private static string _cachedDeviceAuthSecret = "";
+
+        /// <summary>
+        /// Generates or loads a persistent 256-bit cryptographically random device secret
+        /// stored in ProgramData + Windows Registry, and returns SHA-256(pcId + ":" + secret)
+        /// as a 64-char lowercase hex string for Firestore v2 Secure Device Authentication.
+        /// </summary>
+        public static string GetOrCreateDeviceAuthHash(string pcId)
+        {
+            string safePcId = SanitizeFirestoreId(string.IsNullOrEmpty(pcId) ? GetUniqueMachineId() : pcId, "EVD-PC");
+            string secret = "";
+
+            lock (_deviceAuthLock)
+            {
+                if (!string.IsNullOrEmpty(_cachedDeviceAuthSecret) && _cachedDeviceAuthSecret.Length >= 32)
+                {
+                    secret = _cachedDeviceAuthSecret;
+                }
+                else
+                {
+                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
+                    string keyFile = Path.Combine(dir, "device_auth.key");
+
+                    // 1. Try reading from ProgramData\EVedhika\device_auth.key
+                    try
+                    {
+                        if (File.Exists(keyFile))
+                        {
+                            string fileSecret = File.ReadAllText(keyFile).Trim();
+                            if (Regex.IsMatch(fileSecret, "^[a-fA-F0-9]{64}$"))
+                            {
+                                secret = fileSecret.ToLowerInvariant();
+                            }
+                        }
+                    }
+                    catch { }
+
+                    // 2. Fallback to HKLM / HKCU registry backup (survives reinstalls)
+                    if (string.IsNullOrEmpty(secret))
+                    {
+                        try
+                        {
+                            using (var regKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\EVedhika"))
+                            {
+                                string regVal = regKey?.GetValue("DeviceAuthSecret") as string;
+                                if (!string.IsNullOrEmpty(regVal) && Regex.IsMatch(regVal.Trim(), "^[a-fA-F0-9]{64}$"))
+                                {
+                                    secret = regVal.Trim().ToLowerInvariant();
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
+                    if (string.IsNullOrEmpty(secret))
+                    {
+                        try
+                        {
+                            using (var regKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\EVedhika"))
+                            {
+                                string regVal = regKey?.GetValue("DeviceAuthSecret") as string;
+                                if (!string.IsNullOrEmpty(regVal) && Regex.IsMatch(regVal.Trim(), "^[a-fA-F0-9]{64}$"))
+                                {
+                                    secret = regVal.Trim().ToLowerInvariant();
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
+                    // 3. Generate a new 256-bit cryptographically random secret
+                    if (string.IsNullOrEmpty(secret))
+                    {
+                        byte[] bytes = new byte[32];
+                        using (var rng = new System.Security.Cryptography.RNGCryptoServiceProvider())
+                        {
+                            rng.GetBytes(bytes);
+                        }
+                        var hexSb = new StringBuilder(64);
+                        for (int i = 0; i < bytes.Length; i++) hexSb.Append(bytes[i].ToString("x2"));
+                        secret = hexSb.ToString();
+                    }
+
+                    // Persist to file + registry backups
+                    try
+                    {
+                        if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                        if (!File.Exists(keyFile)) File.WriteAllText(keyFile, secret, Encoding.ASCII);
+                    }
+                    catch { }
+
+                    try
+                    {
+                        using (var regKey = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\EVedhika"))
+                        {
+                            regKey?.SetValue("DeviceAuthSecret", secret);
+                        }
+                    }
+                    catch { }
+
+                    try
+                    {
+                        using (var regKey = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\EVedhika"))
+                        {
+                            regKey?.SetValue("DeviceAuthSecret", secret);
+                        }
+                    }
+                    catch { }
+
+                    _cachedDeviceAuthSecret = secret;
+                }
+            }
+
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] hashBytes = sha.ComputeHash(Encoding.UTF8.GetBytes(safePcId + ":" + secret));
+                var sbHash = new StringBuilder(64);
+                for (int i = 0; i < hashBytes.Length; i++) sbHash.Append(hashBytes[i].ToString("x2"));
+                return sbHash.ToString();
+            }
+        }
+
         private static string BuildFirestoreCommitPayload(string flatJson)
         {
             string rawPcId = ExtractJsonField(flatJson, "pcId");
             if (string.IsNullOrEmpty(rawPcId)) rawPcId = GetUniqueMachineId();
             string pcId = SanitizeFirestoreId(rawPcId, "EVD-PC");
+            string deviceAuthHash = GetOrCreateDeviceAuthHash(pcId);
 
             string pcName = TruncateStr(ExtractJsonField(flatJson, "pcName"), 128);
             if (string.IsNullOrEmpty(pcName)) pcName = TruncateStr(Environment.MachineName ?? "OFFICE-PC", 128);
@@ -182,7 +306,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             var sb = new StringBuilder();
             sb.Append("{\"writes\":[");
 
-            // Write 1: Upsert installed_pcs/{pcId}
+            // Write 1: Upsert installed_pcs/{pcId} with cryptographic v2 deviceAuthHash binding
             sb.Append("{");
             sb.Append("\"update\":{");
             sb.Append($"\"name\":\"{FirestoreDocBase}/installed_pcs/{EscapeJson(pcId)}\",");
@@ -202,7 +326,9 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             if (!string.IsNullOrEmpty(dscStatus)) sb.Append($"\"dscStatus\":{{\"stringValue\":\"{EscapeJson(dscStatus)}\"}},");
             if (!string.IsNullOrEmpty(edgeIeMode)) sb.Append($"\"edgeIeMode\":{{\"stringValue\":\"{EscapeJson(edgeIeMode)}\"}},");
             sb.Append($"\"healthScore\":{{\"integerValue\":\"{healthScore}\"}},");
-            sb.Append($"\"lastSeenAt\":{{\"stringValue\":\"{EscapeJson(lastSeenAt)}\"}}");
+            sb.Append($"\"lastSeenAt\":{{\"stringValue\":\"{EscapeJson(lastSeenAt)}\"}},");
+            sb.Append($"\"deviceAuthHash\":{{\"stringValue\":\"{EscapeJson(deviceAuthHash)}\"}},");
+            sb.Append("\"authVersion\":{\"stringValue\":\"v2\"}");
             sb.Append("}},");
             sb.Append("\"updateTransforms\":[{\"fieldPath\":\"updatedAt\",\"setToServerValue\":\"REQUEST_TIME\"}]");
             sb.Append("}");
@@ -241,8 +367,10 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 sb.Append($"\"officeLocation\":{{\"stringValue\":\"{EscapeJson(officeLoc)}\"}},");
                 sb.Append($"\"reportType\":{{\"stringValue\":\"{EscapeJson(reportType)}\"}},");
                 sb.Append($"\"status\":{{\"stringValue\":\"{EscapeJson(status)}\"}},");
-                sb.Append($"\"appVersion\":{{\"stringValue\":\"{EscapeJson(appVersion)}\"}}");
-                if (!string.IsNullOrEmpty(details)) sb.Append($",\"details\":{{\"stringValue\":\"{EscapeJson(details)}\"}}");
+                sb.Append($"\"appVersion\":{{\"stringValue\":\"{EscapeJson(appVersion)}\"}},");
+                if (!string.IsNullOrEmpty(details)) sb.Append($"\"details\":{{\"stringValue\":\"{EscapeJson(details)}\"}},");
+                sb.Append($"\"deviceAuthHash\":{{\"stringValue\":\"{EscapeJson(deviceAuthHash)}\"}},");
+                sb.Append("\"authVersion\":{\"stringValue\":\"v2\"}");
                 sb.Append("}},");
                 sb.Append("\"updateTransforms\":[{\"fieldPath\":\"createdAt\",\"setToServerValue\":\"REQUEST_TIME\"}]");
                 sb.Append("}");
@@ -312,9 +440,15 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             return false;
         }
 
+        private static bool IsCiTestSandbox()
+        {
+            return string.Equals(Environment.GetEnvironmentVariable("EVEDHIKA_CI_TEST"), "1", StringComparison.Ordinal);
+        }
+
         public static bool DeliverToWebsiteGuaranteed(string jsonPayload, out string lastError)
         {
             lastError = "";
+            if (IsCiTestSandbox()) return true;
             if (string.IsNullOrEmpty(jsonPayload)) return false;
 
             try
@@ -730,6 +864,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
         public static void SendCentralTelemetry(Dictionary<string, string> data, Action<bool, string> onComplete = null)
         {
+            if (IsCiTestSandbox()) { onComplete?.Invoke(true, "CI_SANDBOX_SKIPPED"); return; }
             if (data == null) return;
             if (!data.ContainsKey("pcId")) data["pcId"] = GetUniqueMachineId();
             if (!data.ContainsKey("macAddress")) data["macAddress"] = SystemInfoHelper.GetPrimaryMacAddress();
@@ -1319,6 +1454,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 if (!data.ContainsKey("verification")) data["verification"] = $"17/17 Complete (v1.1.1 Build {Engine.AutoUpdateEngine.CurrentResourceBuild})";
                 if (!data.ContainsKey("remarks")) data["remarks"] = "EVedhika_Setup_v1.1.1.exe installed and registered successfully.";
                 if (!data.ContainsKey("date")) data["date"] = DateTime.Now.ToString("yyyy-MM-dd");
+                if (IsCiTestSandbox()) return;
                 if (!data.ContainsKey("time")) data["time"] = DateTime.Now.ToString("HH:mm:ss");
                 if (!data.ContainsKey("macAddress")) data["macAddress"] = SystemInfoHelper.GetPrimaryMacAddress();
                 if (!data.ContainsKey("hardwareUuid")) data["hardwareUuid"] = SystemInfoHelper.GetHardwareUuid();

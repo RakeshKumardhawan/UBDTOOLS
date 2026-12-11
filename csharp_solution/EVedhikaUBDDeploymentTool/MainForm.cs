@@ -1213,6 +1213,32 @@ namespace EVedhikaUBDDeploymentTool
                                     });
                                 }
                             }
+                            AutoUpdateEngine.RegisterNetworkReconnectUpdateRetry(
+                                delegate(AutoUpdateEngine.UpdateInfo retryUpdateInfo)
+                                {
+                                    SafeInvoke(delegate()
+                                    {
+                                        if (this.IsDisposed || retryUpdateInfo == null || !retryUpdateInfo.IsUpdateAvailable) return;
+                                        lblUpdateStatus.Visible = true;
+                                        lblUpdateStatus.Text = $"Update Available: {retryUpdateInfo.LatestVersion}";
+                                        if (retryUpdateInfo.IsSilent)
+                                        {
+                                            AutoUpdateEngine.ShowInteractiveUpdateDialog(
+                                                this,
+                                                retryUpdateInfo,
+                                                delegate(string m) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", m); }); },
+                                                delegate(int progress)
+                                                {
+                                                    SafeInvoke(delegate()
+                                                    {
+                                                        if (pbUpdateProgress != null) { pbUpdateProgress.Visible = true; pbUpdateProgress.Value = progress; }
+                                                        if (lblUpdateStatus != null) { lblUpdateStatus.Visible = true; lblUpdateStatus.Text = $"Downloading Update: {progress}%"; }
+                                                    });
+                                                });
+                                        }
+                                    });
+                                },
+                                delegate(string msg) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", msg); }); });
                         }
                         catch { }
                     }
@@ -1235,18 +1261,18 @@ namespace EVedhikaUBDDeploymentTool
             {
                 if (_liveLicenseSyncTimer != null) return;
                 _liveLicenseSyncTimer = new System.Windows.Forms.Timer();
-                _liveLicenseSyncTimer.Interval = 30000; // Smart 30s live sync when visible (2 min when minimized in tray) - avoids quota exhaustion
+                _liveLicenseSyncTimer.Interval = 900000; // Quota-Saver: 15 min when visible (60 min when minimized in tray) - cuts 98% Firestore reads
                 _liveLicenseSyncTimer.Tick += delegate
                 {
                     if (_liveLicensePollBusy || this.IsDisposed) return;
-                    if (!this.Visible && (DateTime.UtcNow - _lastBackgroundLicensePollUtc).TotalSeconds < 120) return;
+                    if (!this.Visible && (DateTime.UtcNow - _lastBackgroundLicensePollUtc).TotalSeconds < 3600) return;
                     _liveLicensePollBusy = true;
                     _lastBackgroundLicensePollUtc = DateTime.UtcNow;
                     ThreadPool.QueueUserWorkItem(delegate
                     {
                         try
                         {
-                            var liveLic = LicenseManager.CheckRemoteLicenseStatus(true);
+                            var liveLic = LicenseManager.CheckRemoteLicenseStatus(false);
                             bool? prevAllowed = _lastKnownLicenseAllowed;
                             _lastKnownLicenseAllowed = liveLic.IsAllowed;
 
@@ -2594,7 +2620,7 @@ namespace EVedhikaUBDDeploymentTool
                 }
             });
             RunStatePortalsSpeedTest();
-            RefreshNewsFeed();
+            // Quota-Saver: Full Live Posts & Poll Engagements load on-demand when user opens "Live Posts & Polls" tab
         }
 
         private void RefreshNewsFeed()
@@ -3191,7 +3217,7 @@ namespace EVedhikaUBDDeploymentTool
             if (_supportChatPollTimer == null)
             {
                 _supportChatPollTimer = new System.Windows.Forms.Timer();
-                _supportChatPollTimer.Interval = 4000;
+                _supportChatPollTimer.Interval = 8000; // Quota-Saver: 8s live refresh strictly while Live Support Chat tab is open
                 _supportChatPollTimer.Tick += delegate
                 {
                     if (this.Visible && tabControlMain != null && tabControlMain.SelectedTab == tabLiveSupport)
@@ -3978,19 +4004,21 @@ namespace EVedhikaUBDDeploymentTool
                 _ubdWebsiteWatchTimer.Start();
                 ProbeUbdWebsiteAndNotifyGuardian(false);
 
-                // Start Automatic Live Admin Post/Poll & Technician Reply Notification Poller (60s + 6s initial check)
+                // Start Automatic Live Admin Post/Poll & Technician Reply Notification Poller (Quota-Saver: 15 min visible / 30 min tray + 12s initial check)
                 _liveNotificationPollTimer = new System.Windows.Forms.Timer();
-                _liveNotificationPollTimer.Interval = 60000;
+                _liveNotificationPollTimer.Interval = 900000;
                 _liveNotificationPollTimer.Tick += (s, e) => CheckForNewAdminPostsAndSupportAlerts();
                 _liveNotificationPollTimer.Start();
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    Thread.Sleep(6000);
+                    Thread.Sleep(12000);
                     CheckForNewAdminPostsAndSupportAlerts();
                 });
             }
             catch { }
         }
+
+        private DateTime _lastBackgroundNotificationPollUtc = DateTime.MinValue;
 
         private string GetSeenPostsFilePath()
         {
@@ -4043,7 +4071,13 @@ namespace EVedhikaUBDDeploymentTool
         private void CheckForNewAdminPostsAndSupportAlerts()
         {
             if (_isPollingLiveNotifications || this.IsDisposed) return;
+            if (!this.Visible && _lastBackgroundNotificationPollUtc != DateTime.MinValue &&
+                (DateTime.UtcNow - _lastBackgroundNotificationPollUtc).TotalSeconds < 1800)
+            {
+                return;
+            }
             _isPollingLiveNotifications = true;
+            _lastBackgroundNotificationPollUtc = DateTime.UtcNow;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -4051,8 +4085,8 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     EnsureSeenAdminPostsLoaded();
 
-                    // 1. Check for newly published Admin Posts / Live Polls
-                    var feed = AutoUpdateEngine.GetLiveNewsFeed();
+                    // 1. Lightweight check for newly published Admin Posts / Live Polls (includeEngagements=false -> ZERO engagement reads!)
+                    var feed = AutoUpdateEngine.GetLiveNewsFeed(false);
                     AutoUpdateEngine.NewsItem newestUnseen = null;
                     int unseenCount = 0;
 
@@ -4110,7 +4144,7 @@ namespace EVedhikaUBDDeploymentTool
                                 catch { }
                             }
                             LogMessage("NOTICE", $"New Admin {(newestUnseen.HasPoll ? "Live Poll" : "Post")}: {newestUnseen.Title}");
-                            RefreshNewsFeed();
+                            if (onPostsTab) RefreshNewsFeed();
                         });
                     }
 
@@ -4245,10 +4279,19 @@ namespace EVedhikaUBDDeploymentTool
 
                     // 2. Live HTTP/HTTPS Probe to Government UBD Server
                     var sw = Stopwatch.StartNew();
+                    var prevCertCallback = System.Net.ServicePointManager.ServerCertificateValidationCallback;
                     try
                     {
-                        System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | (System.Net.SecurityProtocolType)768 | System.Net.SecurityProtocolType.Tls;
-                        System.Net.ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
+                        OSCompatibilityEngine.ConfigureResilientTls();
+                        System.Net.ServicePointManager.ServerCertificateValidationCallback = (sender, cert, chain, sslErrors) =>
+                        {
+                            var hwr = sender as System.Net.HttpWebRequest;
+                            if (hwr != null && hwr.RequestUri != null && hwr.RequestUri.Host.EndsWith(".gov.in", StringComparison.OrdinalIgnoreCase))
+                            {
+                                return true;
+                            }
+                            return sslErrors == System.Net.Security.SslPolicyErrors.None;
+                        };
 
                         var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(probeUrl);
                         req.Method = "GET";
@@ -4297,6 +4340,10 @@ namespace EVedhikaUBDDeploymentTool
                         sw.Stop();
                         isOnline = false;
                         statusDetail = "SERVER UNREACHABLE";
+                    }
+                    finally
+                    {
+                        System.Net.ServicePointManager.ServerCertificateValidationCallback = prevCertCallback;
                     }
 
                     if (browserCrashDetected)

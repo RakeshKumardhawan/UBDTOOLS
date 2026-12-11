@@ -15,6 +15,8 @@ jobs:
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
@@ -36,7 +38,6 @@ jobs:
         }
         Set-Content -Path "$installDir/readme.txt" -Value "E-Vedhika Embedded Prerequisites Cache" -Force
 
-        # VC++ Redistributable (13 MB)
         try {
             Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x86.exe" -OutFile "$installDir/vc_redist.x86.exe" -TimeoutSec 45 -UseBasicParsing
             Write-Host "VC++ Redistributable cached successfully."
@@ -44,7 +45,6 @@ jobs:
             Write-Host "Notice: VC++ Redistributable download deferred ($($_.Exception.Message))"
         }
 
-        # .NET 4.8 Web Bootstrapper (1.4 MB)
         try {
             Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?LinkId=2088631" -OutFile "$installDir/ndp48-x86-x64-allos-enu.exe" -TimeoutSec 45 -UseBasicParsing
             Write-Host ".NET 4.8 Bootstrapper cached successfully."
@@ -55,83 +55,292 @@ jobs:
         $global:LASTEXITCODE = 0
         exit 0
 
-    - name: Build and Publish Executable
+    - name: Build and Publish Executable (Strict Fail-Fast Gate)
+      shell: powershell
       run: |
+        $ErrorActionPreference = 'Stop'
         dotnet publish csharp_solution/EVedhikaUBDDeploymentTool/EVedhikaUBDDeploymentTool.csproj -c Release -o csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48 /p:TreatWarningsAsErrors=false /p:WarningLevel=0 /clp:ErrorsOnly
+        if ($LASTEXITCODE -ne 0) {
+            throw "CRITICAL: dotnet publish failed with exit code $LASTEXITCODE. Blocking release."
+        }
+        $mainExe = "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe"
+        if (-not (Test-Path $mainExe) -or (Get-Item $mainExe).Length -lt 100000) {
+            throw "CRITICAL: Built executable '$mainExe' is missing or invalid. Blocking release."
+        }
+        Write-Host "Main executable compiled successfully: $mainExe ($((Get-Item $mainExe).Length) bytes)"
 
-    - name: Install Inno Setup 6.2.2 (Universal Windows Vista / 7 SP0 / 7 SP1 / 8 / 10 / 11 Support)
+    - name: Install Inno Setup 6.2.2 (Universal Windows 7 SP0 / 7 SP1 / 8 / 8.1 / 10 / 11 Support)
       run: choco install innosetup --version=6.2.2 --allow-downgrade --force --no-progress -y
 
-    - name: Sign Binaries & Compile Signed Inno Setup Installer (Supports Trusted CA Certificate via GitHub Secrets)
+    - name: Restore Stable Publisher Signing Certificate (Reused Across Builds)
+      id: cert-cache
+      uses: actions/cache@v4
+      with:
+        path: .ci-signing-cache
+        key: evedhika-stable-publisher-cert-v1
+
+    - name: Sign Binaries, Compile Installer & Verify Signatures (Strict Gate - Fails Release on Error)
       shell: powershell
       env:
         SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
         SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
       run: |
-        $ErrorActionPreference = 'Continue'
+        $ErrorActionPreference = 'Stop'
+
+        function Invoke-StrictSign {
+            param(
+                [string]$SignToolPath,
+                [string]$PfxPath,
+                [string]$PfxPassword,
+                [string]$TargetFile
+            )
+            if (-not (Test-Path $TargetFile)) {
+                throw "CRITICAL: Target file for signing not found: $TargetFile"
+            }
+            $tsaServers = @(
+                "http://timestamp.digicert.com",
+                "http://timestamp.sectigo.com"
+            )
+            $signed = $false
+            foreach ($tsa in $tsaServers) {
+                Write-Host "Signing '$TargetFile' using TSA $tsa ..."
+                & $SignToolPath sign /f "$PfxPath" /p "$PfxPassword" /fd SHA256 /tr "$tsa" /td SHA256 "$TargetFile"
+                if ($LASTEXITCODE -eq 0) {
+                    $signed = $true
+                    break
+                }
+                Write-Host "TSA $tsa returned exit code $LASTEXITCODE, trying fallback TSA..."
+            }
+            if (-not $signed) {
+                Write-Host "Attempting SHA-256 Authenticode sign without external TSA..."
+                & $SignToolPath sign /f "$PfxPath" /p "$PfxPassword" /fd SHA256 "$TargetFile"
+                if ($LASTEXITCODE -ne 0) {
+                    throw "CRITICAL: signtool.exe failed to sign '$TargetFile' (exit code $LASTEXITCODE). Public release BLOCKED."
+                }
+            }
+        }
+
         $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1 -ExpandProperty FullName
         if (-not $signtool) {
             $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits" -Filter "signtool.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
         }
+        if (-not $signtool -or -not (Test-Path $signtool)) {
+            throw "CRITICAL: signtool.exe not found on runner. Cannot sign binaries - Public release BLOCKED."
+        }
         Write-Host "Located signtool.exe at: $signtool"
 
-        $pfxPath = "$PWD\EVedhika_CodeSign.pfx"
+        $tempPfxPath = Join-Path $env:RUNNER_TEMP "EVedhika_CodeSign.pfx"
         $pfxPasswordPlain = "EVedhika2026!"
-        $cerPath = "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhika_TrustedRoot.cer"
+        $cacheDir = ".ci-signing-cache"
+        $cachedPfxPath = Join-Path $cacheDir "EVedhika_StablePublisher.pfx"
+        $cachedCerPath = Join-Path $cacheDir "EVedhika_TrustedRoot.cer"
+        $usingTrustedCaSecret = $false
 
-        if ($env:SIGNING_PFX_BASE64 -and $env:SIGNING_PFX_PASSWORD) {
-            Write-Host "Using Official Trusted CA Code Signing Certificate from GitHub Secrets..."
-            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64.Trim()))
-            $pfxPasswordPlain = $env:SIGNING_PFX_PASSWORD
-        } else {
-            Write-Host "Notice: SIGNING_PFX_BASE64 secret not set - using build-time fallback certificate. Add a Trusted CA PFX secret for full Smart App Control reputation."
-            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=E-Vedhika Development Community, O=E-Vedhika Government Solutions, C=IN" -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(5)
-            $pfxPass = ConvertTo-SecureString -String $pfxPasswordPlain -Force -AsPlainText
-            Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $pfxPass | Out-Null
-            Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
+        try {
+            if ($env:SIGNING_PFX_BASE64 -and $env:SIGNING_PFX_PASSWORD) {
+                Write-Host "Using Official Trusted CA Code Signing Certificate from GitHub Secrets..."
+                [IO.File]::WriteAllBytes($tempPfxPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64.Trim()))
+                $pfxPasswordPlain = $env:SIGNING_PFX_PASSWORD
+                $usingTrustedCaSecret = $true
+            }
+            elseif (Test-Path $cachedPfxPath) {
+                Write-Host "Reusing existing cached E-Vedhika Publisher Certificate (no new certificate generated)..."
+                Copy-Item -Path $cachedPfxPath -Destination $tempPfxPath -Force
+            }
+            else {
+                Write-Host "Initializing persistent RSA-2048 SHA-256 E-Vedhika Publisher Certificate (cached for future builds)..."
+                if (-not (Test-Path $cacheDir)) { New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null }
+                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=E-Vedhika Development Community, O=E-Vedhika Government Solutions, C=IN" -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(10)
+                $pfxPass = ConvertTo-SecureString -String $pfxPasswordPlain -Force -AsPlainText
+                Export-PfxCertificate -Cert $cert -FilePath $cachedPfxPath -Password $pfxPass | Out-Null
+                Export-Certificate -Cert $cert -FilePath $cachedCerPath | Out-Null
+                Copy-Item -Path $cachedPfxPath -Destination $tempPfxPath -Force
+            }
+
+            if (-not (Test-Path $tempPfxPath)) {
+                throw "CRITICAL: Code-signing PFX file missing. Public release BLOCKED."
+            }
+
+            $mainExe = "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe"
+            Invoke-StrictSign -SignToolPath $signtool -PfxPath $tempPfxPath -PfxPassword $pfxPasswordPlain -TargetFile $mainExe
+
+            $outputDir = "csharp_solution\EVedhikaUBDDeploymentTool\Output"
+            if (-not (Test-Path $outputDir)) {
+                New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
+            }
+
+            Write-Host "Compiling Inno Setup installer package..."
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "csharp_solution\EVedhikaUBDDeploymentTool\EVedhikaUBDDeploymentTool_Setup.iss"
+            if ($LASTEXITCODE -ne 0) {
+                throw "CRITICAL: Inno Setup (ISCC.exe) compilation failed with exit code $LASTEXITCODE. Public release BLOCKED."
+            }
+
+            $setupFiles = Get-ChildItem -Path "$outputDir\*.exe" -ErrorAction Stop
+            if (-not $setupFiles -or $setupFiles.Count -eq 0) {
+                throw "CRITICAL: No setup installer .exe found in '$outputDir'. Public release BLOCKED."
+            }
+
+            foreach ($file in $setupFiles) {
+                Invoke-StrictSign -SignToolPath $signtool -PfxPath $tempPfxPath -PfxPassword $pfxPasswordPlain -TargetFile $file.FullName
+            }
+
+            # STRICT POST-SIGN AUTHENTICODE VERIFICATION GATE
+            $primaryInstaller = Join-Path $outputDir "EVedhika_Setup_v1.1.1.exe"
+            if (-not (Test-Path $primaryInstaller)) {
+                $primaryInstaller = $setupFiles[0].FullName
+            }
+
+            foreach ($verifyTarget in @($mainExe, $primaryInstaller)) {
+                $sig = Get-AuthenticodeSignature -FilePath $verifyTarget
+                if ($null -eq $sig -or $null -eq $sig.SignerCertificate) {
+                    throw "CRITICAL: '$verifyTarget' has NO embedded Authenticode certificate. Public release BLOCKED."
+                }
+                if ($sig.Status -eq 'HashMismatch' -or $sig.Status -eq 'NotSigned' -or $sig.Status -eq 'NotTrusted') {
+                    throw "CRITICAL: Authenticode verification failed for '$verifyTarget' (Status: $($sig.Status) - $($sig.StatusMessage)). Public release BLOCKED."
+                }
+                if ($usingTrustedCaSecret -and $sig.Status -ne 'Valid') {
+                    throw "CRITICAL: Official CA certificate did not validate as 'Valid' for '$verifyTarget' (Status: $($sig.Status) - $($sig.StatusMessage)). Public release BLOCKED."
+                }
+                Write-Host "Signature Gate PASSED for '$verifyTarget' | Subject: $($sig.SignerCertificate.Subject) | Thumbprint: $($sig.SignerCertificate.Thumbprint) | Status: $($sig.Status)"
+            }
+
+            # GENERATE FINAL INSTALLER SHA-256 HASH + PUBLISHER THUMBPRINT + SIZE
+            $installerHash = (Get-FileHash -Path $primaryInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($installerHash -notmatch '^[a-f0-9]{64}$') {
+                throw "CRITICAL: Invalid SHA-256 digest generated: '$installerHash'. Public release BLOCKED."
+            }
+            $installerSig = Get-AuthenticodeSignature -FilePath $primaryInstaller
+            $publisherThumbprint = $installerSig.SignerCertificate.Thumbprint.ToUpperInvariant()
+            $installerSizeBytes = (Get-Item $primaryInstaller).Length
+            $installerSizeMb = "{0:N1} MB" -f ($installerSizeBytes / 1MB)
+            $installerName = [System.IO.Path]::GetFileName($primaryInstaller)
+
+            # Write official .sha256 sidecar checksum file for release assets
+            $shaSidecarPath = "$primaryInstaller.sha256"
+            Set-Content -Path $shaSidecarPath -Value "$installerHash  $installerName" -Encoding Ascii -NoNewline
+
+            Write-Host "=========================================================="
+            Write-Host "FINAL INSTALLER SECURITY METADATA:"
+            Write-Host "  Installer : $installerName ($installerSizeMb)"
+            Write-Host "  SHA-256   : $installerHash"
+            Write-Host "  Thumbprint: $publisherThumbprint"
+            Write-Host "=========================================================="
+
+            "INSTALLER_SHA256=$installerHash" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "PUBLISHER_THUMBPRINT=$publisherThumbprint" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "INSTALLER_SIZE_MB=$installerSizeMb" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         }
-
-        $outputDir = "csharp_solution\EVedhikaUBDDeploymentTool\Output"
-        if (-not (Test-Path $outputDir)) {
-            New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
-        }
-
-        if ($signtool -and (Test-Path $pfxPath)) {
-            Write-Host "Signing main application executable..."
-            & $signtool sign /f "$pfxPath" /p "$pfxPasswordPlain" /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe"
-        }
-
-        Write-Host "Compiling Inno Setup package..."
-        & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "csharp_solution\EVedhikaUBDDeploymentTool\EVedhikaUBDDeploymentTool_Setup.iss"
-
-        if ($signtool -and (Test-Path $pfxPath) -and (Test-Path $outputDir)) {
-            Write-Host "Signing generated installer executables..."
-            Get-ChildItem -Path "$outputDir\*.exe" -ErrorAction SilentlyContinue | ForEach-Object {
-                $targetExe = $_.FullName
-                Write-Host "Signing installer: $targetExe"
-                & $signtool sign /f "$pfxPath" /p "$pfxPasswordPlain" /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 "$targetExe"
+        finally {
+            if (Test-Path $tempPfxPath) {
+                Remove-Item -Path $tempPfxPath -Force -ErrorAction SilentlyContinue
             }
         }
 
-    - name: Create Release Link (Fixed URL)
+    - name: Run Automated Installation, Upgrade, Rollback & Security Tests (Strict Gate)
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        & powershell -NoProfile -ExecutionPolicy Bypass -File ".github/scripts/Run-AutomatedTests.ps1" `
+          -MainExePath "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe" `
+          -InstallerExePath "csharp_solution\EVedhikaUBDDeploymentTool\Output\EVedhika_Setup_v1.1.1.exe" `
+          -ExpectedSha256 "$env:INSTALLER_SHA256" `
+          -ExpectedThumbprint "$env:PUBLISHER_THUMBPRINT"
+        if ($LASTEXITCODE -ne 0) {
+            throw "CRITICAL: Automated E2E tests failed (exit code $LASTEXITCODE). Blocking manifest publish & public release."
+        }
+
+    - name: Update version.json Manifests with Final Installer SHA-256 & Publisher Thumbprint
+      if: success()
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if (-not $env:INSTALLER_SHA256 -or $env:INSTALLER_SHA256 -notmatch '^[a-f0-9]{64}$') {
+            throw "CRITICAL: INSTALLER_SHA256 is missing or invalid. Blocking manifest update and release."
+        }
+        if (-not $env:PUBLISHER_THUMBPRINT -or $env:PUBLISHER_THUMBPRINT -notmatch '^[A-F0-9]{40}$') {
+            throw "CRITICAL: PUBLISHER_THUMBPRINT is missing or invalid. Blocking manifest update and release."
+        }
+
+        node -e '
+          const fs = require("fs");
+          const sha = process.env.INSTALLER_SHA256;
+          const thumb = process.env.PUBLISHER_THUMBPRINT;
+          const sizeMb = process.env.INSTALLER_SIZE_MB;
+          const files = [
+            "public/version.json",
+            "public/api/version.json",
+            "public/exe/api/version.json"
+          ];
+          for (const file of files) {
+            if (!fs.existsSync(file)) continue;
+            const raw = fs.readFileSync(file, "utf8");
+            const data = JSON.parse(raw);
+            data.sha256 = sha;
+            data.publisherThumbprint = thumb;
+            if (sizeMb) {
+              data.downloadSize = sizeMb;
+              data.patchSize = sizeMb;
+            }
+            fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", "utf8");
+            console.log("Updated " + file + " -> sha256=" + sha + " | thumbprint=" + thumb + " | size=" + sizeMb);
+          }
+        '
+        if ($LASTEXITCODE -ne 0) {
+            throw "CRITICAL: Failed to update version.json manifests with SHA-256 hash."
+        }
+
+    - name: Create Release Link (Fixed URL - Runs ONLY After Build, Sign & All Tests Succeed)
       uses: softprops/action-gh-release@v2
-      if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+      if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
       with:
         tag_name: latest
         files: |
           csharp_solution/EVedhikaUBDDeploymentTool/Output/*.exe
+          csharp_solution/EVedhikaUBDDeploymentTool/Output/*.sha256
           csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48/*.exe
           public/downloads/Unblock_EVedhika_Antivirus_Exclusion.bat
-        name: Latest Stable Build v1.1.1 (Guardian Build - Resource Build 2026.12.R8)
-        body: "Automatic build from GitHub Actions. Enterprise v1.1.1 Guardian Build (Resource Build 2026.12.R8) - Includes Automatic Windows Desktop Tray Notifications & [NEW] Sidebar Badges for new Admin Posts/Live Polls & Technician Support Replies, Native Desktop Live Posts & Interactive Polls tab, Native Desktop Live Support Chat & FIFO Waiting List (#1, #2, #3...), Mandatory Uninstall Reason Gate, 100% Universal Windows 7/8/10/11 Compatibility, and Automatic OTA Upgrade."
+        name: Latest Stable Build v1.1.1 (Guardian Build - Resource Build 2026.12.R9)
+        body: |
+          Automatic verified build from GitHub Actions.
+          - Version: v1.1.1 (Resource Build 2026.12.R9)
+          - Final Installer SHA-256: `${{ env.INSTALLER_SHA256 }}`
+          - Publisher Certificate Thumbprint: `${{ env.PUBLISHER_THUMBPRINT }}`
+          - Installer Size: `${{ env.INSTALLER_SIZE_MB }}`
+          - Automated Checks Passed: Fresh Silent Install, Old-Version In-Place Upgrade, Data Preservation, Failed-Update Rollback Recovery, Security Verification & Startup Launch.
+          - Security: Mandatory SHA-256 + Authenticode Trusted Publisher verification + Firestore v2 Device Authentication.
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Upload Build Artifacts
+    - name: Commit & Push Updated version.json SHA-256 to Repository
+      if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+        git add public/version.json public/api/version.json public/exe/api/version.json
+        $diffOut = git diff --cached --name-only
+        if (-not $diffOut) {
+            Write-Host "version.json manifests are already up to date with current SHA-256."
+            exit 0
+        }
+
+        $branchName = $env:GITHUB_REF_NAME
+        git commit -m "chore(release): auto-update installer SHA-256 & publisher thumbprint [skip ci]"
+        git pull --rebase origin $branchName
+        git push origin "HEAD:$branchName"
+        Write-Host "Successfully pushed verified SHA-256 and publisherThumbprint into version.json on branch '$branchName'."
+
+    - name: Upload Build & Test Artifacts
+      if: always()
       uses: actions/upload-artifact@v4
       with:
         name: EVedhika-UBD-Full-Bundle-Setup
         path: |
           csharp_solution/EVedhikaUBDDeploymentTool/Output/*.exe
+          csharp_solution/EVedhikaUBDDeploymentTool/Output/*.sha256
           csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48/*.exe
           public/downloads/Unblock_EVedhika_Antivirus_Exclusion.bat
+          public/version.json
+          test-results/

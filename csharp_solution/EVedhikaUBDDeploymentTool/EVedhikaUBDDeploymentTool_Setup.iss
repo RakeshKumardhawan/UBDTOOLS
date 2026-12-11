@@ -8,8 +8,10 @@ AppId={{8A9C8F3E-4B2D-4C5A-9E7F-1D6B8A9C0D4F}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\{#MyAppName}
+DefaultDirName={code:GetDefaultInstallDir}
 DefaultGroupName={#MyAppName}
+UsePreviousAppDir=yes
+UsePreviousGroup=yes
 DisableDirPage=no
 DisableProgramGroupPage=yes
 DirExistsWarning=no
@@ -24,6 +26,7 @@ WizardSmallImageFile=WizardSmallImageFile.bmp
 UninstallDisplayIcon={app}\{#MyAppExeName},0
 WizardStyle=modern
 PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog
 ; Universal Windows Support: Windows 7 RTM (SP0), Windows 7 SP1, Windows 8, 8.1, 10, 11 (32-bit & 64-bit)
 MinVersion=6.1
 UninstallDisplayName={#MyAppName} (v{#MyAppVersion})
@@ -34,14 +37,7 @@ AlwaysRestart=no
 RestartIfNeededByRun=no
 VersionInfoCopyright=Copyright (c) 2026 Rakesh Kumar Dhawan (Free Early Access / Rs.10-Mo Plan)
 
-[Registry]
-; Prevent Windows 11 Smart App Control & Error 4551 Temp Execution Block (safely ignored on non-admin or legacy OS)
-Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\CI\Policy"; ValueType: dword; ValueName: "VerifiedAndReputablePolicyState"; ValueData: "0"; Flags: noerror
-Root: HKLM; Subkey: "SOFTWARE\Policies\Microsoft\Windows\System"; ValueType: dword; ValueName: "EnableSmartScreen"; ValueData: "0"; Flags: noerror
-Root: HKCU; Subkey: "Software\Policies\Microsoft\Windows\System"; ValueType: dword; ValueName: "EnableSmartScreen"; ValueData: "0"; Flags: noerror
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Policies\Attachments"; ValueType: dword; ValueName: "SaveZoneInformation"; ValueData: "1"; Flags: noerror
-Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Attachments"; ValueType: dword; ValueName: "SaveZoneInformation"; ValueData: "1"; Flags: noerror
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Policies\Associations"; ValueType: string; ValueName: "LowRiskFileTypes"; ValueData: ".exe;.bat;.cmd;.ps1;.msi;.reg;.zip;.xls;.xlsx"; Flags: noerror
+; Windows Security, SmartScreen, Smart App Control, and Antivirus settings are strictly respected and NEVER disabled.
 
 [Files]
 ; Universal .NET 4.0-4.8 executable & embedded resources
@@ -110,6 +106,66 @@ begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM EVedhikaAutoRepair.exe /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+function GetDefaultInstallDir(Param: String): String;
+var
+  ExistingDir: String;
+  LegacyKeys: array[0..3] of String;
+  I: Integer;
+begin
+  Result := ExpandConstant('{autopf}\{#MyAppName}');
+  LegacyKeys[0] := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8A9C8F3E-4B2D-4C5A-9E7F-1D6B8A9C0D4F}_is1';
+  LegacyKeys[1] := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EVedhikaUBDTool';
+  LegacyKeys[2] := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EVedhikaUBDDeploymentTool';
+  LegacyKeys[3] := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EVedhika_UBD_Deployment_Tool';
+
+  for I := 0 to 3 do
+  begin
+    if RegQueryStringValue(HKLM, LegacyKeys[I], 'InstallLocation', ExistingDir) and (Trim(ExistingDir) <> '') then
+    begin
+      ExistingDir := RemoveBackslashUnlessRoot(Trim(ExistingDir));
+      if DirExists(ExistingDir) and FileExists(ExistingDir + '\{#MyAppExeName}') then
+      begin
+        Result := ExistingDir;
+        Exit;
+      end;
+    end;
+    if IsWin64 and RegQueryStringValue(HKLM64, LegacyKeys[I], 'InstallLocation', ExistingDir) and (Trim(ExistingDir) <> '') then
+    begin
+      ExistingDir := RemoveBackslashUnlessRoot(Trim(ExistingDir));
+      if DirExists(ExistingDir) and FileExists(ExistingDir + '\{#MyAppExeName}') then
+      begin
+        Result := ExistingDir;
+        Exit;
+      end;
+    end;
+    if RegQueryStringValue(HKCU, LegacyKeys[I], 'InstallLocation', ExistingDir) and (Trim(ExistingDir) <> '') then
+    begin
+      ExistingDir := RemoveBackslashUnlessRoot(Trim(ExistingDir));
+      if DirExists(ExistingDir) and FileExists(ExistingDir + '\{#MyAppExeName}') then
+      begin
+        Result := ExistingDir;
+        Exit;
+      end;
+    end;
+  end;
+
+  if FileExists(ExpandConstant('{pf32}\{#MyAppName}\{#MyAppExeName}')) then
+  begin
+    Result := ExpandConstant('{pf32}\{#MyAppName}');
+    Exit;
+  end;
+  if IsWin64 and FileExists(ExpandConstant('{pf64}\{#MyAppName}\{#MyAppExeName}')) then
+  begin
+    Result := ExpandConstant('{pf64}\{#MyAppName}');
+    Exit;
+  end;
+  if FileExists('C:\EVedhikaUBD\{#MyAppExeName}') then
+  begin
+    Result := 'C:\EVedhikaUBD';
+    Exit;
+  end;
+end;
+
 procedure CaptureExistingVersionBeforeInstall;
 var
   PrevVer, ProgDataDir: String;
@@ -124,6 +180,8 @@ begin
     RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8A9C8F3E-4B2D-4C5A-9E7F-1D6B8A9C0D4F}_is1', 'DisplayVersion', PrevVer);
   if PrevVer = '' then
     RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EVedhikaUBDTool', 'DisplayVersion', PrevVer);
+  if PrevVer = '' then
+    RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EVedhikaUBDDeploymentTool', 'DisplayVersion', PrevVer);
   if (PrevVer = '') and FileExists(ExpandConstant('{app}\EVedhikaUBDDeploymentTool.exe')) then
     GetVersionNumbersString(ExpandConstant('{app}\EVedhikaUBDDeploymentTool.exe'), PrevVer);
 

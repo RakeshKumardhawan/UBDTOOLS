@@ -38,28 +38,20 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         }
 
         /// <summary>
-        /// Adds Windows Defender exclusions for E-Vedhika folder and process
+        /// Respects Windows Defender and Windows Security policies without disabling or bypassing protections.
+        /// Kept for API compatibility with existing callers.
         /// </summary>
         public static bool AddWindowsDefenderExclusions()
         {
-            try {
-                string currentDirectory = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-                string exeName = Path.GetFileName(Process.GetCurrentProcess().MainModule.FileName);
-
-                string psCommand = 
-                    $"Add-MpPreference -ExclusionPath '{currentDirectory}' -ErrorAction SilentlyContinue; " +
-                    $"Add-MpPreference -ExclusionPath 'C:\\EVedhikaUBD' -ErrorAction SilentlyContinue; " +
-                    $"Add-MpPreference -ExclusionProcess '{exeName}' -ErrorAction SilentlyContinue";
-
-                int exitCode = ExecutePowerShellSilent(psCommand);
-                if (exitCode == 0) {
-                    Logger.LogInfo("AntivirusResolver", "Added E-Vedhika to Windows Defender Exclusions.");
-                    return true;
-                }
-            } catch (Exception ex) {
-                Logger.LogWarning("AntivirusResolver", "Defender exclusion warning: " + ex.Message);
+            try
+            {
+                Logger.LogInfo("AntivirusResolver", "Windows Defender & SmartScreen security settings preserved (no exclusions added).");
+                return true;
             }
-            return false;
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>

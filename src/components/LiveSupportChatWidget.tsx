@@ -101,13 +101,14 @@ export const LiveSupportChatWidget: React.FC<LiveSupportChatWidgetProps> = ({ se
   const prevAdminMsgCountRef = useRef<number>(0);
   const prevStatusRef = useRef<string>('');
 
-  // Listen to solo technician availability & waiting queue status (1 compact doc)
+  // Listen to solo technician availability & waiting queue status ONLY when chat drawer is open or user has an active session (Quota-Saver)
   useEffect(() => {
+    if (!isOpen && !activeChatId) return;
     const unsub = subscribeToSupportDeskStatus((status) => {
       setDeskStatus(status);
     });
     return () => unsub();
-  }, []);
+  }, [isOpen, activeChatId]);
 
   // Save operator profile locally
   useEffect(() => {

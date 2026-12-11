@@ -85,6 +85,17 @@
           "description": "Formatted timestamp string",
           "maxLength": 64
         },
+        "deviceAuthHash": {
+          "type": "string",
+          "description": "Immutable 64-char SHA-256 device authentication binding hash (v2 devices)",
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "authVersion": {
+          "type": "string",
+          "description": "Device authentication protocol version (v1_legacy for pre-R9 EXEs, v2 for cryptographically bound devices)",
+          "enum": ["v1_legacy", "v2"]
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -145,6 +156,17 @@
         "details": {
           "type": "string",
           "maxLength": 1000
+        },
+        "deviceAuthHash": {
+          "type": "string",
+          "description": "64-char SHA-256 device authentication binding hash matching parent installed_pcs/{pcId}",
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "authVersion": {
+          "type": "string",
+          "description": "Device authentication protocol version",
+          "enum": ["v1_legacy", "v2"]
         },
         "createdAt": {
           "type": "string",

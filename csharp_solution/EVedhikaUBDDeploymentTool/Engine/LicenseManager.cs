@@ -37,7 +37,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
         private static readonly object _memCacheLock = new object();
         private static LicenseStatusResult _memCachedResult = null;
         private static DateTime _memCachedUtc = DateTime.MinValue;
-        private const int MemoryCacheTtlSeconds = 10;
+        private const int MemoryCacheTtlSeconds = 1800; // 30-minute memory cache to stay strictly inside Free Tier Firestore quota
         private static string _cachedWorkerBaseUrl = DefaultCloudflareWorkerUrl;
         private static DateTime _cachedWorkerCheckUtc = DateTime.MinValue;
         private const int WorkerUrlDiscoveryTtlHours = 6;

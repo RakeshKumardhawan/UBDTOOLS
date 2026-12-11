@@ -7,7 +7,6 @@ import {
   setDoc,
   deleteDoc,
   getDocs,
-  onSnapshot,
   query,
   where,
   limit,
@@ -378,23 +377,59 @@ function mergeServerAndFirestorePosts(
   return merged;
 }
 
+const POSTS_FS_CACHE_KEY = 'evedhika_posts_fs_cache_v1';
+const POSTS_FS_CACHE_TTL_MS = 5 * 60 * 1000; // 5-minute quota-saver cache
+let memoryPostsFsDocs: Array<{ id: string; data: any }> | null = null;
+let memoryPostsFsAt = 0;
+
+function readCachedPostsFsDocs(): { savedAt: number; docs: Array<{ id: string; data: any }> } | null {
+  if (memoryPostsFsDocs && Date.now() - memoryPostsFsAt < POSTS_FS_CACHE_TTL_MS) {
+    return { savedAt: memoryPostsFsAt, docs: memoryPostsFsDocs };
+  }
+  try {
+    const raw = localStorage.getItem(POSTS_FS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.docs)) {
+      return { savedAt: Number(parsed.savedAt || 0), docs: parsed.docs };
+    }
+  } catch {}
+  return null;
+}
+
+function writeCachedPostsFsDocs(docs: Array<{ id: string; data: any }>) {
+  memoryPostsFsDocs = docs;
+  memoryPostsFsAt = Date.now();
+  try {
+    localStorage.setItem(POSTS_FS_CACHE_KEY, JSON.stringify({ savedAt: memoryPostsFsAt, docs }));
+  } catch {}
+}
+
+async function fetchFirestorePostsCached(forceRefresh = false): Promise<Array<{ id: string; data: any }>> {
+  const cached = readCachedPostsFsDocs();
+  if (!forceRefresh && cached && Date.now() - cached.savedAt < POSTS_FS_CACHE_TTL_MS) {
+    return cached.docs;
+  }
+  try {
+    const q = query(
+      collection(db, 'admin_posts'),
+      where('status', 'in', ['PUBLISHED', 'DELETED']),
+      limit(20)
+    );
+    const snap = await getDocs(q);
+    const docs = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+    writeCachedPostsFsDocs(docs);
+    return docs;
+  } catch (err) {
+    console.warn('[PostsFeed] Firestore read fallback to cache/server/static:', err);
+    return cached?.docs || [];
+  }
+}
+
 export async function fetchUnifiedPosts(): Promise<AdminPostItem[]> {
   const [basePosts, fsDocs] = await Promise.all([
     fetchServerOrStaticPosts(),
-    (async () => {
-      try {
-        const q = query(
-          collection(db, 'admin_posts'),
-          where('status', 'in', ['PUBLISHED', 'DELETED']),
-          limit(50)
-        );
-        const snap = await getDocs(q);
-        return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
-      } catch (err) {
-        console.warn('[PostsFeed] Firestore read fallback to server/static:', err);
-        return [];
-      }
-    })()
+    fetchFirestorePostsCached(false)
   ]);
 
   return mergeServerAndFirestorePosts(basePosts, fsDocs);
@@ -406,49 +441,36 @@ export function subscribeUnifiedPosts(
 ): () => void {
   let active = true;
   let cachedBasePosts: AdminPostItem[] = [];
-  let cachedFsDocs: Array<{ id: string; data: any }> = [];
+  let cachedFsDocs: Array<{ id: string; data: any }> = readCachedPostsFsDocs()?.docs || [];
 
   const emitMerged = () => {
     if (!active) return;
     onUpdate(mergeServerAndFirestorePosts(cachedBasePosts, cachedFsDocs));
   };
 
-  const refreshBase = async () => {
-    cachedBasePosts = await fetchServerOrStaticPosts();
-    emitMerged();
+  const refreshAll = async (forceFs = false) => {
+    try {
+      const [base, fs] = await Promise.all([
+        fetchServerOrStaticPosts(),
+        fetchFirestorePostsCached(forceFs)
+      ]);
+      if (!active) return;
+      cachedBasePosts = base;
+      cachedFsDocs = fs;
+      emitMerged();
+    } catch (err) {
+      if (onError) onError(err);
+    }
   };
 
-  refreshBase();
-
-  let unsubFirestore: (() => void) | null = null;
-  try {
-    const q = query(
-      collection(db, 'admin_posts'),
-      where('status', 'in', ['PUBLISHED', 'DELETED']),
-      limit(50)
-    );
-    unsubFirestore = onSnapshot(
-      q,
-      (snap) => {
-        cachedFsDocs = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
-        emitMerged();
-      },
-      (err) => {
-        console.warn('[PostsFeed] Firestore snapshot listener fallback:', err);
-        if (onError) onError(err);
-      }
-    );
-  } catch (err) {
-    console.warn('[PostsFeed] Failed to attach Firestore snapshot:', err);
-  }
+  refreshAll(false);
 
   const unsubEvent = onPostsChangedEvent(() => {
-    refreshBase();
+    refreshAll(true);
   });
 
   return () => {
     active = false;
-    if (unsubFirestore) unsubFirestore();
     unsubEvent();
   };
 }
@@ -842,57 +864,93 @@ function mergeEngagements(
   return Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
 
+const ENGAGEMENTS_FS_CACHE_KEY = 'evedhika_engagements_fs_cache_v1';
+const ENGAGEMENTS_FS_CACHE_TTL_MS = 5 * 60 * 1000;
+let memoryEngagementsFs: PostEngagementItem[] | null = null;
+let memoryEngagementsFsAt = 0;
+
+function readCachedEngagementsFs(): { savedAt: number; items: PostEngagementItem[] } | null {
+  if (memoryEngagementsFs && Date.now() - memoryEngagementsFsAt < ENGAGEMENTS_FS_CACHE_TTL_MS) {
+    return { savedAt: memoryEngagementsFsAt, items: memoryEngagementsFs };
+  }
+  try {
+    const raw = localStorage.getItem(ENGAGEMENTS_FS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.items)) {
+      return { savedAt: Number(parsed.savedAt || 0), items: parsed.items };
+    }
+  } catch {}
+  return null;
+}
+
+function writeCachedEngagementsFs(items: PostEngagementItem[]) {
+  memoryEngagementsFs = items;
+  memoryEngagementsFsAt = Date.now();
+  try {
+    localStorage.setItem(ENGAGEMENTS_FS_CACHE_KEY, JSON.stringify({ savedAt: memoryEngagementsFsAt, items }));
+  } catch {}
+}
+
+async function fetchFirestoreEngagementsCached(forceRefresh = false): Promise<PostEngagementItem[]> {
+  const cached = readCachedEngagementsFs();
+  if (!forceRefresh && cached && Date.now() - cached.savedAt < ENGAGEMENTS_FS_CACHE_TTL_MS) {
+    return cached.items;
+  }
+  try {
+    const q = query(
+      collection(db, 'post_engagements'),
+      where('type', 'in', ['LIKE', 'REACTION', 'POLL_VOTE', 'COMMENT']),
+      limit(150)
+    );
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => normalizeEngagementRecord(d.id, d.data()))
+      .filter(Boolean) as PostEngagementItem[];
+    writeCachedEngagementsFs(items);
+    return items;
+  } catch (err) {
+    console.warn('[PostEngagements] Firestore read fallback to cache/server:', err);
+    return cached?.items || [];
+  }
+}
+
 export function subscribePostEngagements(
   onUpdate: (engagements: PostEngagementItem[]) => void,
   onError?: (err: unknown) => void
 ): () => void {
   let active = true;
   let serverCache: PostEngagementItem[] = [];
-  let fsCache: PostEngagementItem[] = [];
+  let fsCache: PostEngagementItem[] = readCachedEngagementsFs()?.items || [];
 
   const emit = () => {
     if (!active) return;
     onUpdate(mergeEngagements(serverCache, fsCache));
   };
 
-  const refreshServer = async () => {
-    serverCache = await fetchServerEngagements();
-    emit();
+  const refreshAll = async (forceFs = false) => {
+    try {
+      const [srv, fs] = await Promise.all([
+        fetchServerEngagements(),
+        fetchFirestoreEngagementsCached(forceFs)
+      ]);
+      if (!active) return;
+      serverCache = srv;
+      fsCache = fs;
+      emit();
+    } catch (err) {
+      if (onError) onError(err);
+    }
   };
 
-  refreshServer();
-
-  let unsubFirestore: (() => void) | null = null;
-  try {
-    const q = query(
-      collection(db, 'post_engagements'),
-      where('type', 'in', ['LIKE', 'REACTION', 'POLL_VOTE', 'COMMENT']),
-      limit(250)
-    );
-    unsubFirestore = onSnapshot(
-      q,
-      (snap) => {
-        fsCache = snap.docs
-          .map((d) => normalizeEngagementRecord(d.id, d.data()))
-          .filter(Boolean) as PostEngagementItem[];
-        emit();
-      },
-      (err) => {
-        console.warn('[PostEngagements] Firestore snapshot fallback:', err);
-        if (onError) onError(err);
-      }
-    );
-  } catch (err) {
-    console.warn('[PostEngagements] Failed to attach snapshot:', err);
-  }
+  refreshAll(false);
 
   const unsubEvent = onEngagementsChangedEvent(() => {
-    refreshServer();
+    refreshAll(true);
   });
 
   return () => {
     active = false;
-    if (unsubFirestore) unsubFirestore();
     unsubEvent();
   };
 }

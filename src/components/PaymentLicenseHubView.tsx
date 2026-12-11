@@ -13,7 +13,8 @@ import {
   signOut,
   collection,
   doc,
-  onSnapshot,
+  getDoc,
+  getDocs,
   setDoc,
   deleteDoc,
   serverTimestamp,
@@ -385,16 +386,30 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     }
   };
 
-  // Public read listener for global licensing config (only when Cloudflare Worker is NOT active)
+  // One-time Quota-Saver read for global licensing config (5-min cache; only when Cloudflare Worker is NOT active)
   useEffect(() => {
     if (activeCfWorkerUrl) return;
-    const policyRef = doc(db, 'app_settings', 'licensing');
-    const unsubPolicy = onSnapshot(
-      policyRef,
-      (snap) => {
-        if (snap.exists()) {
+    let cancelled = false;
+    const POLICY_CACHE_KEY = 'evedhika_license_policy_cache_v1';
+    const CACHE_TTL_MS = 5 * 60 * 1000;
+
+    (async () => {
+      try {
+        const raw = localStorage.getItem(POLICY_CACHE_KEY);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached?.policy) {
+            setLicensePolicy(cached.policy);
+            if (Date.now() - Number(cached.savedAt || 0) < CACHE_TTL_MS) return;
+          }
+        }
+      } catch {}
+
+      try {
+        const snap = await getDoc(doc(db, 'app_settings', 'licensing'));
+        if (!cancelled && snap.exists()) {
           const data: any = snap.data();
-          setLicensePolicy({
+          const parsed: LicensePolicyConfig = {
             policyId: 'licensing',
             mode: data.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL',
             monthlyPriceInr: Number(data.monthlyPriceInr ?? 10),
@@ -402,32 +417,65 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             upiId: String(data.upiId || ''),
             paymentLinkUrl: String(data.paymentLinkUrl || ''),
             paymentNote: String(data.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote)
-          });
+          };
+          setLicensePolicy(parsed);
+          try {
+            localStorage.setItem(POLICY_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), policy: parsed }));
+          } catch {}
         }
-      },
-      (error) => {
-        console.warn('Licensing policy listener notice:', error.message);
+      } catch (error: any) {
+        console.warn('Licensing policy read notice:', error?.message || error);
         if (/quota|resource-exhausted/i.test(String(error?.code || error?.message || ''))) {
-          setAuthNotice('Firestore Daily Free Quota Exceeded (429 RESOURCE_EXHAUSTED). Quota resets tomorrow, or upgrade in Firebase Console.');
+          setAuthNotice('Firestore Daily Free Quota temporarily reached — using cached license policy. Resets daily at midnight Pacific Time.');
         }
       }
-    );
-    return () => unsubPolicy();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeCfWorkerUrl]);
 
-  // Admin-only listeners: installed_pcs directory (best-effort) + Firestore fallback only when Cloudflare Worker is not active
+  // Admin-only one-time Quota-Saver reads: installed_pcs, pc_licenses, payment_claims with 5-min localStorage cache
   useEffect(() => {
-    // Only connect direct Firestore listeners if user is authenticated with Firebase Auth
-    // Prevents unauthenticated 'Missing or insufficient permissions' errors on local dev
     if (!firebaseUser || !isVerifiedAdmin || isLocalDev) {
       return;
     }
 
-    const qPcs = query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(200));
-    const unsubPcs = onSnapshot(
-      qPcs,
-      (snap) => {
-        const rows = snap.docs.map((d) => {
+    let cancelled = false;
+    const ADMIN_PAY_CACHE_KEY = 'evedhika_payment_admin_fs_cache_v1';
+    const CACHE_TTL_MS = 5 * 60 * 1000;
+
+    (async () => {
+      let cached: any = null;
+      try {
+        const raw = localStorage.getItem(ADMIN_PAY_CACHE_KEY);
+        if (raw) {
+          cached = JSON.parse(raw);
+          if (Array.isArray(cached?.installedPcs)) setInstalledPcs(cached.installedPcs);
+          if (cached?.pcLicensesMap) setPcLicensesMap((prev) => ({ ...cached.pcLicensesMap, ...prev }));
+          if (Array.isArray(cached?.paymentClaims)) setPaymentClaims(cached.paymentClaims);
+          if (Date.now() - Number(cached?.savedAt || 0) < CACHE_TTL_MS) {
+            return;
+          }
+        }
+      } catch {}
+
+      const [pcsRes, licRes, claimsRes] = await Promise.allSettled([
+        getDocs(query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(200))),
+        getDocs(query(collection(db, 'pc_licenses'), limit(200))),
+        getDocs(query(collection(db, 'payment_claims'), orderBy('createdAt', 'desc'), limit(120)))
+      ]);
+
+      if (cancelled) return;
+
+      let nextPcs = cached?.installedPcs || [];
+      let nextLicenses: Record<string, PcLicenseRecord> = cached?.pcLicensesMap || {};
+      let nextClaims: PaymentClaimRecord[] = cached?.paymentClaims || [];
+      let quotaHit = false;
+
+      if (pcsRes.status === 'fulfilled') {
+        nextPcs = pcsRes.value.docs.map((d) => {
           const data: any = d.data();
           return {
             pcId: data.pcId || d.id,
@@ -438,27 +486,17 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             officeLocation: data.officeLocation || 'Grama Panchayat Office'
           };
         });
-        setInstalledPcs(rows);
-      },
-      (error) => {
-        console.warn('Firestore installed_pcs listener notice:', error.message);
-        if (!activeCfWorkerUrl && firebaseUser && !error.message.includes('permission')) {
-          setAuthNotice('Firestore Read Error (installed_pcs): ' + error.message);
-          showError(error.message || 'Failed to load installed PCs', 'Firestore Read Error');
-          handleFirestoreError(error, OperationType.LIST, 'installed_pcs');
-        }
+        setInstalledPcs(nextPcs);
+      } else if (/quota|resource-exhausted/i.test(String(pcsRes.reason || ''))) {
+        quotaHit = true;
       }
-    );
 
-    const qLicList = query(collection(db, 'pc_licenses'), limit(200));
-    const unsubLicenses = onSnapshot(
-      qLicList,
-      (snap) => {
-        const nextMap: Record<string, PcLicenseRecord> = {};
-        snap.docs.forEach((d) => {
+      if (licRes.status === 'fulfilled') {
+        const map: Record<string, PcLicenseRecord> = {};
+        licRes.value.docs.forEach((d) => {
           const data: any = d.data();
           const key = String(data.pcId || d.id).toUpperCase();
-          nextMap[key] = {
+          map[key] = {
             pcId: data.pcId || d.id,
             pcName: data.pcName || '',
             planType: data.planType || 'PAID_30_DAYS',
@@ -468,23 +506,14 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             paymentRef: data.paymentRef || ''
           };
         });
-        setPcLicensesMap((prev) => ({ ...nextMap, ...prev }));
-      },
-      (error) => {
-        console.warn('Firestore pc_licenses listener notice:', error.message);
-        if (!activeCfWorkerUrl && firebaseUser && !error.message.includes('permission')) {
-          setAuthNotice('Firestore Read Error (pc_licenses): ' + error.message);
-          showError(error.message || 'Failed to load PC licenses', 'Firestore Read Error');
-          handleFirestoreError(error, OperationType.LIST, 'pc_licenses');
-        }
+        nextLicenses = map;
+        setPcLicensesMap((prev) => ({ ...map, ...prev }));
+      } else if (/quota|resource-exhausted/i.test(String(licRes.reason || ''))) {
+        quotaHit = true;
       }
-    );
 
-    const qClaimsList = query(collection(db, 'payment_claims'), orderBy('createdAt', 'desc'), limit(200));
-    const unsubClaims = onSnapshot(
-      qClaimsList,
-      (snap) => {
-        const list: PaymentClaimRecord[] = snap.docs.map((d) => {
+      if (claimsRes.status === 'fulfilled') {
+        const list: PaymentClaimRecord[] = claimsRes.value.docs.map((d) => {
           const data: any = d.data();
           const createdMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : 0;
           return {
@@ -501,6 +530,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             createdAtIso: createdMs ? new Date(createdMs).toISOString() : ''
           };
         });
+        nextClaims = list;
         setPaymentClaims((prev) => {
           const map = new Map<string, PaymentClaimRecord>();
           list.forEach((c) => map.set(c.claimId, c));
@@ -509,23 +539,33 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             (a, b) => Date.parse(b.createdAtIso || '0') - Date.parse(a.createdAtIso || '0')
           );
         });
-      },
-      (error) => {
-        console.warn('Firestore payment_claims listener notice:', error.message);
-        if (!activeCfWorkerUrl && firebaseUser && !error.message.includes('permission')) {
-          setAuthNotice('Firestore Read Error (payment_claims): ' + error.message);
-          showError(error.message || 'Failed to load payment claims', 'Firestore Read Error');
-          handleFirestoreError(error, OperationType.LIST, 'payment_claims');
-        }
+      } else if (/quota|resource-exhausted/i.test(String(claimsRes.reason || ''))) {
+        quotaHit = true;
       }
-    );
+
+      if (pcsRes.status === 'fulfilled' || licRes.status === 'fulfilled' || claimsRes.status === 'fulfilled') {
+        try {
+          localStorage.setItem(
+            ADMIN_PAY_CACHE_KEY,
+            JSON.stringify({
+              savedAt: Date.now(),
+              installedPcs: nextPcs,
+              pcLicensesMap: nextLicenses,
+              paymentClaims: nextClaims
+            })
+          );
+        } catch {}
+      }
+
+      if (quotaHit && !activeCfWorkerUrl) {
+        setAuthNotice('Firestore Daily Free Quota temporarily reached — displaying cached data. Quota resets daily at midnight Pacific Time.');
+      }
+    })();
 
     return () => {
-      unsubPcs();
-      unsubLicenses();
-      unsubClaims();
+      cancelled = true;
     };
-  }, [firebaseUser, isVerifiedAdmin, isLocalDev, activeCfWorkerUrl, showError]);
+  }, [firebaseUser, isVerifiedAdmin, isLocalDev, activeCfWorkerUrl]);
 
   const handleAdminGoogleSignIn = async () => {
     try {

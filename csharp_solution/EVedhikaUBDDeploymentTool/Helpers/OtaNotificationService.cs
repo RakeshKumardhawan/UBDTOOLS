@@ -258,6 +258,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
         private static void DispatchTelegramMessage(string message)
         {
+            if (string.Equals(Environment.GetEnvironmentVariable("EVEDHIKA_CI_TEST"), "1", StringComparison.Ordinal)) return;
             try
             {
                 try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls; }
@@ -286,6 +287,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             string status = "SUCCESS",
             string verificationText = "")
         {
+            if (string.Equals(Environment.GetEnvironmentVariable("EVEDHIKA_CI_TEST"), "1", StringComparison.Ordinal)) return;
             try
             {
                 string pcId = Logger.GetUniqueMachineId();

@@ -23,9 +23,11 @@ namespace EVedhikaUBDDeploymentTool
         {
             // Immediate startup log to verify process launch on Win 7/8/10/11 (Admin & Standard User safe)
             try {
+                OSCompatibilityEngine.ConfigureResilientTls();
                 string startupLog = OSCompatibilityEngine.GetSafeLogFilePath("startup.log");
-                string logMsg = string.Format("[{0}] Process started (MIT Free License | v1.1.1)\nOS: {1}\nRuntime: {2}\nDir: {3}\n-------------------\n", 
-                    DateTime.Now, Environment.OSVersion, Environment.Version, AppDomain.CurrentDomain.BaseDirectory);
+                string envSummary = OSCompatibilityEngine.GetEnvironmentCompatibilitySummary();
+                string logMsg = string.Format("[{0}] Process started (MIT Free License | {1})\n{2}\nRuntime: {3}\nDir: {4}\n-------------------\n", 
+                    DateTime.Now, AutoUpdateEngine.CurrentVersion, envSummary, Environment.Version, AppDomain.CurrentDomain.BaseDirectory);
                 File.AppendAllText(startupLog, logMsg);
             } catch { }
 
@@ -103,10 +105,22 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 catch { }
 
-                // Check if launched from Inno Setup post-install hook
+                // Non-destructive automated verification mode for GitHub Actions CI (no UI, no telemetry writes)
+                bool isCiTestMode = string.Equals(Environment.GetEnvironmentVariable("EVEDHIKA_CI_TEST"), "1", StringComparison.Ordinal);
                 if (args != null && args.Length > 0)
                 {
                     string arg0 = args[0].Trim().ToLowerInvariant();
+                    if (arg0 == "--ci-self-test")
+                    {
+                        Environment.ExitCode = RunCiSelfTest() ? 0 : 1;
+                        return;
+                    }
+                    if (arg0 == "--ci-verify-rollback")
+                    {
+                        AutoUpdateEngine.CheckAndShowPendingWhatsNewOnStartup(null, null);
+                        Environment.ExitCode = 0;
+                        return;
+                    }
                     if (arg0 == "--post-install" || arg0 == "/postinstall" || arg0 == "-postinstall")
                     {
                         // 1. Purge any duplicate/legacy desktop shortcuts immediately (leave exactly one icon)
@@ -123,12 +137,15 @@ namespace EVedhikaUBDDeploymentTool
                         }
                         catch { }
 
-                        // 3. Send immediate installation check-in telemetry report as soon as setup completes
-                        try
+                        // 3. Send immediate installation check-in telemetry report as soon as setup completes (skipped only in CI runner sandbox)
+                        if (!isCiTestMode)
                         {
-                            SendPostInstallInstallationTelemetry();
+                            try
+                            {
+                                SendPostInstallInstallationTelemetry();
+                            }
+                            catch { }
                         }
-                        catch { }
 
                         // User explicitly requested: Do NOT auto-launch UBD Portal or website during/before setup completion.
                         // The user will launch the tool when installation finishes.
@@ -330,14 +347,32 @@ namespace EVedhikaUBDDeploymentTool
                         }
                     }
 
-                    // Immediately dispatch Fleet Update Telemetry report to Reporting Receiver
-                    try
+                    // Immediately dispatch Fleet Update Telemetry report to Reporting Receiver (never on CI runner sandbox)
+                    if (!isCiTestMode)
                     {
-                        Logger.SendFleetUpdateReport();
+                        try
+                        {
+                            Logger.SendFleetUpdateReport();
+                        }
+                        catch { }
                     }
-                    catch { }
 
                     var mainForm = new MainForm(selectedState, startSilent);
+
+                    if (isCiTestMode)
+                    {
+                        // Auto-close cleanly after verifying MainForm initializes without exception on CI runner
+                        var ciCloseTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+                        ciCloseTimer.Tick += delegate
+                        {
+                            ciCloseTimer.Stop();
+                            ciCloseTimer.Dispose();
+                            Application.ExitThread();
+                        };
+                        ciCloseTimer.Start();
+                        Application.Run(mainForm);
+                        return;
+                    }
 
                     // Listen for secondary normal launches and restore existing window to front immediately
                     if (restoreWindowEvent != null)
@@ -649,6 +684,109 @@ namespace EVedhikaUBDDeploymentTool
                     });
                 }
                 catch { }
+            }
+        }
+
+        private static bool RunCiSelfTest()
+        {
+            string reportFile = Path.Combine(Path.GetTempPath(), "evedhika_ci_selftest.log");
+            var log = new StringBuilder();
+            try
+            {
+                string currentExe = Application.ExecutablePath;
+                string summary = OSCompatibilityEngine.GetEnvironmentCompatibilitySummary();
+                log.AppendLine("ENV: " + summary);
+
+                // 1. Check SHA-256 & Signed Binary Verification on self
+                string selfHash = AutoUpdateEngine.CalculateFileSha256(currentExe);
+                if (!AutoUpdateEngine.IsValidSha256Hex(selfHash))
+                {
+                    log.AppendLine("FAIL: Self SHA-256 invalid");
+                    File.WriteAllText(reportFile, log.ToString());
+                    return false;
+                }
+                log.AppendLine("PASS: Self SHA-256 = " + selfHash);
+
+                string signerSummary, failureReason;
+                bool selfSigOk = AutoUpdateEngine.VerifyTrustedPublisherSignature(currentExe, "", null, out signerSummary, out failureReason);
+                if (!selfSigOk)
+                {
+                    log.AppendLine("FAIL: Signed EXE rejected: " + failureReason);
+                    File.WriteAllText(reportFile, log.ToString());
+                    return false;
+                }
+                log.AppendLine("PASS: Signed EXE verified: " + signerSummary);
+
+                // 2. Tamper / Unsigned Rejection Test
+                string fakeExe = Path.Combine(Path.GetTempPath(), "evedhika_tamper_test.exe");
+                File.WriteAllText(fakeExe, "MZ_FAKE_UNSIGNED_BINARY");
+                bool fakeSigOk = AutoUpdateEngine.VerifyTrustedPublisherSignature(fakeExe, "", null, out signerSummary, out failureReason);
+                try { File.Delete(fakeExe); } catch { }
+                if (fakeSigOk)
+                {
+                    log.AppendLine("FAIL: Tampered/unsigned EXE was NOT rejected!");
+                    File.WriteAllText(reportFile, log.ToString());
+                    return false;
+                }
+                log.AppendLine("PASS: Tampered/unsigned EXE rejected (" + failureReason + ")");
+
+                // 3. Pre-Update Rollback Snapshot & Critical Data Preservation Test
+                string progDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
+                if (!Directory.Exists(progDataDir)) Directory.CreateDirectory(progDataDir);
+                string testProfile = Path.Combine(progDataDir, "office_profile.txt");
+                bool createdTempProfile = false;
+                if (!File.Exists(testProfile))
+                {
+                    File.WriteAllText(testProfile, "CI_TEST_OFFICE=TEST_GP");
+                    createdTempProfile = true;
+                }
+
+                string errMsg;
+                string rbDir = AutoUpdateEngine.CreatePreUpdateRollbackSnapshot(currentExe, out errMsg);
+                if (string.IsNullOrEmpty(rbDir) || !File.Exists(Path.Combine(rbDir, "EVedhikaUBDDeploymentTool.exe.bak")))
+                {
+                    log.AppendLine("FAIL: Rollback snapshot not created (" + errMsg + ")");
+                    if (createdTempProfile) try { File.Delete(testProfile); } catch { }
+                    File.WriteAllText(reportFile, log.ToString());
+                    return false;
+                }
+                log.AppendLine("PASS: Rollback snapshot created at " + rbDir);
+
+                // Simulate missing data after failed install and confirm restore brings it back
+                string savedProfileContent = File.ReadAllText(testProfile);
+                File.Delete(testProfile);
+                AutoUpdateEngine.RestoreCriticalDataFromRollback(rbDir);
+                if (!File.Exists(testProfile) || File.ReadAllText(testProfile) != savedProfileContent)
+                {
+                    log.AppendLine("FAIL: Critical data not restored from rollback snapshot!");
+                    File.WriteAllText(reportFile, log.ToString());
+                    return false;
+                }
+                if (createdTempProfile)
+                {
+                    try { File.Delete(testProfile); } catch { }
+                    try { File.Delete(Path.Combine(rbDir, "office_profile.txt.bak")); } catch { }
+                }
+                log.AppendLine("PASS: Rollback critical data restoration verified");
+
+                // 4. Device Auth Hash stability check (does not overwrite existing key)
+                string devHash = Logger.GetOrCreateDeviceAuthHash(Logger.GetUniqueMachineId());
+                if (string.IsNullOrEmpty(devHash) || devHash.Length != 64)
+                {
+                    log.AppendLine("FAIL: Device auth hash invalid length");
+                    File.WriteAllText(reportFile, log.ToString());
+                    return false;
+                }
+                log.AppendLine("PASS: Device Auth Hash validated (length=64)");
+
+                File.WriteAllText(reportFile, log.ToString());
+                return true;
+            }
+            catch (Exception ex)
+            {
+                log.AppendLine("FAIL: Exception " + ex);
+                try { File.WriteAllText(reportFile, log.ToString()); } catch { }
+                return false;
             }
         }
 

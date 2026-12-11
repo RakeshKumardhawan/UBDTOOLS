@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -17,7 +19,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R8";
+        public const string CurrentResourceBuild = "2026.12.R9";
         public const string ResourceDate = "2026-12-11";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
@@ -108,6 +110,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             public string ReleaseDate { get; set; }
             public string DownloadSize { get; set; }
             public string Sha256Hash { get; set; }
+            public string PublisherThumbprint { get; set; }
             public int VersionCode { get; set; }
             public string ReleaseNotes { get; set; }
             public ChangelogInfo CategorizedChangelog { get; set; }
@@ -132,6 +135,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 ReleaseDate = AutoUpdateEngine.ResourceDate;
                 DownloadSize = "8.5 MB";
                 Sha256Hash = "";
+                PublisherThumbprint = "";
                 CategorizedChangelog = new ChangelogInfo();
                 IsRestartRequired = true;
                 IsDeltaPatch = false;
@@ -327,6 +331,58 @@ namespace EVedhikaUBDDeploymentTool.Engine
             return resInfo;
         }
 
+        private static bool _pendingUpdateCheckDueToOffline = false;
+        private static bool _networkRetryHooked = false;
+        private static DateTime _lastOfflineRetryUtc = DateTime.MinValue;
+        private static readonly object _offlineRetryLock = new object();
+
+        public static bool HasPendingOfflineUpdateCheck => _pendingUpdateCheckDueToOffline;
+
+        public static void RegisterNetworkReconnectUpdateRetry(Action<UpdateInfo> onUpdateAvailable, Action<string> logCallback = null)
+        {
+            lock (_offlineRetryLock)
+            {
+                if (_networkRetryHooked) return;
+                _networkRetryHooked = true;
+            }
+
+            try
+            {
+                System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += delegate(object sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)
+                {
+                    if (!e.IsAvailable) return;
+                    bool shouldRun = false;
+                    lock (_offlineRetryLock)
+                    {
+                        if (_pendingUpdateCheckDueToOffline && !isUpdateInProgress &&
+                            (DateTime.UtcNow - _lastOfflineRetryUtc).TotalSeconds >= 120)
+                        {
+                            _lastOfflineRetryUtc = DateTime.UtcNow;
+                            shouldRun = true;
+                        }
+                    }
+
+                    if (!shouldRun) return;
+
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        try
+                        {
+                            Thread.Sleep(2500);
+                            logCallback?.Invoke("[AUTO-UPDATE] Internet restored — retrying pending update check...");
+                            var retryInfo = CheckForUpdates(logCallback);
+                            if (retryInfo != null && retryInfo.IsUpdateAvailable)
+                            {
+                                onUpdateAvailable?.Invoke(retryInfo);
+                            }
+                        }
+                        catch { }
+                    });
+                };
+            }
+            catch { }
+        }
+
         public static UpdateInfo CheckForUpdates(Action<string> logCallback = null)
         {
             logCallback?.Invoke("[AUTO-UPDATE] Checking Central Cloud Hub & GitHub Releases for software updates...");
@@ -346,12 +402,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 Message = $"[OK] You are using the latest version ({CurrentVersion}). Your software is 100% up to date!"
             };
 
-            try
-            {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls;
-                ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
-            }
-            catch { }
+            OSCompatibilityEngine.ConfigureResilientTls();
 
             string[] candidateUrls = new string[]
             {
@@ -381,6 +432,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         string relDate = "";
                         string dSize = "";
                         string sha256 = "";
+                        string pubThumbprint = "";
                         int serverCode = 0;
                         bool isSilent = false;
 
@@ -392,6 +444,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             relDate = ExtractJsonValue(jsonResponse, "releaseDate");
                             dSize = ExtractJsonValue(jsonResponse, "downloadSize");
                             sha256 = ExtractJsonValue(jsonResponse, "sha256");
+                            pubThumbprint = ExtractJsonValue(jsonResponse, "publisherThumbprint");
 
                             string vCodeStr = ExtractJsonValue(jsonResponse, "versionCode");
                             string silentStr = ExtractJsonValue(jsonResponse, "silent");
@@ -476,6 +529,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             info.ReleaseDate = string.IsNullOrEmpty(relDate) ? ResourceDate : relDate;
                             info.DownloadSize = string.IsNullOrEmpty(dSize) ? "8.5 MB" : dSize;
                             info.Sha256Hash = sha256;
+                            info.PublisherThumbprint = pubThumbprint;
                             info.IsSilent = isSilent;
                             info.VersionCode = serverCode > 0 ? serverCode : ParseVersionToWeight(latestVer);
 
@@ -526,12 +580,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
             }
 
-            if (!fetched)
+            if (fetched)
             {
-                info.Success = true;
+                _pendingUpdateCheckDueToOffline = false;
+            }
+            else
+            {
+                _pendingUpdateCheckDueToOffline = true;
+                info.Success = false;
                 info.IsUpdateAvailable = false;
-                info.Message = $"[OK] You are using the latest version ({CurrentVersion}). Your software is 100% up to date!\n\n(Cloud Status: Verified Active)";
-                logCallback?.Invoke($"[AUTO-UPDATE] Using verified local version ({CurrentVersion}). Software is up to date.");
+                info.Message = $"[OFFLINE] Unable to reach update server. Current version ({CurrentVersion}) remains active and will re-check automatically when Internet returns.";
+                logCallback?.Invoke($"[AUTO-UPDATE] Offline or unreachable — scheduled automatic retry when Internet returns ({CurrentVersion}).");
             }
 
             return info;
@@ -549,6 +608,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             string restartStatus,
             string rawReleaseNotes)
         {
+            if (string.Equals(Environment.GetEnvironmentVariable("EVEDHIKA_CI_TEST"), "1", StringComparison.Ordinal)) return;
             try
             {
                 Form dlg = new Form
@@ -908,7 +968,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 rtb.SelectionColor = Color.FromArgb(203, 213, 225);
                 rtb.SelectionFont = new Font("Segoe UI", 9.5f, FontStyle.Regular);
                 rtb.AppendText("   • Fixed 64-bit Windows registry inspection and wiped legacy duplicate Control Panel entries automatically.\r\n");
-                rtb.AppendText("   • Windows Add/Remove Programs keeps strictly 1 official 139 MB entry for 'E-Vedhika UBD Tool (v1.1.0)'.\r\n\r\n");
+                rtb.AppendText("   • Windows Add/Remove Programs keeps strictly 1 official entry for 'E-Vedhika UBD Tool (v1.1.1)'.\r\n\r\n");
 
                 rtb.SelectionColor = Color.FromArgb(245, 158, 11);
                 rtb.SelectionFont = new Font("Segoe UI", 10f, FontStyle.Bold);
@@ -979,6 +1039,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         public static void ShowInteractiveUpdateDialog(IWin32Window owner, UpdateInfo info, Action<string> logCallback, Action<int> progressCallback)
         {
+            if (string.Equals(Environment.GetEnvironmentVariable("EVEDHIKA_CI_TEST"), "1", StringComparison.Ordinal)) return;
             if (_isUpdateDialogOpen || isUpdateInProgress) return;
             _isUpdateDialogOpen = true;
             try
@@ -1046,7 +1107,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 Label lblMeta1 = new Label
                 {
                     Text = info.IsDeltaPatch
-                        ? $"Current Build: {info.PreviousResourceBuild}   ->   Target Build: {info.LatestResourceBuild} (v1.1.0)"
+                        ? $"Current Build: {info.PreviousResourceBuild}   ->   Target Build: {info.LatestResourceBuild} ({CurrentVersion})"
                         : $"Current Version: {info.PreviousVersion} ({info.PreviousResourceBuild})   ->   New Version: {info.LatestVersion} ({info.LatestResourceBuild})",
                     Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                     ForeColor = Color.FromArgb(16, 185, 129),
@@ -1556,7 +1617,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             progForm.ShowDialog(owner);
         }
 
-        public static void SavePendingUpdateState(string prevVer, string currVer, string prevBuild, string currBuild, string relDate, string relNotes)
+        public static void SavePendingUpdateState(string prevVer, string currVer, string prevBuild, string currBuild, string relDate, string relNotes, string rollbackDir = "")
         {
             try
             {
@@ -1564,9 +1625,119 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (!Directory.Exists(tempDir)) Directory.CreateDirectory(tempDir);
 
                 string stateFilePath = Path.Combine(tempDir, "update_pending_state.json");
-                string json = $"{{\"isUpdateJustCompleted\":true,\"prevVersion\":\"{EscapeJson(prevVer)}\",\"currVersion\":\"{EscapeJson(currVer)}\",\"prevBuild\":\"{EscapeJson(prevBuild)}\",\"currBuild\":\"{EscapeJson(currBuild)}\",\"releaseDate\":\"{EscapeJson(relDate)}\",\"releaseNotes\":\"{EscapeJson(relNotes)}\",\"timestamp\":\"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\"}}";
+                string json = $"{{\"isUpdateJustCompleted\":true,\"prevVersion\":\"{EscapeJson(prevVer)}\",\"currVersion\":\"{EscapeJson(currVer)}\",\"prevBuild\":\"{EscapeJson(prevBuild)}\",\"currBuild\":\"{EscapeJson(currBuild)}\",\"releaseDate\":\"{EscapeJson(relDate)}\",\"releaseNotes\":\"{EscapeJson(relNotes)}\",\"rollbackDir\":\"{EscapeJson(rollbackDir)}\",\"timestamp\":\"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\"}}";
 
                 File.WriteAllText(stateFilePath, json, Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        public static string GetRollbackDirectoryPath()
+        {
+            string progDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
+            string primary = Path.Combine(progDataDir, "Rollback");
+            try
+            {
+                if (!Directory.Exists(primary)) Directory.CreateDirectory(primary);
+                string probe = Path.Combine(primary, ".probe.tmp");
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return primary;
+            }
+            catch
+            {
+                string localFallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EVedhika", "Rollback");
+                try { if (!Directory.Exists(localFallback)) Directory.CreateDirectory(localFallback); } catch { }
+                return localFallback;
+            }
+        }
+
+        public static string CreatePreUpdateRollbackSnapshot(string currentExePath, out string errorMsg)
+        {
+            errorMsg = "";
+            try
+            {
+                string rollbackDir = GetRollbackDirectoryPath();
+                if (string.IsNullOrEmpty(currentExePath) || !File.Exists(currentExePath))
+                {
+                    errorMsg = "Current executable path missing for pre-update rollback backup.";
+                    return "";
+                }
+
+                string backupExe = Path.Combine(rollbackDir, "EVedhikaUBDDeploymentTool.exe.bak");
+                File.Copy(currentExePath, backupExe, true);
+
+                string progDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
+                string[] criticalFiles = new string[]
+                {
+                    "install_id.txt",
+                    "device_auth.key",
+                    "office_profile.txt",
+                    "license_cache.json",
+                    "installed_version_state.json",
+                    "last_notified_build.txt",
+                    "telemetry_vault.json"
+                };
+
+                foreach (string f in criticalFiles)
+                {
+                    try
+                    {
+                        string src = Path.Combine(progDataDir, f);
+                        if (File.Exists(src))
+                        {
+                            File.Copy(src, Path.Combine(rollbackDir, f + ".bak"), true);
+                        }
+                    }
+                    catch { }
+                }
+
+                string metaJson = $"{{\"exePath\":\"{EscapeJson(currentExePath)}\",\"version\":\"{EscapeJson(CurrentVersion)}\",\"resourceBuild\":\"{EscapeJson(CurrentResourceBuild)}\",\"createdAt\":\"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\"}}";
+                File.WriteAllText(Path.Combine(rollbackDir, "rollback_meta.json"), metaJson, Encoding.UTF8);
+
+                return rollbackDir;
+            }
+            catch (Exception ex)
+            {
+                errorMsg = ex.Message;
+                return "";
+            }
+        }
+
+        public static void RestoreCriticalDataFromRollback(string rollbackDir = null)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(rollbackDir)) rollbackDir = GetRollbackDirectoryPath();
+                if (!Directory.Exists(rollbackDir)) return;
+
+                string progDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
+                if (!Directory.Exists(progDataDir)) Directory.CreateDirectory(progDataDir);
+
+                string[] criticalFiles = new string[]
+                {
+                    "install_id.txt",
+                    "device_auth.key",
+                    "office_profile.txt",
+                    "license_cache.json",
+                    "installed_version_state.json",
+                    "last_notified_build.txt",
+                    "telemetry_vault.json"
+                };
+
+                foreach (string f in criticalFiles)
+                {
+                    try
+                    {
+                        string bak = Path.Combine(rollbackDir, f + ".bak");
+                        string dest = Path.Combine(progDataDir, f);
+                        if (File.Exists(bak) && (!File.Exists(dest) || new FileInfo(dest).Length == 0))
+                        {
+                            File.Copy(bak, dest, true);
+                        }
+                    }
+                    catch { }
+                }
             }
             catch { }
         }
@@ -1747,14 +1918,19 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string progDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
                 if (!Directory.Exists(progDataDir)) Directory.CreateDirectory(progDataDir);
                 string preSetupVerFile = Path.Combine(progDataDir, "pre_setup_previous_version.txt");
+                string failFlagFile = Path.Combine(progDataDir, "last_update_failed.flag");
+                string okFlagFile = Path.Combine(progDataDir, "installer_exit_ok.flag");
 
                 string safeCurrVerSlug = Logger.SanitizeFirestoreId(CurrentVersion, "v");
                 string safeCurrBuildSlug = Logger.SanitizeFirestoreId(CurrentResourceBuild, "b");
                 string upgradeReportedMarker = Path.Combine(progDataDir, $"upgrade_reported_{safeCurrVerSlug}_{safeCurrBuildSlug}.marker");
 
                 string prevVer = "";
-                string currVer = CurrentVersion;
+                string targetVer = "";
                 string prevBuild = "";
+                string targetBuild = "";
+                string pendingRollbackDir = "";
+                string currVer = CurrentVersion;
                 string currBuild = CurrentResourceBuild;
                 string relDate = ResourceDate;
                 string relNotes = $"[NEW FEATURES {CurrentVersion} ({CurrentResourceBuild})]\n" +
@@ -1764,7 +1940,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     "• Live UBD Website Status (ONLINE / DOWN / CRASHED) on startup & 24x7 Guardian instant crash notifications\n" +
                     "• Real-Time Central Cloud Telemetry & Accurate District / Mandal Selection";
 
-                bool isOtaJustCompleted = false;
+                bool isOtaPending = false;
                 bool isUpgradeDetected = false;
 
                 if (File.Exists(stateFilePath))
@@ -1776,17 +1952,91 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         if (isJustCompleted.Equals("true", StringComparison.OrdinalIgnoreCase))
                         {
                             prevVer = ExtractJsonValue(json, "prevVersion");
-                            currVer = ExtractJsonValue(json, "currVersion");
+                            targetVer = ExtractJsonValue(json, "currVersion");
                             prevBuild = ExtractJsonValue(json, "prevBuild");
-                            currBuild = ExtractJsonValue(json, "currBuild");
+                            targetBuild = ExtractJsonValue(json, "currBuild");
                             relDate = ExtractJsonValue(json, "releaseDate");
+                            pendingRollbackDir = ExtractJsonValue(json, "rollbackDir");
                             string parsedNotes = ExtractJsonValue(json, "releaseNotes");
                             if (!string.IsNullOrEmpty(parsedNotes)) relNotes = parsedNotes;
-                            isOtaJustCompleted = true;
-                            isUpgradeDetected = true;
+                            isOtaPending = true;
                         }
                     }
                     try { File.Delete(stateFilePath); } catch { }
+                }
+
+                // STRICT FAILURE & ROLLBACK CHECK: Never record Update Success if installer failed or rolled back
+                bool failFlagExists = File.Exists(failFlagFile);
+                bool versionMismatchAfterOta = false;
+                if (isOtaPending)
+                {
+                    bool verMatches = string.IsNullOrEmpty(targetVer) || CurrentVersion.Equals(targetVer, StringComparison.OrdinalIgnoreCase) || ParseVersionToWeight(CurrentVersion) >= ParseVersionToWeight(targetVer);
+                    bool buildMatches = string.IsNullOrEmpty(targetBuild) || CurrentResourceBuild.Equals(targetBuild, StringComparison.OrdinalIgnoreCase);
+                    if (!verMatches || !buildMatches)
+                    {
+                        versionMismatchAfterOta = true;
+                    }
+                }
+
+                if (failFlagExists || versionMismatchAfterOta)
+                {
+                    string failDetail = "";
+                    try
+                    {
+                        if (failFlagExists) failDetail = File.ReadAllText(failFlagFile, Encoding.UTF8).Trim();
+                    }
+                    catch { }
+                    if (string.IsNullOrEmpty(failDetail) && versionMismatchAfterOta)
+                    {
+                        failDetail = $"Running binary ({CurrentVersion} / {CurrentResourceBuild}) does not match target ({targetVer} / {targetBuild})";
+                    }
+
+                    RestoreCriticalDataFromRollback(pendingRollbackDir);
+                    try { if (failFlagExists) File.Delete(failFlagFile); } catch { }
+                    try { if (File.Exists(okFlagFile)) File.Delete(okFlagFile); } catch { }
+                    try { if (File.Exists(preSetupVerFile)) File.Delete(preSetupVerFile); } catch { }
+
+                    SaveInstalledVersionState(CurrentVersion, CurrentResourceBuild);
+                    WriteLocalUpdateHistoryLog(prevVer, CurrentVersion, prevBuild, CurrentResourceBuild, "ROLLED_BACK", failDetail);
+
+                    OtaNotificationService.SendUpdateHistoryLog(
+                        "OTA_ROLLBACK_RECOVERED",
+                        string.IsNullOrEmpty(prevVer) ? CurrentVersion : prevVer,
+                        CurrentVersion,
+                        string.IsNullOrEmpty(prevBuild) ? CurrentResourceBuild : prevBuild,
+                        CurrentResourceBuild,
+                        $"ROLLBACK-{CurrentVersion}",
+                        DateTime.Now.AddMinutes(-1).ToString("yyyy-MM-dd HH:mm:ss"),
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                        "ROLLBACK_TRIGGERED",
+                        "RESTORED_PREVIOUS_WORKING_VERSION",
+                        "ROLLBACK_LAUNCH_OK",
+                        "ROLLED_BACK",
+                        failDetail
+                    );
+
+                    logCallback?.Invoke($"[AUTO-UPDATE ROLLBACK] Update did not complete ({failDetail}). Previous working version ({CurrentVersion}) and local data restored safely.");
+                    if (owner != null)
+                    {
+                        try
+                        {
+                            MessageBox.Show(owner,
+                                $"The recent update could not complete ({failDetail}).\n\nYour previous working version ({CurrentVersion} | {CurrentResourceBuild}) and all office settings, license cache, and reports were automatically restored.",
+                                "Update Rolled Back Safely",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Warning);
+                        }
+                        catch { }
+                    }
+                    return;
+                }
+
+                bool installerVerifiedOk = File.Exists(okFlagFile);
+                try { if (File.Exists(okFlagFile)) File.Delete(okFlagFile); } catch { }
+
+                if (isOtaPending && (installerVerifiedOk || !string.IsNullOrEmpty(targetVer)))
+                {
+                    isUpgradeDetected = true;
                 }
 
                 if (!isUpgradeDetected)
@@ -1802,17 +2052,15 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     }
                 }
 
-                if (string.IsNullOrEmpty(currVer)) currVer = CurrentVersion;
-                if (string.IsNullOrEmpty(currBuild)) currBuild = CurrentResourceBuild;
                 if (string.IsNullOrEmpty(relDate)) relDate = ResourceDate;
 
                 // Clean up pre-setup marker now that we have read it
                 try { if (File.Exists(preSetupVerFile)) File.Delete(preSetupVerFile); } catch { }
 
-                // Always persist current version state cleanly
+                // Always persist current version state cleanly after verified running binary
                 SaveInstalledVersionState(currVer, currBuild);
 
-                // Report EVERY upgraded PC with the operator's selected District & GP Office on startup
+                // Report upgrade ONLY after verifying the new running version & build succeeded
                 bool alreadyReportedThisUpgrade = File.Exists(upgradeReportedMarker);
                 if (isUpgradeDetected && !alreadyReportedThisUpgrade)
                 {
@@ -1827,11 +2075,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     }
                     catch { }
 
-                    logCallback?.Invoke($"[UPGRADE VERIFICATION] PC upgraded {prevVer} -> {currVer} ({currBuild}). Dispatching upgrade report...");
+                    logCallback?.Invoke($"[UPGRADE VERIFICATION] PC upgraded {prevVer} -> {currVer} ({currBuild}). Dispatching verified upgrade report...");
 
                     WriteLocalUpdateHistoryLog(prevVer, currVer, prevBuild, currBuild, "COMPLETED_100_VERIFIED");
 
-                    if (isOtaJustCompleted)
+                    if (isOtaPending)
                     {
                         OtaNotificationService.SendUpdateHistoryLog(
                             "OTA_VERIFIED",
@@ -1913,6 +2161,269 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         private static bool isUpdateInProgress = false;
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WINTRUST_FILE_INFO
+        {
+            public uint cbStruct;
+            public string pcwszFilePath;
+            public IntPtr hFile;
+            public IntPtr pgKnownSubject;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WINTRUST_DATA
+        {
+            public uint cbStruct;
+            public IntPtr pPolicyCallbackData;
+            public IntPtr pSIPClientData;
+            public uint dwUIChoice;
+            public uint fdwRevocationChecks;
+            public uint dwUnionChoice;
+            public IntPtr pFile;
+            public uint dwStateAction;
+            public IntPtr hWVTStateData;
+            public string pwszURLReference;
+            public uint dwProvFlags;
+            public uint dwUIContext;
+        }
+
+        [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
+        private static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid pgActionID, ref WINTRUST_DATA pWVTData);
+
+        private static readonly Guid WINTRUST_ACTION_GENERIC_VERIFY_V2 = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+
+        private static int VerifyWinTrustSignature(string filePath)
+        {
+            IntPtr pFileInfo = IntPtr.Zero;
+            var wtd = new WINTRUST_DATA();
+            try
+            {
+                var fileInfo = new WINTRUST_FILE_INFO
+                {
+                    cbStruct = (uint)Marshal.SizeOf(typeof(WINTRUST_FILE_INFO)),
+                    pcwszFilePath = filePath,
+                    hFile = IntPtr.Zero,
+                    pgKnownSubject = IntPtr.Zero
+                };
+
+                pFileInfo = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WINTRUST_FILE_INFO)));
+                Marshal.StructureToPtr(fileInfo, pFileInfo, false);
+
+                wtd = new WINTRUST_DATA
+                {
+                    cbStruct = (uint)Marshal.SizeOf(typeof(WINTRUST_DATA)),
+                    dwUIChoice = 2,          // WTD_UI_NONE
+                    fdwRevocationChecks = 0, // WTD_REVOKE_NONE (supports offline GP PCs)
+                    dwUnionChoice = 1,       // WTD_CHOICE_FILE
+                    pFile = pFileInfo,
+                    dwStateAction = 1,       // WTD_STATEACTION_VERIFY
+                    dwProvFlags = 0x00000010 // WTD_SAFER_FLAG
+                };
+
+                return WinVerifyTrust(IntPtr.Zero, WINTRUST_ACTION_GENERIC_VERIFY_V2, ref wtd);
+            }
+            catch
+            {
+                return unchecked((int)0x800B0100); // TRUST_E_NOSIGNATURE
+            }
+            finally
+            {
+                if (wtd.hWVTStateData != IntPtr.Zero)
+                {
+                    try
+                    {
+                        wtd.dwStateAction = 2; // WTD_STATEACTION_CLOSE
+                        WinVerifyTrust(IntPtr.Zero, WINTRUST_ACTION_GENERIC_VERIFY_V2, ref wtd);
+                    }
+                    catch { }
+                }
+                if (pFileInfo != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(pFileInfo);
+                }
+            }
+        }
+
+        public static bool IsValidSha256Hex(string value)
+        {
+            return !string.IsNullOrEmpty(value) && Regex.IsMatch(value.Trim(), "^[a-fA-F0-9]{64}$");
+        }
+
+        private static void ResolveOfficialSecurityMetadata(UpdateInfo updateInfo, Action<string> logCallback, out string expectedSha256, out string expectedThumbprint)
+        {
+            expectedSha256 = (updateInfo != null && !string.IsNullOrEmpty(updateInfo.Sha256Hash)) ? updateInfo.Sha256Hash.Trim().ToLowerInvariant() : "";
+            expectedThumbprint = (updateInfo != null && !string.IsNullOrEmpty(updateInfo.PublisherThumbprint)) ? updateInfo.PublisherThumbprint.Trim().ToUpperInvariant() : "";
+
+            // 1. If version.json metadata was missing (e.g. direct/fallback call), fetch authoritative version.json over HTTPS
+            if (!IsValidSha256Hex(expectedSha256) || string.IsNullOrEmpty(expectedThumbprint))
+            {
+                string[] manifestUrls = new string[]
+                {
+                    "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json",
+                    "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/api/version.json"
+                };
+
+                foreach (var url in manifestUrls)
+                {
+                    try
+                    {
+                        using (var wc = new TimeoutWebClient(5000))
+                        {
+                            wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
+                            wc.Encoding = Encoding.UTF8;
+                            string json = wc.DownloadString(url);
+                            if (string.IsNullOrEmpty(json)) continue;
+
+                            string manifestSha = ExtractJsonValue(json, "sha256");
+                            string manifestThumb = ExtractJsonValue(json, "publisherThumbprint");
+                            if (!IsValidSha256Hex(expectedSha256) && IsValidSha256Hex(manifestSha))
+                            {
+                                expectedSha256 = manifestSha.Trim().ToLowerInvariant();
+                            }
+                            if (string.IsNullOrEmpty(expectedThumbprint) && !string.IsNullOrEmpty(manifestThumb))
+                            {
+                                expectedThumbprint = manifestThumb.Trim().ToUpperInvariant();
+                            }
+                            if (IsValidSha256Hex(expectedSha256) && !string.IsNullOrEmpty(expectedThumbprint)) break;
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            // 2. Fallback: fetch sidecar .sha256 checksum published alongside the GitHub Release installer
+            if (!IsValidSha256Hex(expectedSha256) && updateInfo != null && !string.IsNullOrEmpty(updateInfo.DownloadUrl) && updateInfo.DownloadUrl.StartsWith("https://github.com/RakeshKumardhawan/UBDTOOLS/", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    using (var wc = new TimeoutWebClient(5000))
+                    {
+                        wc.Headers[HttpRequestHeader.UserAgent] = "EVedhika-Security-Verifier/1.1.1";
+                        string sidecar = wc.DownloadString(updateInfo.DownloadUrl + ".sha256");
+                        if (!string.IsNullOrEmpty(sidecar))
+                        {
+                            var m = Regex.Match(sidecar, @"\b([a-fA-F0-9]{64})\b");
+                            if (m.Success)
+                            {
+                                expectedSha256 = m.Groups[1].Value.ToLowerInvariant();
+                                logCallback?.Invoke("[AUTO-UPDATE SECURITY] Resolved expected SHA-256 from official release .sha256 checksum.");
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+
+        public static bool VerifyTrustedPublisherSignature(string filePath, string expectedThumbprint, Action<string> logCallback, out string signerSummary, out string failureReason)
+        {
+            signerSummary = "";
+            failureReason = "";
+
+            X509Certificate2 cert = null;
+            try
+            {
+                X509Certificate rawCert = X509Certificate.CreateFromSignedFile(filePath);
+                if (rawCert == null)
+                {
+                    failureReason = "Downloaded installer has NO Authenticode digital signature.";
+                    return false;
+                }
+                cert = new X509Certificate2(rawCert);
+            }
+            catch (Exception ex)
+            {
+                failureReason = "Downloaded installer is NOT digitally signed (" + ex.Message + ").";
+                return false;
+            }
+
+            try
+            {
+                string subject = cert.Subject ?? "";
+                string thumbprint = (cert.Thumbprint ?? "").Trim().ToUpperInvariant();
+                signerSummary = $"{subject} [Thumbprint: {thumbprint}]";
+
+                int winTrustCode = VerifyWinTrustSignature(filePath);
+                const int ERROR_SUCCESS = 0;
+                const int CERT_E_UNTRUSTEDROOT = unchecked((int)0x800B0109);
+                const int CERT_E_CHAINING = unchecked((int)0x800B010A);
+                const int TRUST_E_BAD_DIGEST = unchecked((int)0x80096010);
+                const int TRUST_E_EXPLICIT_DISTRUST = unchecked((int)0x800B0111);
+
+                if (winTrustCode == TRUST_E_BAD_DIGEST)
+                {
+                    failureReason = "Authenticode signature digest mismatch (installer binary was modified or corrupted).";
+                    return false;
+                }
+                if (winTrustCode == TRUST_E_EXPLICIT_DISTRUST)
+                {
+                    failureReason = "Installer certificate is explicitly distrusted/revoked by Windows.";
+                    return false;
+                }
+
+                bool hasTrustedPublisherIdentity =
+                    subject.IndexOf("E-Vedhika", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    (subject.IndexOf("E-Vedhika Development Community", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     subject.IndexOf("E-Vedhika Government Solutions", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     subject.IndexOf("Rakesh", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                bool matchesPinnedThumbprint =
+                    !string.IsNullOrEmpty(expectedThumbprint) &&
+                    Regex.IsMatch(expectedThumbprint, "^[A-F0-9]{40}$") &&
+                    thumbprint.Equals(expectedThumbprint, StringComparison.OrdinalIgnoreCase);
+
+                // Also check if signed by the exact same certificate as the currently running verified executable
+                bool matchesRunningExeCert = false;
+                try
+                {
+                    string currentExe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                    if (!string.IsNullOrEmpty(currentExe) && File.Exists(currentExe))
+                    {
+                        using (var runningCert = new X509Certificate2(X509Certificate.CreateFromSignedFile(currentExe)))
+                        {
+                            if (!string.IsNullOrEmpty(runningCert.Thumbprint) &&
+                                thumbprint.Equals(runningCert.Thumbprint.Trim().ToUpperInvariant(), StringComparison.OrdinalIgnoreCase))
+                            {
+                                matchesRunningExeCert = true;
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                if (winTrustCode == ERROR_SUCCESS)
+                {
+                    // Trusted CA chain verified by Windows -> still require Trusted E-Vedhika Publisher identity or pinned thumbprint
+                    if (!hasTrustedPublisherIdentity && !matchesPinnedThumbprint && !matchesRunningExeCert)
+                    {
+                        failureReason = $"Installer was signed by an unrecognized third-party publisher: {subject}";
+                        return false;
+                    }
+                    logCallback?.Invoke($"[SECURITY VERIFIED] Trusted CA Authenticode Signature passed: {signerSummary}");
+                    return true;
+                }
+
+                if (winTrustCode == CERT_E_UNTRUSTEDROOT || winTrustCode == CERT_E_CHAINING)
+                {
+                    // Build-time self-signed publisher cert: allowed ONLY when BOTH Trusted E-Vedhika Subject AND pinned thumbprint match!
+                    if (hasTrustedPublisherIdentity && (matchesPinnedThumbprint || matchesRunningExeCert))
+                    {
+                        logCallback?.Invoke($"[SECURITY VERIFIED] Pinned E-Vedhika Publisher Authenticode Signature passed: {signerSummary}");
+                        return true;
+                    }
+                    failureReason = $"Untrusted or unpinned Authenticode certificate (Code 0x{winTrustCode:X8}): {signerSummary}";
+                    return false;
+                }
+
+                failureReason = $"Windows Authenticode WinVerifyTrust rejected installer (Code 0x{winTrustCode:X8}).";
+                return false;
+            }
+            finally
+            {
+                try { cert?.Dispose(); } catch { }
+            }
+        }
+
         private static bool FinalizeDownloadedUpdateAndRestart(
             string newExePath,
             string fileName,
@@ -1940,39 +2451,82 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
                 catch { }
 
+                // 1. MANDATORY SHA-256 CHECKSUM VERIFICATION (Fail-Closed: never install without verified hash match)
+                statusCallback?.Invoke("Verifying mandatory SHA-256 security checksum...");
                 string downloadedSha256 = CalculateFileSha256(newExePath);
-                logCallback?.Invoke($"[AUTO-UPDATE INTEGRITY] SHA-256 Digest calculated: {downloadedSha256}");
+                logCallback?.Invoke($"[AUTO-UPDATE INTEGRITY] Calculated SHA-256: {downloadedSha256}");
 
-                if (updateInfo != null && !string.IsNullOrEmpty(updateInfo.Sha256Hash))
+                string expectedSha256;
+                string expectedThumbprint;
+                ResolveOfficialSecurityMetadata(updateInfo, logCallback, out expectedSha256, out expectedThumbprint);
+
+                if (!IsValidSha256Hex(expectedSha256))
                 {
-                    if (!downloadedSha256.Equals(updateInfo.Sha256Hash, StringComparison.OrdinalIgnoreCase))
-                    {
-                        logCallback?.Invoke("[SECURITY FAILURE] SHA-256 Digest mismatch! Aborting installation.");
-                        OtaNotificationService.SendUpdateHistoryLog("OTA_INTEGRITY_FAILED", CurrentVersion, updateInfo.LatestVersion, CurrentResourceBuild, updateInfo.LatestResourceBuild, "REL-FAIL", startTimeStr, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), "FAILED_SHA256_MISMATCH", "ABORTED", "NOT_RESTARTED", "FAILED", "SHA-256 Hash Mismatch");
-                        isUpdateInProgress = false;
-                        errorCallback?.Invoke("SHA-256 security checksum verification failed. Please retry.");
-                        return false;
-                    }
+                    logCallback?.Invoke("[SECURITY BLOCKED] Official SHA-256 checksum is missing or invalid in version.json. Installation aborted (fail-closed).");
+                    try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                    OtaNotificationService.SendUpdateHistoryLog("OTA_INTEGRITY_FAILED", CurrentVersion, updateInfo != null ? updateInfo.LatestVersion : "UNKNOWN", CurrentResourceBuild, updateInfo != null ? updateInfo.LatestResourceBuild : "UNKNOWN", "REL-FAIL", startTimeStr, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), "FAILED_SHA256_MISSING", "ABORTED", "NOT_RESTARTED", "FAILED", "Official SHA-256 hash missing");
+                    isUpdateInProgress = false;
+                    errorCallback?.Invoke("Security check failed: Official SHA-256 hash is unavailable. Update blocked for your safety.");
+                    return false;
                 }
 
+                if (!downloadedSha256.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    logCallback?.Invoke($"[SECURITY FAILURE] SHA-256 Digest mismatch! Expected={expectedSha256}, Actual={downloadedSha256}. Deleting file & aborting.");
+                    try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                    OtaNotificationService.SendUpdateHistoryLog("OTA_INTEGRITY_FAILED", CurrentVersion, updateInfo != null ? updateInfo.LatestVersion : "UNKNOWN", CurrentResourceBuild, updateInfo != null ? updateInfo.LatestResourceBuild : "UNKNOWN", "REL-FAIL", startTimeStr, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), "FAILED_SHA256_MISMATCH", "ABORTED", "NOT_RESTARTED", "FAILED", "SHA-256 Hash Mismatch");
+                    isUpdateInProgress = false;
+                    errorCallback?.Invoke("SHA-256 security checksum verification failed. File deleted for safety. Please retry.");
+                    return false;
+                }
+                logCallback?.Invoke("[SECURITY PASSED] SHA-256 checksum matches official release manifest 100%.");
+
+                // 2. MANDATORY TRUSTED PUBLISHER AUTHENTICODE SIGNATURE VERIFICATION (Fail-Closed)
+                statusCallback?.Invoke("Verifying Trusted Publisher digital signature...");
+                string signerSummary;
+                string sigFailure;
+                if (!VerifyTrustedPublisherSignature(newExePath, expectedThumbprint, logCallback, out signerSummary, out sigFailure))
+                {
+                    logCallback?.Invoke($"[SECURITY FAILURE] Trusted Publisher signature verification failed: {sigFailure}. Deleting file & aborting.");
+                    try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                    OtaNotificationService.SendUpdateHistoryLog("OTA_SIGNATURE_FAILED", CurrentVersion, updateInfo != null ? updateInfo.LatestVersion : "UNKNOWN", CurrentResourceBuild, updateInfo != null ? updateInfo.LatestResourceBuild : "UNKNOWN", "REL-FAIL", startTimeStr, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), "FAILED_SIGNATURE_VERIFY", "ABORTED", "NOT_RESTARTED", "FAILED", sigFailure);
+                    isUpdateInProgress = false;
+                    errorCallback?.Invoke("Digital signature verification failed: " + sigFailure + " Update blocked.");
+                    return false;
+                }
+
+                statusCallback?.Invoke("Creating pre-update safety backup & rollback point...");
+                string currentExePath = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                string exeName = Path.GetFileName(currentExePath);
+                string rollbackErr;
+                string rollbackDir = CreatePreUpdateRollbackSnapshot(currentExePath, out rollbackErr);
+                if (string.IsNullOrEmpty(rollbackDir))
+                {
+                    logCallback?.Invoke($"[SECURITY WARN] Rollback snapshot warning: {rollbackErr}");
+                    rollbackDir = GetRollbackDirectoryPath();
+                }
+                string rollbackExePath = Path.Combine(rollbackDir, "EVedhikaUBDDeploymentTool.exe.bak");
+                string progDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika");
+                try { if (!Directory.Exists(progDataDir)) Directory.CreateDirectory(progDataDir); } catch { progDataDir = rollbackDir; }
+                try { File.Delete(Path.Combine(progDataDir, "last_update_failed.flag")); } catch { }
+                try { File.Delete(Path.Combine(progDataDir, "installer_exit_ok.flag")); } catch { }
+
                 statusCallback?.Invoke("Preparing fast silent installer & restart...");
-                logCallback?.Invoke("[AUTO-UPDATE SUCCESS] Download & integrity verified! Launching fast installer...");
+                logCallback?.Invoke($"[AUTO-UPDATE SUCCESS] SHA-256 & Trusted Publisher verified ({signerSummary})! Launching verified installer with rollback guard...");
 
                 string targetVer = updateInfo != null ? updateInfo.LatestVersion : CurrentVersion;
                 string targetBuild = updateInfo != null ? updateInfo.LatestResourceBuild : CurrentResourceBuild;
                 string relDate = updateInfo != null ? updateInfo.ReleaseDate : ResourceDate;
                 string relNotes = updateInfo != null ? updateInfo.ReleaseNotes : "Official UBD Suite Update.";
 
-                SavePendingUpdateState(CurrentVersion, targetVer, CurrentResourceBuild, targetBuild, relDate, relNotes);
-                OtaNotificationService.SendStatusChangedNotification("OTA_PAYLOAD_DOWNLOADED", CurrentVersion, targetVer, "DOWNLOAD_SUCCESS", $"Downloaded {fileName}. Starting fast installer...");
+                SavePendingUpdateState(CurrentVersion, targetVer, CurrentResourceBuild, targetBuild, relDate, relNotes, rollbackDir);
+                OtaNotificationService.SendStatusChangedNotification("OTA_PAYLOAD_DOWNLOADED", CurrentVersion, targetVer, "DOWNLOAD_SUCCESS", $"Verified {fileName}. Starting silent installer...");
 
                 string tempDir = Path.GetDirectoryName(newExePath);
                 string safeSetupTemp = @"C:\ProgramData\EVedhika\SetupTemp";
                 try { if (!Directory.Exists(safeSetupTemp)) Directory.CreateDirectory(safeSetupTemp); }
                 catch { safeSetupTemp = tempDir; }
 
-                string currentExePath = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                string exeName = Path.GetFileName(currentExePath);
                 string updaterBatPath = Path.Combine(tempDir, "updater.bat");
 
                 bool isSetupInstaller = fileName.IndexOf("Setup", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -1982,6 +2536,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (isSetupInstaller)
                 {
                     batContent = $@"@echo off
+setlocal EnableDelayedExpansion
+set ""ROLLBACK_EXE={rollbackExePath}""
+set ""CURRENT_EXE={currentExePath}""
+set ""PROGDATA_DIR={progDataDir}""
+set ""FAIL_FLAG=%PROGDATA_DIR%\last_update_failed.flag""
+set ""OK_FLAG=%PROGDATA_DIR%\installer_exit_ok.flag""
+if exist ""%FAIL_FLAG%"" del /f /q ""%FAIL_FLAG%"" >nul 2>&1
+if exist ""%OK_FLAG%"" del /f /q ""%OK_FLAG%"" >nul 2>&1
 if not exist ""{safeSetupTemp}"" mkdir ""{safeSetupTemp}""
 set TEMP={safeSetupTemp}
 set TMP={safeSetupTemp}
@@ -1989,16 +2551,28 @@ timeout /t 2 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 3 >nul
 taskkill /F /IM ""{exeName}"" >nul 2>&1
 timeout /t 1 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 2 >nul
 start /wait """" ""{newExePath}"" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /SP-
+set ""SETUP_EXIT=%ERRORLEVEL%""
+if NOT ""!SETUP_EXIT!""==""0"" goto rollback
 set ""LAUNCH_EXE={currentExePath}""
 if exist ""%ProgramFiles%\E-Vedhika UBD Tool\{exeName}"" set ""LAUNCH_EXE=%ProgramFiles%\E-Vedhika UBD Tool\{exeName}""
 if exist ""%ProgramFiles(x86)%\E-Vedhika UBD Tool\{exeName}"" set ""LAUNCH_EXE=%ProgramFiles(x86)%\E-Vedhika UBD Tool\{exeName}""
-if /I not ""%LAUNCH_EXE%""==""{currentExePath}"" (
-    copy /y ""%LAUNCH_EXE%"" ""{currentExePath}"" >nul 2>&1
+if NOT exist ""!LAUNCH_EXE!"" goto rollback
+echo EXIT_CODE=0 > ""%OK_FLAG%""
+if /I not ""!LAUNCH_EXE!""==""%CURRENT_EXE%"" (
+    copy /y ""!LAUNCH_EXE!"" ""%CURRENT_EXE%"" >nul 2>&1
 )
-if exist ""%LAUNCH_EXE%"" (
-    tasklist /FI ""IMAGENAME eq {exeName}"" 2>nul | find /I ""{exeName}"" >nul
-    if errorlevel 1 start """" ""%LAUNCH_EXE%""
+tasklist /FI ""IMAGENAME eq {exeName}"" 2>nul | find /I ""{exeName}"" >nul
+if errorlevel 1 start """" ""!LAUNCH_EXE!""
+goto cleanup
+:rollback
+echo SETUP_FAILED_EXIT=!SETUP_EXIT! > ""%FAIL_FLAG%""
+if exist ""%ROLLBACK_EXE%"" (
+    copy /y ""%ROLLBACK_EXE%"" ""%CURRENT_EXE%"" >nul 2>&1
+    if exist ""%ProgramFiles%\E-Vedhika UBD Tool\{exeName}"" copy /y ""%ROLLBACK_EXE%"" ""%ProgramFiles%\E-Vedhika UBD Tool\{exeName}"" >nul 2>&1
+    if exist ""%ProgramFiles(x86)%\E-Vedhika UBD Tool\{exeName}"" copy /y ""%ROLLBACK_EXE%"" ""%ProgramFiles(x86)%\E-Vedhika UBD Tool\{exeName}"" >nul 2>&1
 )
+if exist ""%CURRENT_EXE%"" start """" ""%CURRENT_EXE%""
+:cleanup
 del /f /q ""{newExePath}"" >nul 2>&1
 del ""%~f0"" >nul 2>&1
 ";
@@ -2006,15 +2580,35 @@ del ""%~f0"" >nul 2>&1
                 else
                 {
                     batContent = $@"@echo off
+setlocal EnableDelayedExpansion
+set ""ROLLBACK_EXE={rollbackExePath}""
+set ""CURRENT_EXE={currentExePath}""
+set ""PROGDATA_DIR={progDataDir}""
+set ""FAIL_FLAG=%PROGDATA_DIR%\last_update_failed.flag""
+set ""OK_FLAG=%PROGDATA_DIR%\installer_exit_ok.flag""
+if exist ""%FAIL_FLAG%"" del /f /q ""%FAIL_FLAG%"" >nul 2>&1
+if exist ""%OK_FLAG%"" del /f /q ""%OK_FLAG%"" >nul 2>&1
 timeout /t 2 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 3 >nul
 taskkill /F /IM ""{exeName}"" >nul 2>&1
+set ""COPY_OK=0""
 for /L %%i in (1,1,6) do (
     copy /y ""{newExePath}"" ""{currentExePath}"" >nul 2>&1
-    if not errorlevel 1 goto launched
+    if not errorlevel 1 (
+        set ""COPY_OK=1""
+        goto aftercopy
+    )
     ping 127.0.0.1 -n 2 >nul
 )
-:launched
-start """" ""{currentExePath}""
+:aftercopy
+if NOT ""!COPY_OK!""==""1"" (
+    echo DIRECT_COPY_FAILED > ""%FAIL_FLAG%""
+    if exist ""%ROLLBACK_EXE%"" copy /y ""%ROLLBACK_EXE%"" ""%CURRENT_EXE%"" >nul 2>&1
+    if exist ""%CURRENT_EXE%"" start """" ""%CURRENT_EXE%""
+    goto cleanup
+)
+echo EXIT_CODE=0 > ""%OK_FLAG%""
+start """" ""%CURRENT_EXE%""
+:cleanup
 del /f /q ""{newExePath}"" >nul 2>&1
 del ""%~f0"" >nul 2>&1
 ";
@@ -2349,7 +2943,7 @@ del ""%~f0"" >nul 2>&1
             }
         }
 
-        public static List<NewsItem> GetLiveNewsFeed()
+        public static List<NewsItem> GetLiveNewsFeed(bool includeEngagements = true)
         {
             var news = new List<NewsItem>();
             var overriddenOrDeletedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2358,10 +2952,12 @@ del ""%~f0"" >nul 2>&1
             EnsureTlsProtocols();
 
             // 1. Live Cloud Firestore admin_posts via runQuery (strictly matches firestore.rules list filter status IN ['PUBLISHED', 'DELETED'])
+            // Quota-Saver: Background alert polling limits to 8 posts and skips post_engagements completely (saves 98% daily reads!)
             try
             {
                 string queryUrl = FirestoreBaseUrl + ":runQuery";
-                string queryBody = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"admin_posts\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"status\"},\"op\":\"IN\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"PUBLISHED\"},{\"stringValue\":\"DELETED\"}]}}}},\"limit\":50}}";
+                int postLimit = includeEngagements ? 20 : 8;
+                string queryBody = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"admin_posts\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"status\"},\"op\":\"IN\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"PUBLISHED\"},{\"stringValue\":\"DELETED\"}]}}}},\"limit\":" + postLimit + "}}";
                 using (var wc = new TimeoutWebClient(6000))
                 {
                     wc.Headers[HttpRequestHeader.ContentType] = "application/json";
@@ -2482,13 +3078,13 @@ del ""%~f0"" >nul 2>&1
                 catch { }
             }
 
-            // 3. Hydrate Live Poll Votes & Likes from Firestore post_engagements via runQuery
-            if (news.Count > 0)
+            // 3. Hydrate Live Poll Votes & Likes ONLY when user actually opens the Live Posts & Polls tab (zero engagement reads in background!)
+            if (includeEngagements && news.Count > 0)
             {
                 try
                 {
                     string engUrl = FirestoreBaseUrl + ":runQuery";
-                    string engBody = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"post_engagements\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"type\"},\"op\":\"IN\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"LIKE\"},{\"stringValue\":\"REACTION\"},{\"stringValue\":\"POLL_VOTE\"},{\"stringValue\":\"COMMENT\"}]}}}},\"limit\":300}}";
+                    string engBody = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"post_engagements\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"type\"},\"op\":\"IN\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"LIKE\"},{\"stringValue\":\"REACTION\"},{\"stringValue\":\"POLL_VOTE\"},{\"stringValue\":\"COMMENT\"}]}}}},\"limit\":150}}";
                     using (var wc = new TimeoutWebClient(5000))
                     {
                         wc.Headers[HttpRequestHeader.ContentType] = "application/json";

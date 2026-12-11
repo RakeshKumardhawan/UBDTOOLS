@@ -14,7 +14,7 @@ import {
   signOut,
   collection,
   doc,
-  onSnapshot,
+  getDocs,
   setDoc,
   deleteDoc,
   serverTimestamp,
@@ -142,7 +142,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     runningApps: 0,
     closedApps: 0,
     latestVersion: 'v1.1.1',
-    latestResourceBuild: '2026.12.R8',
+    latestResourceBuild: '2026.12.R9',
     totalDeployments: 0,
     successfulDeployments: 0,
     failedDeployments: 0,
@@ -177,39 +177,41 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     firebaseUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
   );
 
-  // Mock PC fleet data for local dev
-  useEffect(() => {
-    if (!isLocalDev) return;
-    const mockPcs = [
-      { pcId: 'HW-EVD-TS01-A1B2', pcName: 'GP-MNGL-PC-01', userName: 'Ravi Kumar', district: 'Nalgonda', state: 'Telangana', officeLocation: 'Munugode GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.1', resourceBuild: '2026.11.28.R2', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
-      { pcId: 'HW-EVD-AP02-C3D4', pcName: 'GP-KRNL-PC-02', userName: 'Suresh Babu', district: 'Kurnool', state: 'Andhra Pradesh', officeLocation: 'Kurnool GP Office', osVersion: 'Windows 11 Pro', appVersion: 'v1.1.1', resourceBuild: '2026.11.28.R2', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '15/17 steps passed.', dscStatus: 'Expired', edgeIeMode: 'IE5 Quirks Active', healthScore: 85, lastSeenAt: new Date(Date.now() - 3600000).toLocaleString(), lastSeenEpoch: Date.now() - 3600000, date: getTodayYmdIST() },
-      { pcId: 'HW-EVD-TS03-E5F6', pcName: 'GP-WRNGL-PC-03', userName: 'Lakshmi Devi', district: 'Warangal', state: 'Telangana', officeLocation: 'Warangal GP Office', osVersion: 'Windows 10 Home', appVersion: 'v1.0.8', resourceBuild: '2026.10.15.R10', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 95, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
-      { pcId: 'HW-EVD-TS04-G7H8', pcName: 'GP-HYD-PC-04', userName: 'Venkat Rao', district: 'Hyderabad', state: 'Telangana', officeLocation: 'Hyderabad GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.1', resourceBuild: '2026.11.28.R2', appState: 'RUNNING', pcConnectivity: 'ONLINE', isOnline: true, verification: '17/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'IE5 Quirks Active', healthScore: 100, lastSeenAt: new Date().toLocaleString(), lastSeenEpoch: Date.now(), date: getTodayYmdIST() },
-      { pcId: 'HW-EVD-AP05-I9J0', pcName: 'GP-VJW-PC-05', userName: 'Anitha Reddy', district: 'Vijayawada', state: 'Andhra Pradesh', officeLocation: 'Vijayawada GP Office', osVersion: 'Windows 11 Home', appVersion: 'v1.1.1', resourceBuild: '2026.11.28.R2', appState: 'CLOSED', pcConnectivity: 'OFFLINE', isOnline: false, verification: '16/17 steps passed.', dscStatus: 'Active', edgeIeMode: 'Not Configured', healthScore: 78, lastSeenAt: new Date(Date.now() - 7200000).toLocaleString(), lastSeenEpoch: Date.now() - 7200000, date: getTodayYmdIST() },
-    ];
-    setFsInstalledPcs(mockPcs);
-    setSummary({
-      totalRegisteredPcs: 5,
-      onlinePcs: 3,
-      offlinePcs: 2,
-      runningApps: 3,
-      closedApps: 2,
-      latestVersion: 'v1.1.1',
-      latestResourceBuild: '2026.12.R8',
-      totalDeployments: 5,
-      successfulDeployments: 4,
-      failedDeployments: 1,
-      successfulOtaUpdates: 3,
-      failedOtaUpdates: 0,
-      guardianEvents: 2,
-      totalErrors: 1,
-      totalFeedbacks: 2,
-      averageRating: 4.5
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLocalDev]);
+  // No dummy/mock PC records — always show strictly real PCs from Cloud Firestore or Express API
+  const ADMIN_FS_CACHE_KEY = 'evedhika_admin_fs_cache_v2';
+  const ADMIN_FS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes quota-saver cache
 
-  useEffect(() => {
+  const readAdminFsCache = () => {
+    try {
+      const raw = localStorage.getItem(ADMIN_FS_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      return parsed as {
+        savedAt: number;
+        installedPcs?: any[];
+        reports?: ReportEvent[];
+        feedbacks?: any[];
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const writeAdminFsCache = (data: {
+    installedPcs: any[];
+    reports: ReportEvent[];
+    feedbacks: any[];
+  }) => {
+    try {
+      localStorage.setItem(
+        ADMIN_FS_CACHE_KEY,
+        JSON.stringify({ savedAt: Date.now(), ...data })
+      );
+    } catch {}
+  };
+
+  const loadFirestoreAdminData = async (forceRefresh = false) => {
     if (!isVerifiedAdmin || isLocalDev) {
       if (!isLocalDev) {
         setFsInstalledPcs([]);
@@ -219,137 +221,161 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
       return;
     }
 
-    const qPcs = query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(250));
-    const unsubPcs = onSnapshot(
-      qPcs,
-      (snap) => {
-        const nowMs = Date.now();
-        const rows = snap.docs.map((d) => {
-          const data: any = d.data();
-          const updatedMs = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0;
-          const isOnline = updatedMs > 0 && (nowMs - updatedMs) <= 180000 && data.appState !== 'CLOSED';
-          const safeDistrict = data.district || 'District';
-          const safeState = data.state || 'Telangana';
-          const locUpper = String(data.officeLocation || '').toUpperCase();
-          const isBadLoc = !data.officeLocation || BAD_LOCATIONS.some(b => locUpper.includes(b));
-          const cleanLoc = isBadLoc 
-            ? (safeDistrict && !BAD_LOCATIONS.some(b => safeDistrict.toUpperCase().includes(b)) ? `${safeDistrict} GP/Mandal Office` : `${safeState} GP Office`)
-            : data.officeLocation;
-
-          return {
-            pcId: data.pcId || d.id,
-            pcName: data.pcName || 'GP-OFFICE-PC',
-            userName: data.userName || 'Operator',
-            district: safeDistrict,
-            state: safeState,
-            officeLocation: cleanLoc,
-            osVersion: data.osVersion || 'Windows 10/11',
-            appVersion: data.appVersion || 'v1.1.1',
-            resourceBuild: data.resourceBuild || '2026.11.28.R2',
-            appState: isOnline ? (data.appState || 'RUNNING') : 'CLOSED',
-            pcConnectivity: isOnline ? 'ONLINE' : 'OFFLINE',
-            isOnline,
-            verification: data.verification || '17/17 steps passed.',
-            dscStatus: data.dscStatus || 'Active',
-            edgeIeMode: data.edgeIeMode || 'IE5 Quirks Active',
-            healthScore: Number(data.healthScore ?? 100),
-            lastSeenAt: data.lastSeenAt || (updatedMs ? new Date(updatedMs).toLocaleString() : 'Live'),
-            lastSeenEpoch: updatedMs,
-            date: normalizeToYmd(updatedMs) || normalizeToYmd(data.lastSeenAt) || getTodayYmdIST()
-          };
-        });
-        setFsInstalledPcs(rows);
-      },
-      (error) => {
-        setFsPermissionNotice('Firestore Read Notice: ' + error.message);
-        if (!error.message?.includes('permission')) {
-          showError(error.message || 'Failed to load installed PCs', 'Firestore Read Error');
-        }
-        handleFirestoreError(error, OperationType.LIST, 'installed_pcs');
+    const cached = readAdminFsCache();
+    if (cached) {
+      if (Array.isArray(cached.installedPcs) && cached.installedPcs.length > 0) {
+        setFsInstalledPcs(cached.installedPcs);
       }
-    );
-
-    const qReports = query(collection(db, 'pc_reports'), orderBy('createdAt', 'desc'), limit(150));
-    const unsubReports = onSnapshot(
-      qReports,
-      (snap) => {
-        const rows: ReportEvent[] = snap.docs
-          .filter((d) => d.id !== 'VERIFY_SCHEMA_1' && d.data()?.reportType !== 'SYSTEM_VERIFY')
-          .map((d) => {
-            const data: any = d.data();
-            const createdMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : Date.now();
-            return {
-              eventId: data.reportId || d.id,
-              reportId: data.reportId || d.id,
-              reportType: data.reportType || 'DEPLOYMENT_AUDIT',
-              recordSource: 'FIREBASE_LIVE_CLOUD',
-              pcId: data.pcId || '',
-              pcName: data.pcName || 'GP-OFFICE-PC',
-              userName: data.userName || 'Operator',
-              officeLocation: (!data.officeLocation || BAD_LOCATIONS.some(b => String(data.officeLocation).toUpperCase().includes(b)))
-                ? `${data.district || 'Telangana'} GP Office`
-                : data.officeLocation,
-              district: data.district || 'District',
-              state: data.state || 'Telangana',
-              appVersion: data.appVersion || 'v1.1.1',
-              resourceBuild: data.resourceBuild || '2026.11.28.R2',
-              status: data.status || 'SUCCESS',
-              appState: 'RUNNING',
-              timestampIst: new Date(createdMs).toLocaleString(),
-              timestampUtc: new Date(createdMs).toISOString(),
-              details: data.details || '',
-              remarks: data.details || ''
-            };
-          });
-        setFsReports(rows);
-      },
-      (error) => {
-        setFsPermissionNotice('Firestore Read Notice (pc_reports): ' + error.message);
-        if (!error.message?.includes('permission')) {
-          showError(error.message || 'Failed to load pc_reports', 'Firestore Read Error');
-        }
-        handleFirestoreError(error, OperationType.LIST, 'pc_reports');
+      if (Array.isArray(cached.reports) && cached.reports.length > 0) {
+        setFsReports(cached.reports);
       }
-    );
+      if (Array.isArray(cached.feedbacks) && cached.feedbacks.length > 0) {
+        setFsFeedbacks(cached.feedbacks);
+      }
+      if (!forceRefresh && Date.now() - Number(cached.savedAt || 0) < ADMIN_FS_CACHE_TTL_MS) {
+        return;
+      }
+    }
 
-    const qFeedback = query(collection(db, 'user_feedbacks'), orderBy('createdAt', 'desc'), limit(100));
-    const unsubFeedback = onSnapshot(
-      qFeedback,
-      (snap) => {
-        const rows = snap.docs.map((d) => {
+    let nextPcs = cached?.installedPcs || [];
+    let nextReports = cached?.reports || [];
+    let nextFeedbacks = cached?.feedbacks || [];
+    let quotaHit = false;
+    let firstError = '';
+
+    const [pcsRes, reportsRes, fbRes] = await Promise.allSettled([
+      getDocs(query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(200))),
+      getDocs(query(collection(db, 'pc_reports'), orderBy('createdAt', 'desc'), limit(120))),
+      getDocs(query(collection(db, 'user_feedbacks'), orderBy('createdAt', 'desc'), limit(80)))
+    ]);
+
+    if (pcsRes.status === 'fulfilled') {
+      const nowMs = Date.now();
+      nextPcs = pcsRes.value.docs.map((d) => {
+        const data: any = d.data();
+        const updatedMs = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0;
+        const isOnline = updatedMs > 0 && (nowMs - updatedMs) <= 180000 && data.appState !== 'CLOSED';
+        const safeDistrict = data.district || 'District';
+        const safeState = data.state || 'Telangana';
+        const locUpper = String(data.officeLocation || '').toUpperCase();
+        const isBadLoc = !data.officeLocation || BAD_LOCATIONS.some(b => locUpper.includes(b));
+        const cleanLoc = isBadLoc
+          ? (safeDistrict && !BAD_LOCATIONS.some(b => safeDistrict.toUpperCase().includes(b)) ? `${safeDistrict} GP/Mandal Office` : `${safeState} GP Office`)
+          : data.officeLocation;
+
+        return {
+          pcId: data.pcId || d.id,
+          pcName: data.pcName || 'GP-OFFICE-PC',
+          userName: data.userName || 'Operator',
+          district: safeDistrict,
+          state: safeState,
+          officeLocation: cleanLoc,
+          osVersion: data.osVersion || 'Windows 10/11',
+          appVersion: data.appVersion || 'v1.1.1',
+          resourceBuild: data.resourceBuild || '',
+          appState: isOnline ? (data.appState || 'RUNNING') : 'CLOSED',
+          pcConnectivity: isOnline ? 'ONLINE' : 'OFFLINE',
+          isOnline,
+          verification: data.verification || '17/17 steps passed.',
+          dscStatus: data.dscStatus || 'Active',
+          edgeIeMode: data.edgeIeMode || 'IE5 Quirks Active',
+          healthScore: Number(data.healthScore ?? 100),
+          lastSeenAt: data.lastSeenAt || (updatedMs ? new Date(updatedMs).toLocaleString() : 'Live'),
+          lastSeenEpoch: updatedMs,
+          date: normalizeToYmd(updatedMs) || normalizeToYmd(data.lastSeenAt) || getTodayYmdIST()
+        };
+      });
+      setFsInstalledPcs(nextPcs);
+    } else {
+      const msg = String((pcsRes.reason as any)?.message || pcsRes.reason || '');
+      if (/quota|resource-exhausted/i.test(msg)) quotaHit = true;
+      else if (!firstError) firstError = msg;
+    }
+
+    if (reportsRes.status === 'fulfilled') {
+      nextReports = reportsRes.value.docs
+        .filter((d) => d.id !== 'VERIFY_SCHEMA_1' && d.data()?.reportType !== 'SYSTEM_VERIFY')
+        .map((d) => {
           const data: any = d.data();
           const createdMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : Date.now();
           return {
-            id: data.feedbackId || d.id,
-            rating: Number(data.rating) || 5,
-            operatorName: data.operatorName || 'Operator',
-            officeLocation: data.officeLocation || 'Grama Panchayat Office',
-            district: data.district || '',
-            state: data.state || '',
-            comments: data.comments || '',
-            pcName: data.pcName || 'PC',
+            eventId: data.reportId || d.id,
+            reportId: data.reportId || d.id,
+            reportType: data.reportType || 'DEPLOYMENT_AUDIT',
+            recordSource: 'FIREBASE_LIVE_CLOUD',
             pcId: data.pcId || '',
-            resourceBuild: data.appVersion || 'v1.1.1',
-            timestampIST: new Date(createdMs).toLocaleString()
+            pcName: data.pcName || 'GP-OFFICE-PC',
+            userName: data.userName || 'Operator',
+            officeLocation: (!data.officeLocation || BAD_LOCATIONS.some(b => String(data.officeLocation).toUpperCase().includes(b)))
+              ? `${data.district || 'Telangana'} GP Office`
+              : data.officeLocation,
+            district: data.district || 'District',
+            state: data.state || 'Telangana',
+            appVersion: data.appVersion || 'v1.1.1',
+            resourceBuild: data.resourceBuild || '',
+            status: data.status || 'SUCCESS',
+            appState: 'RUNNING',
+            timestampIst: new Date(createdMs).toLocaleString(),
+            timestampUtc: new Date(createdMs).toISOString(),
+            details: data.details || '',
+            remarks: data.details || ''
           };
         });
-        setFsFeedbacks(rows);
-      },
-      (error) => {
-        setFsPermissionNotice('Firestore Read Notice (user_feedbacks): ' + error.message);
-        if (!error.message?.includes('permission')) {
-          showError(error.message || 'Failed to load user_feedbacks', 'Firestore Read Error');
-        }
-        handleFirestoreError(error, OperationType.LIST, 'user_feedbacks');
-      }
-    );
+      setFsReports(nextReports);
+    } else {
+      const msg = String((reportsRes.reason as any)?.message || reportsRes.reason || '');
+      if (/quota|resource-exhausted/i.test(msg)) quotaHit = true;
+      else if (!firstError) firstError = msg;
+    }
 
-    return () => {
-      unsubPcs();
-      unsubReports();
-      unsubFeedback();
-    };
-  }, [isVerifiedAdmin]);
+    if (fbRes.status === 'fulfilled') {
+      nextFeedbacks = fbRes.value.docs.map((d) => {
+        const data: any = d.data();
+        const createdMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : Date.now();
+        return {
+          id: data.feedbackId || d.id,
+          rating: Number(data.rating) || 5,
+          operatorName: data.operatorName || 'Operator',
+          officeLocation: data.officeLocation || 'Grama Panchayat Office',
+          district: data.district || '',
+          state: data.state || '',
+          comments: data.comments || '',
+          pcName: data.pcName || 'PC',
+          pcId: data.pcId || '',
+          resourceBuild: data.appVersion || 'v1.1.1',
+          timestampIST: new Date(createdMs).toLocaleString()
+        };
+      });
+      setFsFeedbacks(nextFeedbacks);
+    } else {
+      const msg = String((fbRes.reason as any)?.message || fbRes.reason || '');
+      if (/quota|resource-exhausted/i.test(msg)) quotaHit = true;
+      else if (!firstError) firstError = msg;
+    }
+
+    if (pcsRes.status === 'fulfilled' || reportsRes.status === 'fulfilled' || fbRes.status === 'fulfilled') {
+      writeAdminFsCache({
+        installedPcs: nextPcs,
+        reports: nextReports,
+        feedbacks: nextFeedbacks
+      });
+    }
+
+    if (quotaHit) {
+      setFsPermissionNotice(
+        'Firestore Daily Free Read Quota temporarily reached — showing last saved local cache. Quota resets automatically at midnight Pacific Time (12:30 PM / 1:30 PM IST). Quota-Saver v2026.12.R9 is active to prevent future exhaustion.'
+      );
+    } else if (firstError) {
+      setFsPermissionNotice('Firestore Read Notice: ' + firstError);
+    } else {
+      setFsPermissionNotice('');
+    }
+  };
+
+  useEffect(() => {
+    loadFirestoreAdminData(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVerifiedAdmin, isLocalDev]);
 
   const reports = useMemo(() => {
     const map = new Map<string, ReportEvent>();
@@ -412,9 +438,12 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
 
       if (isUpgReport && !pcUpgradeInfo.has(k)) {
         const transMatch = detailsStr.match(/(v?\d+\.\d+\.\d+[^\s->➔]*)\s*(?:->|➔)\s*(v?\d+\.\d+\.\d+[^\s|]*)/i);
+        const appVerStr = String(r.appVersion || 'v1.1.1').trim();
+        const buildStr = String(r.resourceBuild || '').trim();
+        const buildSuffix = buildStr && !appVerStr.includes(buildStr) ? ` (${buildStr})` : '';
         const transition = transMatch
           ? `${transMatch[1]} ➔ ${transMatch[2]}`
-          : `Updated ➔ ${r.appVersion || 'v1.1.1'} (${r.resourceBuild || '2026.12.R8'})`;
+          : `Updated ➔ ${appVerStr}${buildSuffix}`;
         pcUpgradeInfo.set(k, {
           transition,
           details: detailsStr,
@@ -432,7 +461,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           officeLocation: r.officeLocation || 'Grama Panchayat Office',
           osVersion: 'Windows 10/11',
           appVersion: r.appVersion || 'v1.1.1',
-          resourceBuild: r.resourceBuild || '2026.12.R8',
+          resourceBuild: r.resourceBuild || '',
           appState: 'CLOSED',
           pcConnectivity: 'OFFLINE',
           isOnline: false,
@@ -657,7 +686,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
             district: r.district || 'Telangana',
             state: r.state || 'Telangana',
             appVersion: r.appVersion || 'v1.1.1',
-            resourceBuild: r.resourceBuild || '2026.12.R8',
+            resourceBuild: r.resourceBuild || '',
             status: 'APP UNINSTALLED',
             uninstallReason: parsedReason,
             reasonCategory: split.category,
@@ -691,7 +720,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         district: item.district || existing?.district || 'Telangana',
         state: item.state || existing?.state || 'Telangana',
         appVersion: item.appVersion || existing?.appVersion || 'v1.1.1',
-        resourceBuild: item.resourceBuild || existing?.resourceBuild || '2026.12.R8',
+        resourceBuild: item.resourceBuild || existing?.resourceBuild || '',
         status: 'APP UNINSTALLED',
         uninstallReason: chosenReason,
         reasonCategory: split.category,
@@ -726,7 +755,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           state: pc.state || existing?.state || 'Telangana',
           osVersion: pc.osVersion || 'Windows 10/11',
           appVersion: pc.appVersion || existing?.appVersion || 'v1.1.1',
-          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '2026.12.R8',
+          resourceBuild: pc.resourceBuild || existing?.resourceBuild || '',
           status: 'APP UNINSTALLED',
           uninstallReason: chosenReason,
           reasonCategory: split.category,
@@ -860,7 +889,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         district: 'Mancherial',
         state: 'Telangana',
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R8',
+        resourceBuild: '2026.12.R9',
         status: 'APP UNINSTALLED',
         appState: 'CLOSED',
         timestampIst: nowStr,
@@ -928,9 +957,12 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     return null;
   };
 
-  const fetchReportsData = async () => {
+  const fetchReportsData = async (forceFirestore = false) => {
     setRefreshing(true);
     try {
+      if (forceFirestore) {
+        await loadFirestoreAdminData(true);
+      }
       const sumRes = await fetchWithLiveGateway('/api/reports/summary?t=' + Date.now());
       if (sumRes) {
         const sumData = await sumRes.json();
@@ -1006,7 +1038,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
               {
                 releaseId: `REL-${vd.latestVersion || 'v1.1.1'}`,
                 version: vd.latestVersion || 'v1.1.1',
-                resourceBuild: vd.latestResourceBuild || '2026.12.R8',
+                resourceBuild: vd.latestResourceBuild || '2026.12.R9',
                 releaseDate: vd.releaseDate || '2026-12-11',
                 packageSize: vd.downloadSize || '136 MB',
                 signatureStatus: 'SHA-256 + Authenticode Signed',
@@ -1245,7 +1277,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         pcName: 'WEB-PORTAL-USER',
         pcId: cleanPcId,
         appVersion: 'v1.1.1',
-        resourceBuild: '2026.12.R8'
+        resourceBuild: '2026.12.R9'
       };
       await fetchWithLiveGateway('/api/feedback', {
         method: 'POST',
@@ -1296,7 +1328,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const state = officeLocation.toLowerCase().includes('andhra') ? 'Andhra Pradesh' : 'Telangana';
         const osVersion = (extractField(block, ['Windows Edition', 'Windows OS']) || 'Windows 10/11').slice(0, 120);
         const appVersion = (extractField(block, ['Application Version']) || 'v1.1.1').slice(0, 32);
-        const resourceBuild = (extractField(block, ['Build Version']) || '2026.12.R8').slice(0, 48);
+        const resourceBuild = (extractField(block, ['Build Version']) || '').slice(0, 48);
         const verTransition = extractField(block, ['Version Upgraded', 'Version Transition', 'Version Status']);
         const isUninstallBlock =
           block.toUpperCase().includes('UNINSTALLED ALERT') ||
@@ -1523,7 +1555,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap font-mono text-[10px] font-bold">
             <span className="bg-cyan-500/20 text-cyan-300 px-2.5 py-1 rounded border border-cyan-500/30">
-              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R8'}
+              v1.1.1 • Build {summary.latestResourceBuild || '2026.12.R9'}
             </span>
             <span className="bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded border border-amber-500/30">
               ★ Avg Rating: {avgRatingComputed}/5.0 ({feedbacks.length} Reviews)
@@ -1577,7 +1609,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
             <span>Clean Dummy PCs</span>
           </button>
           <button
-            onClick={fetchReportsData}
+            onClick={() => fetchReportsData(true)}
             disabled={refreshing}
             className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3.5 py-2.5 rounded-xl font-mono text-xs font-bold transition flex items-center gap-2 shadow cursor-pointer"
           >
@@ -1700,7 +1732,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow">
           <span className="text-[10px] text-slate-400 block font-bold">LATEST RESOURCE BUILD</span>
-          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.12.R8'}</span>
+          <span className="text-sm font-black text-emerald-300 mt-2 block">{summary.latestResourceBuild || '2026.12.R9'}</span>
           <span className="text-[10px] text-emerald-400/90 font-mono mt-0.5 block">v1.1.1 Active</span>
         </div>
 
@@ -1775,7 +1807,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>6. Release History (2026.12.R8)</span>
+          <span>6. Release History (2026.12.R9)</span>
         </button>
 
         <button
@@ -3029,7 +3061,12 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
                             <div className="text-[10px] text-slate-500">{r.pcId}</div>
                           </td>
                           <td className="p-3.5 text-slate-300 max-w-md">
-                            <div className="font-bold text-indigo-300">{r.appVersion || 'v1.1.1'} <span className="text-emerald-400 text-[10px]">({r.resourceBuild || '2026.12.R8'})</span></div>
+                            <div className="font-bold text-indigo-300">
+                              {r.appVersion || 'v1.1.1'}
+                              {r.resourceBuild && !String(r.appVersion || '').includes(r.resourceBuild) && (
+                                <span className="text-emerald-400 text-[10px]"> ({r.resourceBuild})</span>
+                              )}
+                            </div>
                             {(r.details || r.remarks) && (
                               <div className="text-[10px] text-slate-400 mt-0.5 break-words">{r.details || r.remarks}</div>
                             )}
@@ -3129,7 +3166,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800 pb-4">
             <div>
               <h3 className="text-base font-black text-white font-mono">
-                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R8)
+                /admin/ubd_monitoring.php — Complete Website Source Code (v1.1.1 • 2026.12.R9)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Deploy or copy this file directly to your central server to display all Installed PCs, Live Online PCs, User Ratings &amp; Feedback, and 17-step audits.

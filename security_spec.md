@@ -36,6 +36,10 @@
 26. Mutating a `RESOLVED` support chat or posting a new message to a `RESOLVED` chat as non-admin -> Rejected by Terminal State Lock (`existing().status != 'RESOLVED'`).
 27. Creating an orphaned message under a non-existent `/support_chats/{chatId}` parent -> Rejected by Master Gate `exists(/databases/$(database)/documents/support_chats/$(chatId))`.
 28. Injecting oversized >1500 char message text or shadow fields into `/support_chats/{chatId}/messages/{messageId}` -> Rejected by `isValidSupportMessage`.
+29. Overwriting an existing v2-bound `/installed_pcs/{pcId}` record without matching its immutable 64-char `deviceAuthHash` (or trying to downgrade/swap `deviceAuthHash`) -> Rejected by `isAuthorizedDevicePcUpdate`.
+30. Submitting a forged `/pc_reports/{reportId}` for a v2-bound PC with a wrong or missing `deviceAuthHash` -> Rejected by `isAuthorizedDeviceReportCreate`.
+31. Submitting an orphaned `/pc_reports/{reportId}` for a non-existent `pcId` (not in `/installed_pcs`) -> Rejected by `existsAfter(/databases/$(database)/documents/installed_pcs/$(data.pcId))`.
+32. Injecting malformed `deviceAuthHash` (non-hex or != 64 chars) or mismatched `authVersion` -> Rejected by `isValidDeviceAuthHash` and `isValidInstalledPc` / `isValidPcReportEvent`.
 
 
 

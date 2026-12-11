@@ -547,6 +547,30 @@ export async function deleteSupportChatByAdmin(chatId: string): Promise<void> {
   }
 }
 
+function isQuotaExceededError(err: unknown): boolean {
+  const msg = String((err as any)?.code || (err as any)?.message || err || '');
+  return /quota|resource-exhausted/i.test(msg);
+}
+
+const ADMIN_CHATS_CACHE_KEY = 'evedhika_admin_support_chats_cache_v1';
+
+export function readCachedAdminSupportChats(): SupportChatSession[] {
+  try {
+    const raw = localStorage.getItem(ADMIN_CHATS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed?.chats) ? parsed.chats : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedAdminSupportChats(chats: SupportChatSession[]): void {
+  try {
+    localStorage.setItem(ADMIN_CHATS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), chats }));
+  } catch {}
+}
+
 export function subscribeToUserChatSession(
   chatId: string,
   onUpdate: (chat: SupportChatSession | null) => void,
@@ -563,7 +587,12 @@ export function subscribeToUserChatSession(
       onUpdate(mapChatDoc(snap.id, snap.data() as Record<string, any>));
     },
     (err) => {
-      console.error('SupportChat session listener error:', err);
+      if (isQuotaExceededError(err)) {
+        console.warn('SupportChat session listener paused (daily free quota reached).');
+        if (onError) onError(new Error('Daily free Firestore quota reached. Resets at midnight Pacific Time.'));
+        return;
+      }
+      console.warn('SupportChat session listener error:', err);
       if (onError) onError(err);
     }
   );
@@ -578,7 +607,7 @@ export function subscribeToChatMessages(
   const q = query(
     collection(db, 'support_chats', chatId, 'messages'),
     where('chatId', '==', chatId),
-    limit(150)
+    limit(80)
   );
   return onSnapshot(
     q,
@@ -592,7 +621,12 @@ export function subscribeToChatMessages(
       onUpdate(list);
     },
     (err) => {
-      console.error('SupportChat messages listener error:', err);
+      if (isQuotaExceededError(err)) {
+        console.warn('SupportChat messages listener paused (daily free quota reached).');
+        if (onError) onError(new Error('Daily free Firestore quota reached. Resets at midnight Pacific Time.'));
+        return;
+      }
+      console.warn('SupportChat messages listener error:', err);
       if (onError) onError(err);
     }
   );
@@ -694,19 +728,36 @@ export function subscribeToAllAdminSupportChats(
   onUpdate: (chats: SupportChatSession[]) => void,
   onError?: (err: Error) => void
 ): () => void {
+  const cached = readCachedAdminSupportChats();
+  if (cached.length > 0) {
+    onUpdate(cached);
+  }
+
   const q = query(
     collection(db, 'support_chats'),
     orderBy('updatedAt', 'desc'),
-    limit(80)
+    limit(40)
   );
   return onSnapshot(
     q,
     (snap) => {
       const list = snap.docs.map((d) => mapChatDoc(d.id, d.data() as Record<string, any>));
+      writeCachedAdminSupportChats(list);
       onUpdate(list);
     },
     (err) => {
-      console.error('Admin SupportChats listener error:', err);
+      if (isQuotaExceededError(err)) {
+        console.warn('Admin SupportChats listener paused (daily free quota reached) — using cached chats.');
+        if (onError) {
+          onError(
+            new Error(
+              'Firestore daily free read quota reached — showing cached support chats. Quota resets automatically at midnight Pacific Time.'
+            )
+          );
+        }
+        return;
+      }
+      console.warn('Admin SupportChats listener notice:', err);
       if (onError) onError(err);
     }
   );

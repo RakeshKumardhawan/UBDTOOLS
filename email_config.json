@@ -4,10 +4,10 @@
   "smtpHost": "smtp.gmail.com",
   "smtpPort": 587,
   "smtpUser": "evedhikasupport@gmail.com",
-  "smtpPass": "hemgrcqnkugrhytg",
+  "smtpPass": "",
   "scheduleTimeIST": "19:00",
   "autoSendEnabled": true,
-  "lastSentTimestamp": "2026-11-20 23:32:50 IST",
-  "lastSentResult": "Sent to Rakeshkumardhawan123@gmail.com",
+  "lastSentTimestamp": "2026-12-11 19:01:21 IST",
+  "lastSentResult": "Saved (Download Ready: EVedhika_UBD_Daily_PC_Report_2026-12-11.xlsx)",
   "lastMonthlySentTimestamp": "2026-10-29 20:37:40 IST"
 }

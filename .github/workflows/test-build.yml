@@ -1,0 +1,140 @@
+name: Test Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ test-build, test, feature/* ]
+
+jobs:
+  test-build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Restore NuGet Packages
+      run: dotnet restore csharp_solution/EVedhikaUBDDeploymentTool/EVedhikaUBDDeploymentTool.sln
+
+    - name: Build and Publish Executable (Strict Test Gate)
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        dotnet publish csharp_solution/EVedhikaUBDDeploymentTool/EVedhikaUBDDeploymentTool.csproj -c Release -o csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48 /p:TreatWarningsAsErrors=false /p:WarningLevel=0 /clp:ErrorsOnly
+        if ($LASTEXITCODE -ne 0) {
+            throw "Test build compilation failed with exit code $LASTEXITCODE"
+        }
+
+    - name: Install Inno Setup 6.2.2
+      run: choco install innosetup --version=6.2.2 --allow-downgrade --force --no-progress -y
+
+    - name: Restore Stable Publisher Signing Certificate (Reused Across Builds)
+      uses: actions/cache@v4
+      with:
+        path: .ci-signing-cache
+        key: evedhika-stable-publisher-cert-v1
+
+    - name: Sign, Compile Installer & Verify SHA-256 (Test Only - Zero Production Release)
+      shell: powershell
+      env:
+        SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+        SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1 -ExpandProperty FullName
+        if (-not $signtool) {
+            $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits" -Filter "signtool.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+        }
+        if (-not $signtool) {
+            throw "signtool.exe not found on test runner."
+        }
+
+        $tempPfxPath = Join-Path $env:RUNNER_TEMP "EVedhika_TestSign.pfx"
+        $pfxPasswordPlain = "EVedhika2026!"
+        $cacheDir = ".ci-signing-cache"
+        $cachedPfxPath = Join-Path $cacheDir "EVedhika_StablePublisher.pfx"
+        $cachedCerPath = Join-Path $cacheDir "EVedhika_TrustedRoot.cer"
+        try {
+            if ($env:SIGNING_PFX_BASE64 -and $env:SIGNING_PFX_PASSWORD) {
+                [IO.File]::WriteAllBytes($tempPfxPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64.Trim()))
+                $pfxPasswordPlain = $env:SIGNING_PFX_PASSWORD
+            }
+            elseif (Test-Path $cachedPfxPath) {
+                Write-Host "Reusing cached E-Vedhika Publisher Certificate (no new certificate generated)..."
+                Copy-Item -Path $cachedPfxPath -Destination $tempPfxPath -Force
+            }
+            else {
+                Write-Host "Initializing persistent E-Vedhika Publisher Certificate (cached across builds)..."
+                if (-not (Test-Path $cacheDir)) { New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null }
+                $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=E-Vedhika Development Community, O=E-Vedhika Government Solutions, C=IN" -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(10)
+                $pfxPass = ConvertTo-SecureString -String $pfxPasswordPlain -Force -AsPlainText
+                Export-PfxCertificate -Cert $cert -FilePath $cachedPfxPath -Password $pfxPass | Out-Null
+                Export-Certificate -Cert $cert -FilePath $cachedCerPath | Out-Null
+                Copy-Item -Path $cachedPfxPath -Destination $tempPfxPath -Force
+            }
+
+            $mainExe = "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe"
+            & $signtool sign /f "$tempPfxPath" /p "$pfxPasswordPlain" /fd SHA256 "$mainExe"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to sign main EXE in test build." }
+
+            $outputDir = "csharp_solution\EVedhikaUBDDeploymentTool\Output"
+            if (-not (Test-Path $outputDir)) {
+                New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
+            }
+            Write-Host "Compiling Inno Setup package for test build..."
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "csharp_solution\EVedhikaUBDDeploymentTool\EVedhikaUBDDeploymentTool_Setup.iss"
+            if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed in test build." }
+
+            $installerExe = Get-ChildItem -Path "$outputDir\*.exe" | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $installerExe) { throw "No installer EXE generated in test build." }
+
+            & $signtool sign /f "$tempPfxPath" /p "$pfxPasswordPlain" /fd SHA256 "$installerExe"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to sign installer EXE in test build." }
+
+            $sig = Get-AuthenticodeSignature -FilePath $installerExe
+            if ($null -eq $sig -or $null -eq $sig.SignerCertificate -or $sig.Status -eq 'HashMismatch' -or $sig.Status -eq 'NotSigned') {
+                throw "Test build Authenticode verification failed ($($sig.Status))."
+            }
+
+            $sha256 = (Get-FileHash -Path $installerExe -Algorithm SHA256).Hash.ToLowerInvariant()
+            $thumbprint = $sig.SignerCertificate.Thumbprint.ToUpperInvariant()
+            Set-Content -Path "$installerExe.sha256" -Value "$sha256  $([System.IO.Path]::GetFileName($installerExe))" -Encoding Ascii -NoNewline
+
+            "INSTALLER_SHA256=$sha256" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "PUBLISHER_THUMBPRINT=$thumbprint" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            Write-Host "TEST BUILD SIGNED | SHA-256: $sha256 | Thumbprint: $thumbprint"
+        }
+        finally {
+            if (Test-Path $tempPfxPath) { Remove-Item -Path $tempPfxPath -Force -ErrorAction SilentlyContinue }
+        }
+
+    - name: Run Automated Installation, Upgrade, Rollback & Security Tests (Test Branch)
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        & powershell -NoProfile -ExecutionPolicy Bypass -File ".github/scripts/Run-AutomatedTests.ps1" `
+          -MainExePath "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe" `
+          -InstallerExePath "csharp_solution\EVedhikaUBDDeploymentTool\Output\EVedhika_Setup_v1.1.1.exe" `
+          -ExpectedSha256 "$env:INSTALLER_SHA256" `
+          -ExpectedThumbprint "$env:PUBLISHER_THUMBPRINT"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Automated E2E test suite failed on test build."
+        }
+
+    - name: Upload Test Build Artifacts & Test Logs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: EVedhika-Test-Build-Executable
+        path: |
+          csharp_solution/EVedhikaUBDDeploymentTool/Output/*.exe
+          csharp_solution/EVedhikaUBDDeploymentTool/Output/*.sha256
+          csharp_solution/EVedhikaUBDDeploymentTool/bin/Release/net48/*.exe
+          test-results/

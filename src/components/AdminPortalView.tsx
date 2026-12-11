@@ -11,6 +11,7 @@ import { AdminSupportChatDesk } from './AdminSupportChatDesk';
 import {
   SupportChatSession,
   playSupportChime,
+  readCachedAdminSupportChats,
   subscribeToAllAdminSupportChats
 } from '../services/supportChatService';
 
@@ -139,6 +140,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       prevSupportUnreadRef.current = 0;
       return;
     }
+
+    // Quota-Saver: only open real-time Firestore listener when Admin is viewing Live Support Chat;
+    // on all other Admin tabs, display cached support chat badge with 0 Firestore reads.
+    if (section !== 'live-chat') {
+      const cached = readCachedAdminSupportChats();
+      if (cached.length > 0) {
+        setSupportChats(cached);
+      }
+      return;
+    }
+
     const unsub = subscribeToAllAdminSupportChats(
       (list) => {
         const unreadSum = list.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0);
@@ -155,7 +167,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       }
     );
     return () => unsub();
-  }, [isFirebaseAdminSignedIn]);
+  }, [isFirebaseAdminSignedIn, section]);
 
   const totalUnreadSupportMsgs = useMemo(
     () => supportChats.reduce((sum, c) => sum + (c.unreadByAdmin || 0), 0),

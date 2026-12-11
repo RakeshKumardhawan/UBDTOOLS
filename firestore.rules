@@ -10,6 +10,14 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidPcDeviceId(id) {
+      return isValidId(id) && id.size() >= 6;
+    }
+
+    function isValidDeviceAuthHash(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -42,7 +50,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'pcId', 'pcName', 'userName', 'district', 'state', 'officeLocation',
           'osVersion', 'appVersion', 'resourceBuild', 'appState', 'pcConnectivity',
-          'verification', 'dscStatus', 'edgeIeMode', 'healthScore', 'lastSeenAt', 'updatedAt'
+          'verification', 'dscStatus', 'edgeIeMode', 'healthScore', 'lastSeenAt',
+          'deviceAuthHash', 'authVersion', 'updatedAt'
         ]) &&
         data.pcId == pcId &&
         isValidId(data.pcId) &&
@@ -61,6 +70,10 @@ service cloud.firestore {
         (!('edgeIeMode' in data) || (data.edgeIeMode is string && data.edgeIeMode.size() <= 160)) &&
         (!('healthScore' in data) || ((data.healthScore is int || data.healthScore is float) && data.healthScore >= 0 && data.healthScore <= 100)) &&
         (!('lastSeenAt' in data) || (data.lastSeenAt is string && data.lastSeenAt.size() <= 64)) &&
+        (
+          (!('deviceAuthHash' in data) && (!('authVersion' in data) || data.authVersion == 'v1_legacy')) ||
+          (('deviceAuthHash' in data) && isValidDeviceAuthHash(data.deviceAuthHash) && ('authVersion' in data) && data.authVersion == 'v2')
+        ) &&
         data.updatedAt == request.time;
     }
 
@@ -70,7 +83,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'reportId', 'pcId', 'pcName', 'userName', 'district', 'state',
-          'officeLocation', 'reportType', 'status', 'appVersion', 'details', 'createdAt'
+          'officeLocation', 'reportType', 'status', 'appVersion', 'details',
+          'deviceAuthHash', 'authVersion', 'createdAt'
         ]) &&
         data.reportId == reportId &&
         isValidId(data.reportId) &&
@@ -84,7 +98,105 @@ service cloud.firestore {
         data.status is string && data.status.size() >= 1 && data.status.size() <= 48 &&
         data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
         (!('details' in data) || (data.details is string && data.details.size() <= 1000)) &&
+        (
+          (!('deviceAuthHash' in data) && (!('authVersion' in data) || data.authVersion == 'v1_legacy')) ||
+          (('deviceAuthHash' in data) && isValidDeviceAuthHash(data.deviceAuthHash) && ('authVersion' in data) && data.authVersion == 'v2')
+        ) &&
         data.createdAt == request.time;
+    }
+
+    // Secure Device Authentication + Safe Legacy v1->v2 Migration for installed_pcs/{pcId}
+    function isAuthorizedDevicePcCreate(pcId) {
+      return (isAdmin() && isValidId(pcId) && isValidInstalledPc(incoming(), pcId)) || (
+        isValidPcDeviceId(pcId) &&
+        isValidInstalledPc(incoming(), pcId)
+      );
+    }
+
+    function isAuthorizedDevicePcUpdate(pcId) {
+      return (
+        isAdmin() &&
+        isValidId(pcId) &&
+        isValidInstalledPc(incoming(), pcId) &&
+        incoming().pcId == existing().pcId
+      ) || (
+        isValidPcDeviceId(pcId) &&
+        isValidInstalledPc(incoming(), pcId) &&
+        incoming().pcId == existing().pcId && (
+          // Tier 1 (Locked v2 Device): Once deviceAuthHash is bound, it is immutable and MUST match on every update
+          (
+            ('deviceAuthHash' in existing()) &&
+            isValidDeviceAuthHash(existing().deviceAuthHash) &&
+            ('deviceAuthHash' in incoming()) &&
+            incoming().deviceAuthHash == existing().deviceAuthHash &&
+            incoming().authVersion == 'v2' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'pcName', 'userName', 'district', 'state', 'officeLocation',
+              'osVersion', 'appVersion', 'resourceBuild', 'appState', 'pcConnectivity',
+              'verification', 'dscStatus', 'edgeIeMode', 'healthScore', 'lastSeenAt', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2 (Safe Legacy Migration): Pre-R9 PCs without deviceAuthHash can keep reporting OR perform one-time v2 lock-in
+          (
+            !('deviceAuthHash' in existing()) && (
+              // Sub-tier 2A: One-time migration from legacy v1 -> cryptographically bound v2
+              (
+                ('deviceAuthHash' in incoming()) &&
+                isValidDeviceAuthHash(incoming().deviceAuthHash) &&
+                incoming().authVersion == 'v2' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'pcName', 'userName', 'district', 'state', 'officeLocation',
+                  'osVersion', 'appVersion', 'resourceBuild', 'appState', 'pcConnectivity',
+                  'verification', 'dscStatus', 'edgeIeMode', 'healthScore', 'lastSeenAt',
+                  'deviceAuthHash', 'authVersion', 'updatedAt'
+                ])
+              ) ||
+              // Sub-tier 2B: Legacy v1 EXE heartbeat/update while awaiting OTA upgrade
+              (
+                !('deviceAuthHash' in incoming()) &&
+                (!('authVersion' in incoming()) || incoming().authVersion == 'v1_legacy') &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'pcName', 'userName', 'district', 'state', 'officeLocation',
+                  'osVersion', 'appVersion', 'resourceBuild', 'appState', 'pcConnectivity',
+                  'verification', 'dscStatus', 'edgeIeMode', 'healthScore', 'lastSeenAt',
+                  'authVersion', 'updatedAt'
+                ])
+              )
+            )
+          )
+        )
+      );
+    }
+
+    // Secure Device Authentication + Parent PC Existence Gate for pc_reports/{reportId}
+    function isAuthorizedDeviceReportCreate(data, reportId) {
+      return (isAdmin() && isValidId(reportId) && isValidPcReportEvent(data, reportId)) || (
+        isValidId(reportId) &&
+        reportId.size() >= 6 &&
+        isValidPcDeviceId(data.pcId) &&
+        isValidPcReportEvent(data, reportId) &&
+        existsAfter(/databases/$(database)/documents/installed_pcs/$(data.pcId)) &&
+        isMatchingParentDeviceAuth(data, getAfter(/databases/$(database)/documents/installed_pcs/$(data.pcId)).data)
+      );
+    }
+
+    function isMatchingParentDeviceAuth(reportData, parentPcData) {
+      return (
+        // Parent PC is v2-bound -> report MUST present the exact matching 64-char deviceAuthHash
+        (
+          ('deviceAuthHash' in parentPcData) &&
+          isValidDeviceAuthHash(parentPcData.deviceAuthHash) &&
+          ('deviceAuthHash' in reportData) &&
+          reportData.deviceAuthHash == parentPcData.deviceAuthHash &&
+          reportData.authVersion == 'v2'
+        ) ||
+        // Parent PC is still legacy v1 (pre-R9) -> allow legacy report during migration window
+        (
+          !('deviceAuthHash' in parentPcData) &&
+          !('deviceAuthHash' in reportData) &&
+          (!('authVersion' in reportData) || reportData.authVersion == 'v1_legacy')
+        )
+      );
     }
 
     function isValidUserFeedback(data, feedbackId) {
@@ -294,22 +406,15 @@ service cloud.firestore {
     match /installed_pcs/{pcId} {
       allow get: if isAdmin() && isValidId(pcId);
       allow list: if isAdmin();
-      allow create: if isValidId(pcId) && isValidInstalledPc(incoming(), pcId);
-      allow update: if isValidId(pcId) &&
-        isValidInstalledPc(incoming(), pcId) &&
-        incoming().pcId == existing().pcId &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'pcName', 'userName', 'district', 'state', 'officeLocation',
-          'osVersion', 'appVersion', 'resourceBuild', 'appState', 'pcConnectivity',
-          'verification', 'dscStatus', 'edgeIeMode', 'healthScore', 'lastSeenAt', 'updatedAt'
-        ]);
+      allow create: if isAuthorizedDevicePcCreate(pcId);
+      allow update: if isAuthorizedDevicePcUpdate(pcId);
       allow delete: if isAdmin() && isValidId(pcId);
     }
 
     match /pc_reports/{reportId} {
       allow get: if isAdmin() && isValidId(reportId);
       allow list: if isAdmin();
-      allow create: if isValidId(reportId) && isValidPcReportEvent(incoming(), reportId);
+      allow create: if isAuthorizedDeviceReportCreate(incoming(), reportId);
       allow update, delete: if isAdmin() && isValidId(reportId);
     }
 

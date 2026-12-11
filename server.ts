@@ -1235,7 +1235,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R8'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R9'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -1502,23 +1502,12 @@ async function startServer() {
     if (multiChannelConfig.emailAlerts?.enabled) {
       try {
         const targetEmail = emailConfig.recipientEmail || 'Rakeshkumardhawan123@gmail.com';
-        if (emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPass) {
-          const transporter = nodemailer.createTransport({
-            host: emailConfig.smtpHost,
-            port: emailConfig.smtpPort,
-            secure: emailConfig.smtpPort === 465,
-            auth: {
-              user: emailConfig.smtpUser,
-              pass: emailConfig.smtpPass
-            }
-          });
-          transporter.sendMail({
-            from: `"E-Vedhika Central Alert" <${emailConfig.senderEmail}>`,
-            to: targetEmail,
-            subject: `🚨 E-Vedhika Live Alert: Application Uninstalled from ${pcName}`,
-            html: `<div style="font-family: sans-serif;"><h2>🚨 E-Vedhika Application Uninstallation Notification</h2><p><b>PC:</b> ${pcName} (${pcId})</p><p><b>Office:</b> ${officeLocation}</p><p><b>Operator:</b> ${userName}</p><p><b>Reason:</b> ${reason}</p><p><b>Time:</b> ${timestamp}</p></div>`
-          }).catch(() => {});
-        }
+        sendSmtpMailSafely({
+          from: `"E-Vedhika Central Alert" <${emailConfig.senderEmail}>`,
+          to: targetEmail,
+          subject: `🚨 E-Vedhika Live Alert: Application Uninstalled from ${pcName}`,
+          html: `<div style="font-family: sans-serif;"><h2>🚨 E-Vedhika Application Uninstallation Notification</h2><p><b>PC:</b> ${pcName} (${pcId})</p><p><b>Office:</b> ${officeLocation}</p><p><b>Operator:</b> ${userName}</p><p><b>Reason:</b> ${reason}</p><p><b>Time:</b> ${timestamp}</p></div>`
+        }).catch(() => {});
       } catch (e) {}
     }
   };
@@ -1615,13 +1604,16 @@ async function startServer() {
   const EMAIL_CONFIG_PATH = path.join(process.cwd(), 'email_config.json');
   const MONTHLY_ARCHIVE_PATH = path.join(process.cwd(), 'public', 'admin', 'monthly_reports_archive.json');
 
+  const REVOKED_SMTP_PLACEHOLDERS = new Set(['hemgrcqnkugrhytg', 'hemg rcqn kugr hytg']);
+  let smtpAuthInvalid = false;
+
   let emailConfig = {
     recipientEmail: 'Rakeshkumardhawan123@gmail.com',
     senderEmail: 'evedhikasupport@gmail.com',
     smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
     smtpPort: process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587,
-    smtpUser: process.env.SMTP_USER || 'evedhikasupport@gmail.com',
-    smtpPass: process.env.SMTP_PASS || 'hemg rcqn kugr hytg',
+    smtpUser: process.env.SMTP_USER || '',
+    smtpPass: process.env.SMTP_PASS || '',
     scheduleTimeIST: '19:00', // 7:00 PM IST
     autoSendEnabled: true,
     lastSentTimestamp: '',
@@ -1629,20 +1621,70 @@ async function startServer() {
     lastMonthlySentTimestamp: ''
   };
 
-  try {
-    if (fs.existsSync(EMAIL_CONFIG_PATH)) {
-      const savedConfig = JSON.parse(fs.readFileSync(EMAIL_CONFIG_PATH, 'utf8'));
-      emailConfig = { ...emailConfig, ...savedConfig };
-    }
-  } catch (e) {
-    console.error('Failed to load email config:', e);
-  }
-
   const saveEmailConfig = () => {
     try {
       fs.writeFileSync(EMAIL_CONFIG_PATH, JSON.stringify(emailConfig, null, 2), 'utf8');
     } catch (e) {
       console.error('Failed to save email config:', e);
+    }
+  };
+
+  try {
+    if (fs.existsSync(EMAIL_CONFIG_PATH)) {
+      const savedConfig = JSON.parse(fs.readFileSync(EMAIL_CONFIG_PATH, 'utf8'));
+      const savedPass = typeof savedConfig.smtpPass === 'string' ? savedConfig.smtpPass.trim() : '';
+      const hadRevokedPlaceholder = REVOKED_SMTP_PLACEHOLDERS.has(savedPass);
+      if (hadRevokedPlaceholder) {
+        savedConfig.smtpPass = '';
+      }
+      emailConfig = {
+        ...emailConfig,
+        ...savedConfig,
+        smtpHost: process.env.SMTP_HOST || savedConfig.smtpHost || emailConfig.smtpHost,
+        smtpPort: process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : (savedConfig.smtpPort || emailConfig.smtpPort),
+        smtpUser: process.env.SMTP_USER || savedConfig.smtpUser || '',
+        smtpPass: process.env.SMTP_PASS || (hadRevokedPlaceholder ? '' : savedPass)
+      };
+      if (hadRevokedPlaceholder) {
+        saveEmailConfig();
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load email config:', e);
+  }
+
+  const sendSmtpMailSafely = async (mailOptions: {
+    from?: string;
+    to: string;
+    subject: string;
+    html?: string;
+    attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
+  }): Promise<{ sent: boolean; skippedReason?: string }> => {
+    if (smtpAuthInvalid || !emailConfig.smtpHost || !emailConfig.smtpUser || !emailConfig.smtpPass) {
+      return { sent: false, skippedReason: smtpAuthInvalid ? 'SMTP authentication disabled until credentials are updated' : 'SMTP credentials not configured' };
+    }
+    try {
+      const transporter = nodemailer.createTransport({
+        host: emailConfig.smtpHost,
+        port: emailConfig.smtpPort,
+        secure: emailConfig.smtpPort === 465,
+        auth: {
+          user: emailConfig.smtpUser,
+          pass: emailConfig.smtpPass
+        }
+      });
+      await transporter.sendMail(mailOptions);
+      return { sent: true };
+    } catch (smtpErr: any) {
+      const msg = String(smtpErr?.message || smtpErr || '');
+      const isAuthError = smtpErr?.code === 'EAUTH' || smtpErr?.responseCode === 535 || /535[- ]5\.7\.8|Invalid login|Username and Password not accepted/i.test(msg);
+      if (isAuthError) {
+        smtpAuthInvalid = true;
+        console.log('[EMAIL INFO] SMTP credentials rejected (535). Disabling automatic SMTP attempts until updated; report archived locally & delivered via Telegram.');
+      } else {
+        console.log(`[EMAIL INFO] SMTP dispatch skipped (${msg}). Report archived locally.`);
+      }
+      return { sent: false, skippedReason: msg };
     }
   };
 
@@ -2025,39 +2067,23 @@ async function startServer() {
         </div>
       `;
 
-      let emailSent = false;
-
-      // Send email via Nodemailer SMTP
-      if (emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPass) {
-        try {
-          const transporter = nodemailer.createTransport({
-            host: emailConfig.smtpHost,
-            port: emailConfig.smtpPort,
-            secure: emailConfig.smtpPort === 465,
-            auth: {
-              user: emailConfig.smtpUser,
-              pass: emailConfig.smtpPass
-            }
-          });
-
-          await transporter.sendMail({
-            from: `"E-Vedhika Central Reports" <${emailConfig.senderEmail}>`,
-            to: targetEmail,
-            subject: emailSubject,
-            html: emailHtml,
-            attachments: [
-              {
-                filename: excelInfo.fileName,
-                content: excelInfo.buffer,
-                contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-              }
-            ]
-          });
-          emailSent = true;
-          console.log(`[EMAIL SUCCESS] Daily 7:00 PM Excel report sent to ${targetEmail}`);
-        } catch (smtpErr: any) {
-          console.warn(`[EMAIL SMTP WARNING] SMTP dispatch failed (${smtpErr.message}). Report saved locally.`);
-        }
+      // Send email via Nodemailer SMTP (if configured and active)
+      const smtpResult = await sendSmtpMailSafely({
+        from: `"E-Vedhika Central Reports" <${emailConfig.senderEmail}>`,
+        to: targetEmail,
+        subject: emailSubject,
+        html: emailHtml,
+        attachments: [
+          {
+            filename: excelInfo.fileName,
+            content: excelInfo.buffer,
+            contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          }
+        ]
+      });
+      const emailSent = smtpResult.sent;
+      if (emailSent) {
+        console.log(`[EMAIL SUCCESS] Daily 7:00 PM Excel report sent to ${targetEmail}`);
       }
 
       let telegramSent = false;
@@ -2175,37 +2201,22 @@ async function startServer() {
         </div>
       `;
 
-      let emailSent = false;
-      if (emailConfig.smtpHost && emailConfig.smtpUser && emailConfig.smtpPass) {
-        try {
-          const transporter = nodemailer.createTransport({
-            host: emailConfig.smtpHost,
-            port: emailConfig.smtpPort,
-            secure: emailConfig.smtpPort === 465,
-            auth: {
-              user: emailConfig.smtpUser,
-              pass: emailConfig.smtpPass
-            }
-          });
-
-          await transporter.sendMail({
-            from: `"E-Vedhika Central Reports" <${emailConfig.senderEmail}>`,
-            to: targetEmail,
-            subject: emailSubject,
-            html: emailHtml,
-            attachments: [
-              {
-                filename: masterExcelInfo.fileName,
-                content: masterExcelInfo.buffer,
-                contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-              }
-            ]
-          });
-          emailSent = true;
-          console.log(`[MONTHLY MASTER EMAIL SUCCESS] Sent to ${targetEmail}`);
-        } catch (smtpErr: any) {
-          console.warn(`[MONTHLY EMAIL SMTP ERROR]: ${smtpErr.message}`);
-        }
+      const monthlySmtpResult = await sendSmtpMailSafely({
+        from: `"E-Vedhika Central Reports" <${emailConfig.senderEmail}>`,
+        to: targetEmail,
+        subject: emailSubject,
+        html: emailHtml,
+        attachments: [
+          {
+            filename: masterExcelInfo.fileName,
+            content: masterExcelInfo.buffer,
+            contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          }
+        ]
+      });
+      const emailSent = monthlySmtpResult.sent;
+      if (emailSent) {
+        console.log(`[MONTHLY MASTER EMAIL SUCCESS] Sent to ${targetEmail}`);
       }
 
       emailConfig.lastMonthlySentTimestamp = masterExcelInfo.timestampIST;
@@ -2401,13 +2412,13 @@ async function startServer() {
     silent: false,
     downloadSize: '136 MB',
     sha256: '',
-    releaseNotes: 'v1.1.1 Resource Update (2026.12.R8):\n- Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside the Windows EXE\n- Native Desktop Live Support Chat & Waiting List Tab: Live Technician status, FIFO Waiting List (#1, #2, #3...), and two-way chat inside the Windows EXE\n- Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
+    releaseNotes: 'v1.1.1 Resource Update (2026.12.R9):\n- Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside the Windows EXE\n- Native Desktop Live Support Chat & Waiting List Tab: Live Technician status, FIFO Waiting List (#1, #2, #3...), and two-way chat inside the Windows EXE\n- Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
     publisher: 'E-Vedhika.in (Rakesh Dhawan)',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R8',
+    latestResourceBuild: '2026.12.R9',
     resourceBuildDate: '2026-12-11',
-    resourceBuild: '2026.12.R8',
-    manifestVersion: '2026.12.R8',
+    resourceBuild: '2026.12.R9',
+    manifestVersion: '2026.12.R9',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2477,10 +2488,10 @@ async function startServer() {
             currentVersionConfig.versionCode = highestWeight;
             currentVersionConfig.downloadUrl = highestDownloadUrl;
             currentVersionConfig.executableName = highestExeName;
-            currentVersionConfig.latestResourceBuild = '2026.12.R8';
+            currentVersionConfig.latestResourceBuild = '2026.12.R9';
             currentVersionConfig.resourceBuildDate = '2026-12-11';
-            currentVersionConfig.resourceBuild = '2026.12.R8';
-            currentVersionConfig.manifestVersion = '2026.12.R8';
+            currentVersionConfig.resourceBuild = '2026.12.R9';
+            currentVersionConfig.manifestVersion = '2026.12.R9';
             currentVersionConfig.releaseDate = '2026-12-11';
             
             try {
@@ -3477,11 +3488,11 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: 'v1.1.1',
-      currentResourceBuild: '2026.12.R8',
+      currentResourceBuild: '2026.12.R9',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.12.R8',
+          resourceBuild: '2026.12.R9',
           releaseId: 'REL-2026-12-11-R7',
           releaseDate: '2026-12-11',
           packageSize: '136 MB',
@@ -6521,10 +6532,19 @@ ${aiAnalysis || 'Analysis in progress.'}
       if (autoSendEnabled !== undefined) {
         emailConfig.autoSendEnabled = Boolean(autoSendEnabled);
       }
-      if (smtpHost !== undefined) emailConfig.smtpHost = String(smtpHost).trim();
+      if (smtpHost !== undefined) {
+        emailConfig.smtpHost = String(smtpHost).trim();
+        smtpAuthInvalid = false;
+      }
       if (smtpPort !== undefined) emailConfig.smtpPort = Number(smtpPort) || 587;
-      if (smtpUser !== undefined) emailConfig.smtpUser = String(smtpUser).trim();
-      if (smtpPass !== undefined && smtpPass !== '') emailConfig.smtpPass = String(smtpPass);
+      if (smtpUser !== undefined) {
+        emailConfig.smtpUser = String(smtpUser).trim();
+        smtpAuthInvalid = false;
+      }
+      if (smtpPass !== undefined && smtpPass !== '') {
+        emailConfig.smtpPass = String(smtpPass);
+        smtpAuthInvalid = false;
+      }
 
       saveEmailConfig();
       return res.json({

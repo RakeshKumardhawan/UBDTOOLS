@@ -81,6 +81,10 @@ export const AdminSupportChatDesk: React.FC<AdminSupportChatDeskProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const prevUserMsgCountRef = useRef<number>(0);
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   // Subscribe to solo technician availability document
   useEffect(() => {
@@ -139,7 +143,7 @@ export const AdminSupportChatDesk: React.FC<AdminSupportChatDeskProps> = ({
       (list) => {
         const userCount = list.filter((m) => m.senderRole === 'USER').length;
         if (prevUserMsgCountRef.current > 0 && userCount > prevUserMsgCountRef.current) {
-          if (soundEnabled) playSupportChime('incoming');
+          if (soundEnabledRef.current) playSupportChime('incoming');
         }
         prevUserMsgCountRef.current = userCount;
         setMessages(list);
@@ -150,7 +154,7 @@ export const AdminSupportChatDesk: React.FC<AdminSupportChatDeskProps> = ({
     );
 
     return () => unsub();
-  }, [selectedChatId, isFirebaseAuthenticated, soundEnabled]);
+  }, [selectedChatId, isFirebaseAuthenticated]);
 
   // Auto-clear admin unread badge when opening a chat with unread messages
   useEffect(() => {

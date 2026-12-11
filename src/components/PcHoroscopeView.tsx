@@ -34,7 +34,8 @@ import {
   query,
   orderBy,
   limit,
-  onSnapshot,
+  getDocs,
+  getDoc,
   doc,
   setDoc,
   deleteDoc
@@ -76,9 +77,11 @@ export const PcHoroscopeView: React.FC<PcHoroscopeViewProps> = ({
   const [copiedText, setCopiedText] = useState<string>('');
   const [actionInProgress, setActionInProgress] = useState<string>('');
 
-  // 1. Subscribe to Firestore installed_pcs, pc_licenses, payment_claims, pc_reports, license policy + fallback API
+  // 1. One-time Quota-Saver reads for installed_pcs, pc_licenses, payment_claims, pc_reports, license policy (5-min cache)
   useEffect(() => {
-    let unsubs: (() => void)[] = [];
+    let cancelled = false;
+    const HOROSCOPE_CACHE_KEY = 'evedhika_horoscope_fs_cache_v1';
+    const CACHE_TTL_MS = 5 * 60 * 1000;
 
     // Fallback API fetch for local dev / express server
     const fetchApiReports = async () => {
@@ -86,10 +89,10 @@ export const PcHoroscopeView: React.FC<PcHoroscopeViewProps> = ({
         const res = await fetch(`/api/reports?t=${Date.now()}`);
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data.installedPcs) && data.installedPcs.length > 0) {
+          if (!cancelled && Array.isArray(data.installedPcs) && data.installedPcs.length > 0) {
             setInstalledPcs((prev) => (prev.length === 0 ? data.installedPcs : prev));
           }
-          if (Array.isArray(data.reports) && data.reports.length > 0) {
+          if (!cancelled && Array.isArray(data.reports) && data.reports.length > 0) {
             setPcReports((prev) => (prev.length === 0 ? data.reports : prev));
           }
         }
@@ -97,105 +100,116 @@ export const PcHoroscopeView: React.FC<PcHoroscopeViewProps> = ({
     };
     fetchApiReports();
 
-    try {
-      // Installed PCs
-      const qPcs = query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(500));
-      const unsubPcs = onSnapshot(
-        qPcs,
-        (snap) => {
+    (async () => {
+      let cached: any = null;
+      try {
+        const raw = localStorage.getItem(HOROSCOPE_CACHE_KEY);
+        if (raw) {
+          cached = JSON.parse(raw);
+          if (Array.isArray(cached?.installedPcs) && cached.installedPcs.length > 0) setInstalledPcs(cached.installedPcs);
+          if (cached?.pcLicensesMap) setPcLicensesMap(cached.pcLicensesMap);
+          if (Array.isArray(cached?.paymentClaims)) setPaymentClaims(cached.paymentClaims);
+          if (Array.isArray(cached?.pcReports)) setPcReports(cached.pcReports);
+          if (cached?.licensePolicy) setLicensePolicy(cached.licensePolicy);
+          setLoading(false);
+          if (Date.now() - Number(cached?.savedAt || 0) < CACHE_TTL_MS) {
+            return;
+          }
+        }
+      } catch {}
+
+      try {
+        const [pcsRes, licRes, claimsRes, repRes, polRes] = await Promise.allSettled([
+          getDocs(query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(200))),
+          getDocs(query(collection(db, 'pc_licenses'), limit(200))),
+          getDocs(query(collection(db, 'payment_claims'), orderBy('createdAt', 'desc'), limit(100))),
+          getDocs(query(collection(db, 'pc_reports'), orderBy('createdAt', 'desc'), limit(120))),
+          getDoc(doc(db, 'app_settings', 'licensing'))
+        ]);
+
+        if (cancelled) return;
+
+        let nextPcs = cached?.installedPcs || [];
+        let nextLic = cached?.pcLicensesMap || {};
+        let nextClaims = cached?.paymentClaims || [];
+        let nextReports = cached?.pcReports || [];
+        let nextPolicy = cached?.licensePolicy || DEFAULT_LICENSE_POLICY;
+
+        if (pcsRes.status === 'fulfilled') {
           const rows: any[] = [];
-          snap.forEach((d) => {
-            rows.push({ ...d.data(), _docId: d.id });
-          });
+          pcsRes.value.forEach((d) => rows.push({ ...d.data(), _docId: d.id }));
           if (rows.length > 0) {
+            nextPcs = rows;
             setInstalledPcs(rows);
           }
-          setLoading(false);
-        },
-        (err) => {
-          console.warn('Firestore installed_pcs read note:', err);
-          setLoading(false);
         }
-      );
-      unsubs.push(unsubPcs);
 
-      // PC Licenses
-      const qLic = query(collection(db, 'pc_licenses'), limit(500));
-      const unsubLic = onSnapshot(
-        qLic,
-        (snap) => {
+        if (licRes.status === 'fulfilled') {
           const map: Record<string, PcLicenseRecord> = {};
-          snap.forEach((d) => {
+          licRes.value.forEach((d) => {
             const data = d.data() as PcLicenseRecord;
             const k = (data.pcId || d.id).trim().toUpperCase();
             map[k] = { ...data, pcId: data.pcId || d.id };
           });
+          nextLic = map;
           setPcLicensesMap(map);
-        },
-        (err) => console.warn('pc_licenses read note:', err)
-      );
-      unsubs.push(unsubLic);
+        }
 
-      // Payment Claims
-      const qClaims = query(collection(db, 'payment_claims'), orderBy('createdAtIso', 'desc'), limit(300));
-      const unsubClaims = onSnapshot(
-        qClaims,
-        (snap) => {
+        if (claimsRes.status === 'fulfilled') {
           const rows: PaymentClaimRecord[] = [];
-          snap.forEach((d) => {
-            rows.push({ ...d.data(), claimId: d.id } as PaymentClaimRecord);
-          });
+          claimsRes.value.forEach((d) => rows.push({ ...d.data(), claimId: d.id } as PaymentClaimRecord));
+          nextClaims = rows;
           setPaymentClaims(rows);
-        },
-        (err) => console.warn('payment_claims read note:', err)
-      );
-      unsubs.push(unsubClaims);
+        }
 
-      // PC Reports / Audits
-      const qReports = query(collection(db, 'pc_reports'), orderBy('createdAt', 'desc'), limit(250));
-      const unsubReports = onSnapshot(
-        qReports,
-        (snap) => {
+        if (repRes.status === 'fulfilled') {
           const rows: any[] = [];
-          snap.forEach((d) => rows.push({ ...d.data(), _id: d.id }));
+          repRes.value.forEach((d) => rows.push({ ...d.data(), _id: d.id }));
+          nextReports = rows;
           setPcReports(rows);
-        },
-        (err) => console.warn('pc_reports read note:', err)
-      );
-      unsubs.push(unsubReports);
+        }
 
-      // License Policy
-      const unsubPolicy = onSnapshot(
-        doc(db, 'system_settings', 'licensing'),
-        (d) => {
-          if (d.exists()) {
-            setLicensePolicy({ ...DEFAULT_LICENSE_POLICY, ...(d.data() as LicensePolicyConfig) });
-          }
-        },
-        (err) => console.warn('licensing policy note:', err)
-      );
-      unsubs.push(unsubPolicy);
-    } catch (e) {
-      console.warn('Firestore setup note:', e);
-      setLoading(false);
-    }
+        if (polRes.status === 'fulfilled' && polRes.value.exists()) {
+          nextPolicy = { ...DEFAULT_LICENSE_POLICY, ...(polRes.value.data() as LicensePolicyConfig) };
+          setLicensePolicy(nextPolicy);
+        }
+
+        if (
+          pcsRes.status === 'fulfilled' ||
+          licRes.status === 'fulfilled' ||
+          claimsRes.status === 'fulfilled' ||
+          repRes.status === 'fulfilled'
+        ) {
+          try {
+            localStorage.setItem(
+              HOROSCOPE_CACHE_KEY,
+              JSON.stringify({
+                savedAt: Date.now(),
+                installedPcs: nextPcs,
+                pcLicensesMap: nextLic,
+                paymentClaims: nextClaims,
+                pcReports: nextReports,
+                licensePolicy: nextPolicy
+              })
+            );
+          } catch {}
+        }
+      } catch (e) {
+        console.warn('Firestore horoscope load note:', e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
 
     return () => {
-      unsubs.forEach((u) => u());
+      cancelled = true;
     };
   }, []);
 
-  // Combined searchable list of known PCs from installed_pcs, pc_licenses, and payment_claims
+  // Combined searchable list of real known PCs from installed_pcs, pc_licenses, and payment_claims (zero dummy PCs)
   const allKnownPcs = useMemo(() => {
     const map = new Map<string, any>();
-
-    const sourcePcs = installedPcs.length > 0 ? installedPcs : [
-      { pcId: 'HW-EVD-TS01-A1B2', pcName: 'GP-MNGL-PC-01', userName: 'Ravi Kumar', district: 'Nalgonda', state: 'Telangana', mandal: 'Munugode', officeLocation: 'Munugode GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.1', activeResourceBuild: '2026.11.28.R2', whatsappNumber: '9848012345', designation: 'e-Panchayat Operator', ip: '10.14.22.101', dscTokenDetected: 'ProxKey (Active)', edgeModeStatus: 'Zone 2 Active', installedAt: '2026-11-20T10:30:00Z', lastSeenAt: new Date().toISOString(), heartbeatCount: 142, totalAuditRuns: 17, isUpgradedPc: true },
-      { pcId: 'HW-EVD-AP02-C3D4', pcName: 'GP-KRNL-PC-02', userName: 'Suresh Babu', district: 'Kurnool', state: 'Andhra Pradesh', mandal: 'Kallur', officeLocation: 'Kurnool GP Office', osVersion: 'Windows 11 Pro', appVersion: 'v1.1.0', activeResourceBuild: '2026.11.27.R2', whatsappNumber: '9440156789', designation: 'Digital Assistant', ip: '10.15.44.82', dscTokenDetected: 'HYP2003 (Active)', edgeModeStatus: 'Zone 2 Active', installedAt: '2026-11-22T08:15:00Z', lastSeenAt: new Date(Date.now() - 3600000).toISOString(), heartbeatCount: 89, totalAuditRuns: 12, isUpgradedPc: false },
-      { pcId: 'HW-EVD-TS03-E5F6', pcName: 'GP-WRNGL-PC-03', userName: 'Lakshmi Devi', district: 'Warangal', state: 'Telangana', mandal: 'Hanamkonda', officeLocation: 'Warangal GP Office', osVersion: 'Windows 10 Home', appVersion: 'v1.0.8', activeResourceBuild: '2026.10.15.R10', whatsappNumber: '9988776655', designation: 'Panchayat Secretary', ip: '10.16.55.19', dscTokenDetected: 'ePass2003', edgeModeStatus: 'Zone 2 Active', installedAt: '2026-10-15T09:00:00Z', lastSeenAt: new Date().toISOString(), heartbeatCount: 310, totalAuditRuns: 45, isUpgradedPc: false },
-      { pcId: 'HW-EVD-TS04-G7H8', pcName: 'GP-HYD-PC-04', userName: 'Venkat Rao', district: 'Hyderabad', state: 'Telangana', mandal: 'Secunderabad', officeLocation: 'Hyderabad GP Office', osVersion: 'Windows 10 Pro', appVersion: 'v1.1.1', activeResourceBuild: '2026.11.28.R2', whatsappNumber: '9123456780', designation: 'e-Panchayat Operator', ip: '10.18.99.41', dscTokenDetected: 'ProxKey (Active)', edgeModeStatus: 'Zone 2 Active', installedAt: '2026-11-25T11:20:00Z', lastSeenAt: new Date().toISOString(), heartbeatCount: 204, totalAuditRuns: 28, isUpgradedPc: true },
-      { pcId: 'HW-EVD-AP05-I9J0', pcName: 'GP-VJW-PC-05', userName: 'Anitha Reddy', district: 'Vijayawada', state: 'Andhra Pradesh', mandal: 'Vijayawada Rural', officeLocation: 'Vijayawada GP Office', osVersion: 'Windows 11 Home', appVersion: 'v1.1.0', activeResourceBuild: '2026.11.27.R2', whatsappNumber: '9876543210', designation: 'Digital Assistant', ip: '10.20.11.15', dscTokenDetected: 'HYP2003 (Active)', edgeModeStatus: 'Zone 2 Active', installedAt: '2026-11-26T14:45:00Z', lastSeenAt: new Date(Date.now() - 7200000).toISOString(), heartbeatCount: 65, totalAuditRuns: 9, isUpgradedPc: false }
-    ];
+    const sourcePcs = installedPcs;
 
     sourcePcs.forEach((p) => {
       const cleanId = String(p.pcId || '').trim();
