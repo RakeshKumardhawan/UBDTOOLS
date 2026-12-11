@@ -2379,12 +2379,16 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     string currentExe = System.Reflection.Assembly.GetExecutingAssembly().Location;
                     if (!string.IsNullOrEmpty(currentExe) && File.Exists(currentExe))
                     {
-                        using (var runningCert = new X509Certificate2(X509Certificate.CreateFromSignedFile(currentExe)))
+                        var rawRunningCert = X509Certificate.CreateFromSignedFile(currentExe);
+                        if (rawRunningCert != null)
                         {
-                            if (!string.IsNullOrEmpty(runningCert.Thumbprint) &&
-                                thumbprint.Equals(runningCert.Thumbprint.Trim().ToUpperInvariant(), StringComparison.OrdinalIgnoreCase))
+                            using (var runningCert = new X509Certificate2(rawRunningCert))
                             {
-                                matchesRunningExeCert = true;
+                                if (!string.IsNullOrEmpty(runningCert.Thumbprint) &&
+                                    thumbprint.Equals(runningCert.Thumbprint.Trim().ToUpperInvariant(), StringComparison.OrdinalIgnoreCase))
+                                {
+                                    matchesRunningExeCert = true;
+                                }
                             }
                         }
                     }
@@ -2420,7 +2424,18 @@ namespace EVedhikaUBDDeploymentTool.Engine
             }
             finally
             {
-                try { cert?.Dispose(); } catch { }
+                try
+                {
+                    if (cert != null)
+                    {
+                        var disposable = cert as IDisposable;
+                        if (disposable != null)
+                        {
+                            disposable.Dispose();
+                        }
+                    }
+                }
+                catch { }
             }
         }
 
