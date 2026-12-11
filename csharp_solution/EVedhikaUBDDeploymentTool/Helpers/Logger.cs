@@ -1119,7 +1119,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
             string pcId = data.ContainsKey("pcId") ? data["pcId"] : GetUniqueMachineId();
             string pcName = data.ContainsKey("pcName") ? data["pcName"] : Environment.MachineName;
-            // Direct Telegram Dispatch to Admin (@DhawanRakesh / 431228008)
+            // Direct Telegram Dispatch to E-Vedhika Team Official Admin
             try
             {
                 string botToken = EVedhikaUBDDeploymentTool.Engine.LicenseManager.GetActiveTelegramBotToken();

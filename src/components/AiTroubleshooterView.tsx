@@ -40,7 +40,7 @@ export const AiTroubleshooterView: React.FC<AiTroubleshooterViewProps> = ({
     {
       id: 'welcome',
       sender: 'ai',
-      text: `నమస్కారం! I am the Gemini 3.6 Flash AI Diagnostic Assistant for the E-Vedhika One-Click Deployment Tool created by Rakesh Dhawan.
+      text: `నమస్కారం! I am the Gemini 3.6 Flash AI Diagnostic Assistant for the E-Vedhika One-Click Deployment Tool built by E-Vedhika Team.
 
 How can I help you today? You can ask in Telugu or English about portal login issues, DSC Token errors, ActiveX configuration, or DigiSigner certificates.`,
       timestamp: new Date().toLocaleTimeString(),

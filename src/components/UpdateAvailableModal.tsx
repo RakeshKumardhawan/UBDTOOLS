@@ -346,7 +346,7 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
 
           {/* Publisher Identity */}
           <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-            <span>Publisher: E-Vedhika.in (Rakesh Dhawan)</span>
+            <span>Publisher: E-Vedhika Team</span>
             <span className="text-cyan-400 font-bold flex items-center gap-1">
               <ShieldCheck className="w-3 h-3 text-emerald-400" /> Digitally Verified
             </span>

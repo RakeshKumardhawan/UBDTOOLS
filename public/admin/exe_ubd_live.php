@@ -2,7 +2,7 @@
 // ====================================================================================
 // 🏛️ E-VEDHIKA CENTRAL TELEMETRY, UPDATES & LIVE MONITORING GATEWAY (v1.0.8 AUTO-SYNC)
 // File Path: /admin/exe_ubd_live.php  (URL: https://www.e-vedhika.in/admin/exe_ubd_live)
-// Developer: Rakesh Dhawan (@DhawanRakesh)
+// Publisher: E-Vedhika Team
 // Features: Consolidated PC Health, Deduplicated Alerts, Dynamic Posts/Feed, AutoRepair Verification
 // ====================================================================================
 
@@ -67,7 +67,7 @@ function loadAnnouncements($filePath, $fallbackPath) {
             'date' => date('Y-m-d'),
             'importance' => 'High',
             'category' => 'Software Update',
-            'author' => 'Rakesh Dhawan (Admin)'
+            'author' => 'E-Vedhika Team'
         ],
         [
             'id' => 2,
@@ -494,7 +494,7 @@ $announcements = loadAnnouncements($announcementsFile, $exeLiveJsonFile);
                 <div class="p-3.5 bg-indigo-500/20 rounded-2xl border border-indigo-400/30 text-indigo-400 text-3xl shadow-inner">🛡️</div>
                 <div>
                     <h1 class="text-2xl font-black text-white tracking-tight">E-Vedhika Unified Cloud Gateway (v1.0.8 Guardian Build)</h1>
-                    <p class="text-xs text-indigo-300 font-medium">Real-Time 17-Step Audit Matrix & System Tray Guardian (Dev: Rakesh Kumar Dhawan)</p>
+                    <p class="text-xs text-indigo-300 font-medium">Real-Time 17-Step Audit Matrix & System Tray Guardian (E-Vedhika Team)</p>
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -515,7 +515,7 @@ $announcements = loadAnnouncements($announcementsFile, $exeLiveJsonFile);
 
         <?php if (isset($_GET['msg'])): ?>
         <div class="p-4 rounded-2xl bg-emerald-950/80 border border-emerald-700/60 text-emerald-200 text-xs font-bold flex items-center justify-between shadow-lg">
-            <span>✅ టెలిమెట్రీ టెస్ట్ రిపోర్ట్ విజయవంతంగా రికార్డ్ అయింది &amp; టెలిగ్రామ్ (@DhawanRakesh) గ్రూప్‌కు పంపబడింది!</span>
+            <span>✅ టెలిమెట్రీ టెస్ట్ రిపోర్ట్ విజయవంతంగా రికార్డ్ అయింది &amp; E-Vedhika Team టెలిగ్రామ్ గ్రూప్‌కు పంపబడింది!</span>
             <a href="?" class="text-emerald-400 hover:underline">✕ మూసివేయి</a>
         </div>
         <?php endif; ?>

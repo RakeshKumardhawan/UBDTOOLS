@@ -199,7 +199,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         setAuditStatus('success');
-        setAuditResultMsg('Telegram report (@UBD_ins_bot ➔ @DhawanRakesh) dispatched successfully! Registered in Live Matrix.');
+        setAuditResultMsg('Telegram report (@UBD_ins_bot ➔ E-Vedhika Team) dispatched successfully! Registered in Live Matrix.');
         await fetchLiveFleetData();
       } else {
         throw new Error(data.error || 'Server error');
@@ -1396,7 +1396,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                     </span>
                   </h3>
                   <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                    Scan local workstation parameters and dispatch live report telemetry to Central Server & Telegram (@DhawanRakesh)
+                    Scan local workstation parameters and dispatch live report telemetry to Central Server & E-Vedhika Team Telegram
                   </p>
                 </div>
               </div>
@@ -1440,7 +1440,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                       {auditStep === 1 && '1/4: Scanning Client OS & Hardware Architecture...'}
                       {auditStep === 2 && '2/4: Measuring Central Gateway Latency & Ping...'}
                       {auditStep === 3 && '3/4: Verifying 17/17 UBD Policies & DSC Drivers...'}
-                      {auditStep === 4 && '4/4: Dispatching Live Report to Telegram (@DhawanRakesh)...'}
+                      {auditStep === 4 && '4/4: Dispatching Live Report to E-Vedhika Team Telegram...'}
                     </span>
                   </span>
                   <span className="font-bold">{auditStep * 25}%</span>
@@ -1575,7 +1575,7 @@ export const VersionFleetLiveDashboardView: React.FC = () => {
                   <span>📲 Import Workstation Reports from Telegram</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Select and copy workstation report messages from Telegram (@DhawanRakesh) and paste here — or forward them to <strong>@UBD_ins_bot</strong> to auto-sync.
+                  Select and copy workstation report messages from E-Vedhika Team Telegram and paste here — or forward them to <strong>@UBD_ins_bot</strong> to auto-sync.
                 </p>
               </div>
               <button

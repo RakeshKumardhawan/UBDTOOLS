@@ -826,7 +826,7 @@ namespace EVedhikaUBDDeploymentTool
             // 
             this.toolStripStatusLabel.Name = "toolStripStatusLabel";
             this.toolStripStatusLabel.Size = new System.Drawing.Size(420, 17);
-            this.toolStripStatusLabel.Text = "Developer: Rakesh Dhawan (Admin) | E-Vedhika UBD Tool v1.1.1 | Status: Ready";
+            this.toolStripStatusLabel.Text = "E-Vedhika Team | E-Vedhika UBD Tool v1.1.1 | Status: Ready";
             // 
             // MainForm
             // 

@@ -5,7 +5,7 @@
  Target: https://ubd.telangana.gov.in/
  Purpose: Complete Trusted Sites (Zone 2) Registry Configuration, Backup,
           ActiveX/DSC Token/IE Mode Enablement, and Automated Verification Report.
- Developed by: Rakesh Dhawan (E-Vedhika)
+ Developed by: E-Vedhika Team
 ================================================================================
 #>
 

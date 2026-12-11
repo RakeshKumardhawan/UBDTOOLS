@@ -1,6 +1,6 @@
 # E-Vedhika One-Click Deployment Tool - C# .NET 4.8 WinForms Solution
 
-**Developer:** Rakesh Dhawan | E-Vedhika UBD Tool  
+**Publisher:** E-Vedhika Team | E-Vedhika UBD Tool  
 **Framework:** .NET Framework 4.8  
 **UI Framework:** Windows Forms (WinForms)  
 **IDE:** Visual Studio 2022  

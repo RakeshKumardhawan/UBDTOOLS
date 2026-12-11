@@ -68,4 +68,4 @@
 - **SMTP Server**: `smtp.gmail.com:587` (TLS)
 
 ---
-*Developed & Maintained by Rakesh Dhawan • Central Cloud Telemetry Gateway*
+*Developed & Maintained by E-Vedhika Team • Central Cloud Telemetry Gateway*

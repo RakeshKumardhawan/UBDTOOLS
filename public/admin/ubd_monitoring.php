@@ -4,7 +4,7 @@
 // Version: v1.1.0 | Resource Build: 2026.11.16.R6
 // File Path: /admin/ubd_monitoring.php  (URL: https://www.e-vedhika.in/admin/ubd_monitoring)
 // Inbuilt Receiver URL: https://www.e-vedhika.in/admin/ubd_monitoring.php?action=ingest_report
-// Developer: Rakesh Dhawan (@DhawanRakesh)
+// Publisher: E-Vedhika Team
 // Features:
 //  1. 100% Real-Time Live PC Monitoring (Zero Dummy Data — Strictly Authentic PCs)
 //  2. Dedicated 3-Tier Inbuilt Report Receiver (JSON POST + Form POST payload_b64 + GET payload_b64)

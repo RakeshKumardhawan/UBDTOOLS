@@ -31,9 +31,9 @@ export const AboutView: React.FC = () => {
           </div>
 
           <div className="text-right">
-            <span className="text-xs text-slate-400 block uppercase tracking-widest font-extrabold">Architect & Developer</span>
-            <span className="text-base font-bold text-sky-400">RAKESH KUMAR DHAWAN</span>
-            <span className="text-[10px] text-slate-500 block font-mono">e-Panchayath Operator (TS)</span>
+            <span className="text-xs text-slate-400 block uppercase tracking-widest font-extrabold">Publisher & Support Team</span>
+            <span className="text-base font-bold text-sky-400">E-VEDHIKA TEAM</span>
+            <span className="text-[10px] text-slate-500 block font-mono">e-Panchayath & UBD Support Team (TS)</span>
           </div>
         </div>
 

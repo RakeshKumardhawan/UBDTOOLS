@@ -306,7 +306,7 @@ namespace EVedhikaUBDDeploymentTool
             {
                 string pcId = Helpers.Logger.GetUniqueMachineId();
                 toolStripStatusLabel.ForeColor = Color.FromArgb(148, 163, 184);
-                toolStripStatusLabel.Text = string.Format("Developer: Rakesh Kumar Dhawan (Admin) | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Ready", Engine.AutoUpdateEngine.CurrentResourceBuild, pcId);
+                toolStripStatusLabel.Text = string.Format("E-Vedhika Team | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Ready", Engine.AutoUpdateEngine.CurrentResourceBuild, pcId);
             }
             if (panelHeader != null) panelHeader.Dock = DockStyle.Top;
             sidebar.Dock = DockStyle.Left;
@@ -1398,7 +1398,7 @@ namespace EVedhikaUBDDeploymentTool
                         toolStripStatusLabel.Text.StartsWith("LOCKED:", StringComparison.OrdinalIgnoreCase))
                     {
                         string pcIdNow = Logger.SanitizeFirestoreId(Logger.GetUniqueMachineId(), "EVD-PC");
-                        toolStripStatusLabel.Text = $"Developer: Rakesh Kumar Dhawan (Admin) | E-Vedhika UBD Tool | PC ID: {pcIdNow} | Status: {lic.SummaryText}";
+                        toolStripStatusLabel.Text = $"E-Vedhika Team | E-Vedhika UBD Tool | PC ID: {pcIdNow} | Status: {lic.SummaryText}";
                     }
                 }
             }
@@ -3545,7 +3545,7 @@ namespace EVedhikaUBDDeploymentTool
                     lblAiStatus.Text = "[OK] Issue report dispatched to Telegram & Support Hub!";
                     lblAiStatus.ForeColor = Color.FromArgb(16, 185, 129);
                 }
-                LogMessage("REPORT", "[OK] Issue Report dispatched to Telegram Alerts (@DhawanRakesh) & Central Cloud Report Hub!");
+                LogMessage("REPORT", "[OK] Issue Report dispatched to E-Vedhika Team Official Telegram Alerts & Central Cloud Report Hub!");
             }
             catch (Exception ex)
             {
@@ -3647,7 +3647,7 @@ namespace EVedhikaUBDDeploymentTool
                     if (toolStripStatusLabel != null)
                     {
                         string pcId = Helpers.Logger.GetUniqueMachineId();
-                        toolStripStatusLabel.Text = string.Format("Developer: Rakesh Kumar Dhawan (Admin) | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Ready", AutoUpdateEngine.ActiveResourceBuild, pcId);
+                        toolStripStatusLabel.Text = string.Format("E-Vedhika Team | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Ready", AutoUpdateEngine.ActiveResourceBuild, pcId);
                     }
 
                     if (info.IsUpdateAvailable)

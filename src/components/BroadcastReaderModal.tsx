@@ -277,7 +277,7 @@ export const BroadcastReaderModal: React.FC<BroadcastReaderModalProps> = ({ post
             <span>·</span>
             <span className="flex items-center gap-1.5 text-slate-300">
               <User className="w-3.5 h-3.5 text-amber-400" />
-              <span>{post.author || 'Rakesh Dhawan (Admin)'}</span>
+              <span>{post.author || 'E-Vedhika Team'}</span>
             </span>
           </div>
 

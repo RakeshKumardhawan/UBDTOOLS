@@ -253,7 +253,7 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
         importance,
         category,
         date: editingPost?.date || new Date().toISOString().slice(0, 10),
-        author: editingPost?.author || 'Rakesh Dhawan (Admin)',
+        author: editingPost?.author || 'E-Vedhika Team',
         sendTelegram,
         pollQuestion: includePoll ? pollQuestion.trim() || title.trim() : '',
         pollOptions: includePoll ? cleanedPollOptions : []

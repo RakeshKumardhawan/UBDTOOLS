@@ -27,7 +27,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ selectedProfile })
 
   const ps1Script = `# ====================================================================
 # E-Vedhika One-Click Deployment Tool - Standalone PowerShell Deployment
-# Developer: Rakesh Dhawan | E-Vedhika UBD Tool
+# Publisher: E-Vedhika Team | E-Vedhika UBD Tool
 # Target Portal Profile: ${selectedProfile.name}
 # ====================================================================
 
@@ -74,7 +74,7 @@ Start-Process "msedge.exe" "https://ubd.telangana.gov.in"
 
   const uninstallPs1Script = `# ====================================================================
 # E-Vedhika UBD Tool - 1-Click Complete Clean Uninstall & Revert Script
-# Developer: Rakesh Dhawan | E-Vedhika UBD Tool
+# Publisher: E-Vedhika Team | E-Vedhika UBD Tool
 # ====================================================================
 
 Write-Host "========================================================" -ForegroundColor Red

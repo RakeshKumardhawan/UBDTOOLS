@@ -107,7 +107,7 @@ try {
         "Windows SmartScreen registry state unchanged after install" `
         "Installer altered Windows SmartScreen policy ($smartScreenBefore -> $smartScreenAfter)"
 
-    $installedDirs = @("C:\Program Files\E-Vedhika UBD Tool", "C:\Program Files (x86)\E-Vedhika UBD Tool") | Where-Object { Test-Path (Join-Path $_ "EVedhikaUBDDeploymentTool.exe") }
+    $installedDirs = @(@("C:\Program Files\E-Vedhika UBD Tool", "C:\Program Files (x86)\E-Vedhika UBD Tool") | Where-Object { Test-Path (Join-Path $_ "EVedhikaUBDDeploymentTool.exe") })
     Assert-Condition ($installedDirs.Count -eq 1) `
         "Strictly 1 installation directory created ($($installedDirs -join ', '))" `
         "Expected 1 installation directory, found $($installedDirs.Count): $($installedDirs -join ', ')"
@@ -127,7 +127,7 @@ try {
         "Official Control Panel uninstall entry registered ($foundUninstall)" `
         "Missing official Control Panel uninstall entry after fresh install"
 
-    $deskLnk = @("$env:PUBLIC\Desktop\E-Vedhika UBD Tool.lnk", "$env:USERPROFILE\Desktop\E-Vedhika UBD Tool.lnk") | Where-Object { Test-Path $_ }
+    $deskLnk = @(@("$env:PUBLIC\Desktop\E-Vedhika UBD Tool.lnk", "$env:USERPROFILE\Desktop\E-Vedhika UBD Tool.lnk") | Where-Object { Test-Path $_ })
     Assert-Condition ($deskLnk.Count -eq 1) `
         "Strictly 1 Desktop shortcut present ($($deskLnk[0]))" `
         "Expected 1 Desktop shortcut, found $($deskLnk.Count)"
@@ -187,7 +187,7 @@ try {
         "Old-version (v1.0.9) direct silent upgrade completed (ExitCode=0)" `
         "Old-version silent upgrade failed (ExitCode=$($upgProc.ExitCode))"
 
-    $upgDirs = @("C:\Program Files\E-Vedhika UBD Tool", "C:\Program Files (x86)\E-Vedhika UBD Tool") | Where-Object { Test-Path (Join-Path $_ "EVedhikaUBDDeploymentTool.exe") }
+    $upgDirs = @(@("C:\Program Files\E-Vedhika UBD Tool", "C:\Program Files (x86)\E-Vedhika UBD Tool") | Where-Object { Test-Path (Join-Path $_ "EVedhikaUBDDeploymentTool.exe") })
     Assert-Condition ($upgDirs.Count -eq 1 -and $upgDirs[0] -eq $legacyDir) `
         "Upgraded strictly in-place at existing legacy folder ($legacyDir) with zero duplicate installs" `
         "Upgrade created duplicate or mismatched path: $($upgDirs -join ', ')"

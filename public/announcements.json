@@ -8,7 +8,7 @@
     "date": "2026-10-22",
     "importance": "High",
     "category": "Software Update",
-    "author": "Rakesh Dhawan (Admin)",
+    "author": "E-Vedhika Team",
     "tags": ["Version History", "AtoZ Versions", "v1.0.7", "OTA Engine", "E-Vedhika Guide"],
     "downloadUrl": "https://www.e-vedhika.in/EVedhikaUBDDeploymentTool_CSharp_Solution.zip",
     "executableUrl": "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.0.8.exe",
@@ -23,7 +23,7 @@
     "date": "2026-10-22",
     "importance": "High",
     "category": "ActiveX / DSC Guide",
-    "author": "Rakesh Dhawan (Admin)",
+    "author": "E-Vedhika Team",
     "tags": ["UBD Setting Issues", "One-Click Setup", "Edge IE Mode", "ActiveX", "DSC Token", "Telangana UBD"],
     "downloadUrl": "https://www.e-vedhika.in/EVedhikaUBDDeploymentTool_CSharp_Solution.zip",
     "executableUrl": "https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.0.8.exe",
@@ -36,7 +36,7 @@
     "date": "2026-10-20",
     "importance": "High",
     "category": "General Notice",
-    "author": "Rakesh Dhawan (Admin)"
+    "author": "E-Vedhika Team"
   },
   {
     "id": 1,
@@ -45,6 +45,6 @@
     "date": "2026-10-13",
     "importance": "High",
     "category": "Software Update",
-    "author": "Rakesh Dhawan (Admin)"
+    "author": "E-Vedhika Team"
   }
 ]

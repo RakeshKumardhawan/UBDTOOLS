@@ -35,7 +35,7 @@ CloseApplicationsFilter=*.exe
 RestartApplications=no
 AlwaysRestart=no
 RestartIfNeededByRun=no
-VersionInfoCopyright=Copyright (c) 2026 Rakesh Kumar Dhawan (Free Early Access / Rs.10-Mo Plan)
+VersionInfoCopyright=Copyright (c) 2026 E-Vedhika Team (Free Early Access / Rs.10-Mo Plan)
 
 ; Windows Security, SmartScreen, Smart App Control, and Antivirus settings are strictly respected and NEVER disabled.
 

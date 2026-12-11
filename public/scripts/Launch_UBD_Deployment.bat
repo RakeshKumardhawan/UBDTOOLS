@@ -1,7 +1,7 @@
 @echo off
 :: ============================================================================
 :: E-Vedhika One-Click Launcher for UBD Telangana Registry Configuration
-:: Developed by Rakesh Dhawan | Target: https://ubd.telangana.gov.in/
+:: Developed by E-Vedhika Team | Target: https://ubd.telangana.gov.in/
 :: ============================================================================
 
 title E-Vedhika UBD Registry Automation Launcher

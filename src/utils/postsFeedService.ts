@@ -235,7 +235,7 @@ function parseRawPostItem(item: any, source: 'server' | 'static'): AdminPostItem
     importance:
       item.importance === 'High' || item.importance === 'Low' ? item.importance : 'Normal',
     category: String(item.category || 'General Notice'),
-    author: String(item.author || 'Rakesh Dhawan (Admin)'),
+    author: String(item.author || 'E-Vedhika Team'),
     sendTelegram: Boolean(item.sendTelegram),
     pollQuestion: poll.pollQuestion,
     pollOptions: poll.pollOptions,
@@ -311,7 +311,7 @@ function mergeServerAndFirestorePosts(
         importance:
           data.importance === 'High' || data.importance === 'Low' ? data.importance : 'Normal',
         category: String(data.category || 'General Notice'),
-        author: String(data.author || 'Rakesh Dhawan (Admin)'),
+        author: String(data.author || 'E-Vedhika Team'),
         sendTelegram: Boolean(data.sendTelegram),
         pollQuestion: poll.pollQuestion,
         pollOptions: poll.pollOptions,
@@ -488,7 +488,7 @@ export async function publishUnifiedPost(input: PostInputPayload): Promise<{
   const cleanDate = String(input.date || new Date().toISOString().slice(0, 10)).slice(0, 32);
   const cleanTime = new Date().toLocaleTimeString().slice(0, 32);
   const cleanCategory = String(input.category || 'General Notice').trim().slice(0, 80);
-  const cleanAuthor = String(input.author || 'Rakesh Dhawan (Admin)').trim().slice(0, 128);
+  const cleanAuthor = String(input.author || 'E-Vedhika Team').trim().slice(0, 128);
   const cleanImportance: 'High' | 'Normal' | 'Low' =
     input.importance === 'High' || input.importance === 'Low' ? input.importance : 'Normal';
   const poll = normalizePollFields(input.pollQuestion, input.pollOptions);
@@ -617,7 +617,7 @@ export async function updateUnifiedPost(
     .trim()
     .slice(0, 80);
   const cleanAuthor = String(
-    updates.author || existingPost.author || 'Rakesh Dhawan (Admin)'
+    updates.author || existingPost.author || 'E-Vedhika Team'
   )
     .trim()
     .slice(0, 128);
@@ -762,7 +762,7 @@ export async function deleteUnifiedPost(post: AdminPostItem): Promise<{
           date: String(post.date || new Date().toISOString().slice(0, 10)).slice(0, 32),
           importance: 'Low',
           category: 'Archived',
-          author: 'Rakesh Dhawan (Admin)',
+          author: 'E-Vedhika Team',
           status: 'DELETED',
           sendTelegram: false,
           updatedAt: serverTimestamp()

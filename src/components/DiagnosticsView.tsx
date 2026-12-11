@@ -156,7 +156,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
   const exportDiagnosticFile = () => {
     const content = `====================================================================
 E-VEDHIKA ONE-CLICK DEPLOYMENT TOOL - SYSTEM DIAGNOSTIC REPORT
-Developer: Rakesh Dhawan | E-Vedhika UBD Tool
+Publisher: E-Vedhika Team | E-Vedhika UBD Tool
 Report Generated: ${new Date().toLocaleString()}
 Target Profile: ${selectedProfile.name} (${selectedProfile.primaryUrl})
 ====================================================================

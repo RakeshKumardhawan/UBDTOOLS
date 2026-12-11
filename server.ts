@@ -62,7 +62,7 @@ async function startServer() {
 
     // Direct token check fallback for secure Admin Passcode
     if (token === ADMIN_PASSCODE_HASH) {
-      return { authenticated: true, role: 'ADMIN', username: 'Rakesh Dhawan (Admin)' };
+      return { authenticated: true, role: 'ADMIN', username: 'E-Vedhika Team' };
     }
 
     return { authenticated: false, role: 'PUBLIC' };
@@ -74,7 +74,7 @@ async function startServer() {
     if (passcode === ADMIN_PASSCODE_HASH || passcode === 'EVEDHIKA@2026') {
       const token = `ev_sess_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
       const expiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 Hours
-      const user = username || 'Rakesh Dhawan (Admin)';
+      const user = username || 'E-Vedhika Team';
       activeAdminSessions.set(token, { role: 'ADMIN', createdAt: Date.now(), expiresAt, username: user });
       return res.json({
         success: true,
@@ -167,7 +167,7 @@ async function startServer() {
         date: '2026-10-13',
         importance: 'High',
         category: 'Software Update',
-        author: 'Rakesh Dhawan (Admin)'
+        author: 'E-Vedhika Team'
       },
       {
         id: 2,
@@ -2413,7 +2413,7 @@ async function startServer() {
     downloadSize: '136 MB',
     sha256: '',
     releaseNotes: 'v1.1.1 Resource Update (2026.12.R9):\n- Native Desktop Live Posts & Interactive Polls Tab: Vote in Admin Live Polls & Like posts directly inside the Windows EXE\n- Native Desktop Live Support Chat & Waiting List Tab: Live Technician status, FIFO Waiting List (#1, #2, #3...), and two-way chat inside the Windows EXE\n- Fixed Firestore 403 Live Feed query & auto-hiding deleted posts in Desktop App\n- Mandatory Uninstall Reason Gate (10 Telugu+English options) + Accurate Active/Upgraded PC Analytics',
-    publisher: 'E-Vedhika.in (Rakesh Dhawan)',
+    publisher: 'E-Vedhika Team',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
     latestResourceBuild: '2026.12.R9',
     resourceBuildDate: '2026-12-11',
@@ -2695,7 +2695,7 @@ async function startServer() {
       const edgeIeMode = extractField(block, ['Edge IE Mode']) || 'IE5 Quirks Active';
       const sitesXml = extractField(block, ['sites\\.xml']) || 'Active (sites.xml verified)';
       const registryVerification = extractField(block, ['Registry Policy']) || 'Verified (Zone 2, Flags, Emulation)';
-      const remarks = extractField(block, ['Remarks']) || 'Imported from Official Telegram Report (@DhawanRakesh)';
+      const remarks = extractField(block, ['Remarks']) || 'Imported from E-Vedhika Team Official Telegram Report';
       const uploadTimestamp = extractField(block, ['Upload Timestamp', 'Time', 'Timestamp']) || new Date().toLocaleString('en-IN');
 
       const payload = {
@@ -3711,7 +3711,7 @@ async function startServer() {
         time: new Date().toLocaleTimeString(),
         importance: importance || 'High',
         category: category || 'General Notice',
-        author: author || 'Rakesh Dhawan (Admin)',
+        author: author || 'E-Vedhika Team',
         sendTelegram: !!sendTelegram
       };
       if (cleanPollOptions.length >= 2) {
@@ -3774,7 +3774,7 @@ async function startServer() {
           content: String(content).trim(),
           importance: importance || existing.importance || 'High',
           category: category || existing.category || 'General Notice',
-          author: author || existing.author || 'Rakesh Dhawan (Admin)',
+          author: author || existing.author || 'E-Vedhika Team',
           date: date || existing.date || new Date().toISOString().slice(0, 10),
           time: new Date().toLocaleTimeString(),
           sendTelegram: sendTelegram !== undefined ? !!sendTelegram : existing.sendTelegram,
@@ -3804,7 +3804,7 @@ async function startServer() {
         time: new Date().toLocaleTimeString(),
         importance: importance || 'High',
         category: category || 'General Notice',
-        author: author || 'Rakesh Dhawan (Admin)',
+        author: author || 'E-Vedhika Team',
         sendTelegram: !!sendTelegram,
         editedAt: new Date().toISOString()
       };
@@ -5568,7 +5568,7 @@ async function startServer() {
       processConsolidatedTelemetry(record);
       saveConsolidatedHealthStore();
 
-      // Send Instant Telegram Notification to Admin (@DhawanRakesh / 431228008) ONLY if not already sent directly by C# client
+      // Send Instant Telegram Notification to E-Vedhika Team Official Admin ONLY if not already sent directly by C# client
       if (shouldServerDispatchTelegram(record, body)) {
         const typeBadge = isExisting 
           ? '🔄 <b>EXISTING PC UPDATED (ఈ అప్డేట్ ద్వారా సింక్ అయింది)</b>' 
@@ -6803,7 +6803,7 @@ ${aiAnalysis || 'Analysis in progress.'}
         });
       }
 
-      const prompt = `You are the Expert Technical Support Specialist & AI Diagnostic Engine for the "E-Vedhika One-Click Deployment Tool" created by Rakesh Dhawan.
+      const prompt = `You are the Expert Technical Support Specialist & AI Diagnostic Engine for the "E-Vedhika One-Click Deployment Tool" built by E-Vedhika Team.
 
 User Query: ${query || 'System Diagnosis & Error Analysis'}
 Error Code: ${errorCode || 'General Issue'}
@@ -6984,7 +6984,7 @@ Be crisp, authoritative, professional, and directly tailored to Enterprise porta
 
     const ps1Content = `# ====================================================================
 # E-Vedhika One-Click Deployment Tool - Standalone Deployment Script
-# Developed by Rakesh Dhawan
+# Developed by E-Vedhika Team
 # ====================================================================
 
 Write-Host "========================================================" -ForegroundColor Cyan

@@ -8,10 +8,10 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("E-Vedhika One-Click Deployment Tool")]
 [assembly: AssemblyDescription("E-Vedhika Portal IE Mode, Registry & DSC Token Deployment Suite (Free Access Active | Future Plan: ₹10/Mo)")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("E-Vedhika | Developer: Rakesh Kumar Dhawan")]
+[assembly: AssemblyCompany("E-Vedhika Team")]
 [assembly: AssemblyProduct("E-Vedhika One-Click Deployment Tool")]
-[assembly: AssemblyCopyright("Copyright © 2026 Rakesh Kumar Dhawan (Free Now / ₹10-Mo Future Plan)")]
-[assembly: AssemblyTrademark("E-Vedhika (Rakesh Kumar Dhawan)")]
+[assembly: AssemblyCopyright("Copyright © 2026 E-Vedhika Team (Free Now / ₹10-Mo Future Plan)")]
+[assembly: AssemblyTrademark("E-Vedhika Team")]
 [assembly: AssemblyCulture("")]
 
 // Setting ComVisible to false makes the types in this assembly not visible

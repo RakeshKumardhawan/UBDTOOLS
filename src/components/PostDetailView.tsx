@@ -135,9 +135,9 @@ export const PostDetailView: React.FC<PostDetailViewProps> = ({
             <div className="pt-2 flex flex-wrap items-center gap-4 sm:gap-6 text-xs text-slate-300 border-t border-slate-800">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-white text-xs">
-                  RD
+                  ET
                 </div>
-                <span>రచయిత: <strong className="text-white">Rakesh Dhawan (Admin)</strong></span>
+                <span>రచయిత: <strong className="text-white">E-Vedhika Team</strong></span>
               </div>
               <div className="flex items-center gap-1.5 text-slate-400">
                 <Calendar className="w-3.5 h-3.5 text-indigo-400" />
