@@ -2449,7 +2449,7 @@ async function startServer() {
         if (data) {
           let highestVer = currentVersionConfig.latestVersion || 'v1.1.1';
           let highestWeight = currentVersionConfig.versionCode || 10101;
-          let highestDownloadUrl = currentVersionConfig.downloadUrl || 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/v1.1.1/EVedhika_Setup_v1.1.1.exe';
+          let highestDownloadUrl = currentVersionConfig.downloadUrl || 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe';
           let highestExeName = currentVersionConfig.executableName || 'EVedhika_Setup_v1.1.1.exe';
 
           // Scan all assets to find highest versioned installer (e.g. EVedhika_Setup_v1.1.1.exe)
@@ -2460,7 +2460,7 @@ async function startServer() {
                 if (match) {
                   const parts = match[1].split('.').map((p: string) => parseInt(p, 10) || 0);
                   const weight = parts[0] * 10000 + parts[1] * 100 + parts[2];
-                  if (weight > highestWeight) {
+                  if (weight >= highestWeight) {
                     highestWeight = weight;
                     highestVer = 'v' + match[1];
                     highestDownloadUrl = asset.browser_download_url;
