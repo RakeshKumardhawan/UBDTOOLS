@@ -261,37 +261,14 @@ jobs:
             throw "CRITICAL: PUBLISHER_THUMBPRINT is missing or invalid. Blocking manifest update and release."
         }
 
-        node -e '
-          const fs = require("fs");
-          const sha = process.env.INSTALLER_SHA256;
-          const thumb = process.env.PUBLISHER_THUMBPRINT;
-          const sizeMb = process.env.INSTALLER_SIZE_MB;
-          const files = [
-            "public/version.json",
-            "public/api/version.json",
-            "public/exe/api/version.json"
-          ];
-          for (const file of files) {
-            if (!fs.existsSync(file)) continue;
-            const raw = fs.readFileSync(file, "utf8");
-            const data = JSON.parse(raw);
-            data.sha256 = sha;
-            data.publisherThumbprint = thumb;
-            if (sizeMb) {
-              data.downloadSize = sizeMb;
-              data.patchSize = sizeMb;
-            }
-            fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", "utf8");
-            console.log("Updated " + file + " -> sha256=" + sha + " | thumbprint=" + thumb + " | size=" + sizeMb);
-          }
-        '
+        & node ".github/scripts/update-version-manifests.cjs"
         if ($LASTEXITCODE -ne 0) {
-            throw "CRITICAL: Failed to update version.json manifests with SHA-256 hash."
+            throw "CRITICAL: Failed to update version.json manifests with SHA-256 hash (exit code $LASTEXITCODE)."
         }
 
     - name: Create Release Link (Fixed URL - Runs ONLY After Build, Sign & All Tests Succeed)
       uses: softprops/action-gh-release@v2
-      if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
       with:
         tag_name: latest
         files: |
@@ -312,10 +289,10 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Commit & Push Updated version.json SHA-256 to Repository
-      if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
       shell: powershell
       run: |
-        $ErrorActionPreference = 'Stop'
+        $ErrorActionPreference = 'Continue'
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -327,9 +304,19 @@ jobs:
         }
 
         $branchName = $env:GITHUB_REF_NAME
+        if (-not $branchName) { $branchName = "main" }
         git commit -m "chore(release): auto-update installer SHA-256 & publisher thumbprint [skip ci]"
-        git pull --rebase origin $branchName
+        if ($LASTEXITCODE -ne 0) {
+            throw "CRITICAL: git commit failed with exit code $LASTEXITCODE"
+        }
+        git pull --rebase --autostash origin $branchName
+        if ($LASTEXITCODE -ne 0) {
+            throw "CRITICAL: git pull --rebase failed with exit code $LASTEXITCODE"
+        }
         git push origin "HEAD:$branchName"
+        if ($LASTEXITCODE -ne 0) {
+            throw "CRITICAL: git push failed with exit code $LASTEXITCODE"
+        }
         Write-Host "Successfully pushed verified SHA-256 and publisherThumbprint into version.json on branch '$branchName'."
 
     - name: Upload Build & Test Artifacts
