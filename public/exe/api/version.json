@@ -11,7 +11,7 @@
   "updateRequired": false,
   "silent": true,
   "downloadSize": "136.1 MB",
-  "sha256": "c88b0870343d8b431648f73a2ab85b179f332c2a6785aa8b5e516386265d206e",
+  "sha256": "c32bda00781f207f1c28f6f364af432863826ea42b5e97f07453dcf48cc8faa0",
   "publisherThumbprint": "B7A896EDE68EC5244EB7BA5178B1BA5872D338A8",
   "releaseNotes": "NEW FEATURES:\n- Built-in UBD Live Browser tab (No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika with IE5 ActiveX & USB DSC Token support\n- Compact Mini Traffic Light HUD: Always-on-top SYS / DSC / UBD status lights with 1-Click DSC Fix\n- Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian\n\nBUG FIXES:\n- Prevented background ProxKey 'Downloading certificate' lockouts during active UBD signing\n- Faster USB Token Read & Register reliability with automatic stale/ghost DSC cleanup",
   "publisher": "E-Vedhika Team",
