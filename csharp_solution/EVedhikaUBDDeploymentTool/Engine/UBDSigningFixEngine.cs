@@ -2680,7 +2680,7 @@ namespace SignatureDemoLib
                         try
                         {
                             string acquireName = string.IsNullOrEmpty(cname) ? null : cname;
-                            // Acquire with CRYPT_SILENT first so Windows 7 CredUI ("Looking for credential tiles...") NEVER triggers during key modulus matching!
+                            // Acquire with CRYPT_SILENT first so Windows 7 CredUI (Looking for credential tiles...) NEVER triggers during key modulus matching!
                             bool acquiredSilent = CryptAcquireContext(out hKeyProv, acquireName, csp.ProvName, csp.ProvType, CRYPT_SILENT) && hKeyProv != IntPtr.Zero;
                             if (!acquiredSilent)
                             {
@@ -3123,7 +3123,7 @@ namespace SignatureDemoLib
 
             if (activeCert != null)
             {
-                // Pre-empt Windows 7 CredUI ("Select a Certificate -> Looking for credential tiles...") hang:
+                // Pre-empt Windows 7 CredUI (Select a Certificate -> Looking for credential tiles...) hang:
                 // If activeCert currently points to Microsoft Base Smart Card / KSP (or empty) OR fails silent handle acquisition,
                 // probe dedicated vendor CSPs silently via RSA modulus matching FIRST before ANY interactive Win7 BaseCSP call!
                 string preCont, preProv;
