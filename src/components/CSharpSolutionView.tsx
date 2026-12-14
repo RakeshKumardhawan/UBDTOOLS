@@ -16,6 +16,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -110,27 +111,26 @@ namespace EVedhikaUBDDeploymentTool
         private int _lastNotifiedSupportUnread = 0;
         private string _lastNotifiedSupportStatus = "";
 
-        public MainForm(string initialState = "Telangana", bool startSilent = false)
-        {
-            InitializeComponent();
-            try
-            {
-                string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico");
-                if (File.Exists(iconPath))
-                {
-                    this.Icon = new Icon(iconPath);
-                }
-                else
-                {
-                    this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-                }
-            }
-            catch { }
-            
-            this.isStartSilent = startSilent;
-            if (this.isStartSilent)
-            {
-                this.WindowState = FormWindowState.Minimized;`,
+        // Embedded In-App UBD Live Workstation Browser + Floating Traffic Light HUD + Auto-PIN Focus
+        private TabPage tabUbdBrowser;
+        private WebBrowser _ubdWebBrowser;
+        private Label _lblBrowserTokenStatus;
+        private Button _sidebarBtnUbdBrowser;
+        private Helpers.FloatingTrafficHudForm _floatingHud;
+        private IntPtr _lastForegroundPinHwnd = IntPtr.Zero;
+        private volatile bool _isOneClickFixRunning = false;
+        private bool _ubdBrowserInitialNavigated = false;
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")]`,
     'AutoUpdateEngine.cs': `using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -152,8 +152,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R91";
-        public const string ResourceDate = "2026-12-11";
+        public const string CurrentResourceBuild = "2026.12.R92";
+        public const string ResourceDate = "2026-12-14";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
@@ -883,7 +883,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
               <Code className="w-3.5 h-3.5" /> C# WINFORMS DEPLOYMENT SOLUTION
             </span>
             <span className="bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold px-2.5 py-1 rounded border border-emerald-500/30">
-              v1.1.1 ENTERPRISE READY (Build 2026.12.R91)
+              v1.1.1 ENTERPRISE READY (Build 2026.12.R92)
             </span>
           </div>
           <h1 className="text-2xl font-bold font-syne">EVedhikaUBDDeploymentTool.sln</h1>

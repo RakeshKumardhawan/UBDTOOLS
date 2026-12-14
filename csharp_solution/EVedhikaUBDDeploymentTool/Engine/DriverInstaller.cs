@@ -723,66 +723,100 @@ namespace EVedhikaUBDDeploymentTool.Engine
         /// Disables USB Selective Suspend in Windows Power Scheme, sets SmartCard services to Automatic,
         /// forces a Plug-and-Play device rescan (pnputil /scan-devices), and pulses certificate propagation.
         /// </summary>
-        public static bool WakeUpAndKeepDriversAlive(Action<string> logCallback = null)
+        public static bool WakeUpAndKeepDriversAlive(Action<string> logCallback = null, bool forcePulse = false)
         {
             try
             {
-                if (logCallback != null) logCallback("[DRIVERS WAKEUP] Waking up sleeping USB DSC Token drivers and SmartCard services...");
+                if (logCallback != null) logCallback("[DRIVERS WAKEUP] Checking USB DSC Token drivers and SmartCard services...");
 
-                // 1. Disable USB Selective Suspend in Windows Power Policies so USB Hubs never go to sleep
+                // 1. Disable USB Selective Suspend in Windows Power Policies only if not yet configured
                 try
                 {
-                    using (var p = Process.Start(new ProcessStartInfo { FileName = "powercfg", Arguments = "/SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e66447-4a86-42a9-87d1-e51097825b4b 0", CreateNoWindow = true, UseShellExecute = false })) { p?.WaitForExit(2000); }
-                    using (var p = Process.Start(new ProcessStartInfo { FileName = "powercfg", Arguments = "/SETACTIVE SCHEME_CURRENT", CreateNoWindow = true, UseShellExecute = false })) { p?.WaitForExit(2000); }
-
-                    using (var usbKey = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\USB"))
+                    bool suspendAlreadyDisabled = false;
+                    try
                     {
-                        if (usbKey != null)
+                        using (var usbCheck = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\USB"))
                         {
-                            usbKey.SetValue("DisableSelectiveSuspend", 1, RegistryValueKind.DWord);
+                            if (usbCheck != null && Convert.ToInt32(usbCheck.GetValue("DisableSelectiveSuspend", 0)) == 1)
+                            {
+                                suspendAlreadyDisabled = true;
+                            }
                         }
                     }
-                    if (logCallback != null) logCallback("[DRIVERS WAKEUP] USB Selective Suspend Power-Saving Disabled (Drivers stay awake 24x7).");
+                    catch { }
+
+                    if (forcePulse || !suspendAlreadyDisabled)
+                    {
+                        using (var p = Process.Start(new ProcessStartInfo { FileName = "powercfg", Arguments = "/SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e66447-4a86-42a9-87d1-e51097825b4b 0", CreateNoWindow = true, UseShellExecute = false })) { p?.WaitForExit(2000); }
+                        using (var p = Process.Start(new ProcessStartInfo { FileName = "powercfg", Arguments = "/SETACTIVE SCHEME_CURRENT", CreateNoWindow = true, UseShellExecute = false })) { p?.WaitForExit(2000); }
+
+                        using (var usbKey = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\USB"))
+                        {
+                            if (usbKey != null)
+                            {
+                                usbKey.SetValue("DisableSelectiveSuspend", 1, RegistryValueKind.DWord);
+                            }
+                        }
+                        if (logCallback != null) logCallback("[DRIVERS WAKEUP] USB Selective Suspend Power-Saving Disabled (Drivers stay awake 24x7).");
+                    }
                 }
                 catch (Exception ex)
                 {
                     if (logCallback != null) logCallback($"[DRIVERS WAKEUP] USB power policy notice: {ex.Message}");
                 }
 
-                // 2. Set SmartCard Services to Automatic & Start them immediately
+                // 2. Start SmartCard Services ONLY if stopped (avoid triggering ProxKey re-download toast while healthy)
+                bool anyServiceWasStopped = false;
                 string[] targetServices = new string[] { "SCardSvr", "CertPropSvc", "ScDeviceEnum", "PlugPlay" };
                 foreach (string svc in targetServices)
                 {
                     try
                     {
-                        using (var pCfg = Process.Start(new ProcessStartInfo { FileName = "sc", Arguments = $"config {svc} start= auto", CreateNoWindow = true, UseShellExecute = false })) { pCfg?.WaitForExit(1500); }
-                        using (var pStart = Process.Start(new ProcessStartInfo { FileName = "net", Arguments = $"start {svc}", CreateNoWindow = true, UseShellExecute = false })) { pStart?.WaitForExit(1500); }
+                        bool isRunning = false;
+                        try
+                        {
+                            using (var sc = new System.ServiceProcess.ServiceController(svc))
+                            {
+                                isRunning = (sc.Status == System.ServiceProcess.ServiceControllerStatus.Running);
+                            }
+                        }
+                        catch { }
+
+                        if (!isRunning)
+                        {
+                            anyServiceWasStopped = true;
+                            using (var pCfg = Process.Start(new ProcessStartInfo { FileName = "sc", Arguments = $"config {svc} start= auto", CreateNoWindow = true, UseShellExecute = false })) { pCfg?.WaitForExit(1500); }
+                            using (var pStart = Process.Start(new ProcessStartInfo { FileName = "net", Arguments = $"start {svc}", CreateNoWindow = true, UseShellExecute = false })) { pStart?.WaitForExit(1500); }
+                        }
                     }
                     catch { }
                 }
-                if (logCallback != null) logCallback("[DRIVERS WAKEUP] SmartCard & CertPropSvc services forced to Automatic and Active.");
+                if (logCallback != null) logCallback("[DRIVERS WAKEUP] SmartCard & CertPropSvc services verified Active.");
 
-                // 3. Force Windows Plug-and-Play Device Rescan to wake up USB Token dongles immediately
-                try
+                // 3. Only trigger PnP rescan & certutil -pulse when explicitly forced OR recovering a stopped SmartCard service.
+                // Never spam certutil -pulse on an active WatchData ProxKey session as it forces 'Downloading certificate...' lockouts.
+                if (forcePulse || anyServiceWasStopped)
                 {
-                    using (var pPnp = Process.Start(new ProcessStartInfo { FileName = "pnputil", Arguments = "/scan-devices", CreateNoWindow = true, UseShellExecute = false }))
+                    try
                     {
-                        pPnp?.WaitForExit(3000);
+                        using (var pPnp = Process.Start(new ProcessStartInfo { FileName = "pnputil", Arguments = "/scan-devices", CreateNoWindow = true, UseShellExecute = false }))
+                        {
+                            pPnp?.WaitForExit(3000);
+                        }
+                        if (logCallback != null) logCallback("[DRIVERS WAKEUP] Windows Plug-and-Play Rescan executed (PnP Devices Awakened).");
                     }
-                    if (logCallback != null) logCallback("[DRIVERS WAKEUP] Windows Plug-and-Play Rescan executed (PnP Devices Awakened).");
-                }
-                catch { }
+                    catch { }
 
-                // 4. Force Certificate Propagation Pulse so Windows reads DSC Token Certificates into Personal Store
-                try
-                {
-                    using (var pCert = Process.Start(new ProcessStartInfo { FileName = "certutil", Arguments = "-pulse", CreateNoWindow = true, UseShellExecute = false }))
+                    try
                     {
-                        pCert?.WaitForExit(2000);
+                        using (var pCert = Process.Start(new ProcessStartInfo { FileName = "certutil", Arguments = "-pulse", CreateNoWindow = true, UseShellExecute = false }))
+                        {
+                            pCert?.WaitForExit(2000);
+                        }
+                        if (logCallback != null) logCallback("[DRIVERS WAKEUP] Certificate Propagation Pulsed (DSC Token Certificates Synchronized).");
                     }
-                    if (logCallback != null) logCallback("[DRIVERS WAKEUP] Certificate Propagation Pulsed (DSC Token Certificates Synchronized).");
+                    catch { }
                 }
-                catch { }
 
                 RegisterSmartCardAndCspProviders();
                 return true;

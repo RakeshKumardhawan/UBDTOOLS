@@ -79,6 +79,24 @@ namespace EVedhikaUBDDeploymentTool.Engine
             }
         }
 
+        public static void EnsureEmbeddedBrowserEmulation()
+        {
+            try
+            {
+                string exeName = Path.GetFileName(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
+                using (RegistryKey hkcuKey = Registry.CurrentUser.CreateSubKey(BrowserEmulationPath))
+                {
+                    if (hkcuKey != null)
+                    {
+                        if (!string.IsNullOrEmpty(exeName))
+                            hkcuKey.SetValue(exeName, 5000, RegistryValueKind.DWord);
+                        hkcuKey.SetValue("EVedhikaUBDDeploymentTool.exe", 5000, RegistryValueKind.DWord);
+                    }
+                }
+            }
+            catch { }
+        }
+
         public static void ConfigureIE5BrowserEmulation()
         {
             try
@@ -91,6 +109,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         hkcuKey.SetValue("msedge.exe", 5000, RegistryValueKind.DWord);
                         hkcuKey.SetValue("iexplore.exe", 5000, RegistryValueKind.DWord);
                         hkcuKey.SetValue("NICDigiSigner.exe", 5000, RegistryValueKind.DWord);
+                        hkcuKey.SetValue("EVedhikaUBDDeploymentTool.exe", 5000, RegistryValueKind.DWord);
                     }
                 }
 
@@ -111,6 +130,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 hklmKey.SetValue("msedge.exe", 5000, RegistryValueKind.DWord);
                                 hklmKey.SetValue("iexplore.exe", 5000, RegistryValueKind.DWord);
                                 hklmKey.SetValue("NICDigiSigner.exe", 5000, RegistryValueKind.DWord);
+                                hklmKey.SetValue("EVedhikaUBDDeploymentTool.exe", 5000, RegistryValueKind.DWord);
                             }
                         }
                     }

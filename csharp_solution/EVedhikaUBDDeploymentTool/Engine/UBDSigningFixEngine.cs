@@ -394,7 +394,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 bool ok = CryptAcquireCertificatePrivateKey(c.Handle, 0x00000040u | 0x00010000u, IntPtr.Zero, out hKey, out keySpec, out mustFree);
                 if (ok) return true;
                 int err = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
-                if (err == unchecked((int)0x80090022) || err == unchecked((int)0x8010006B) || err == unchecked((int)0x8010006A))
+                if (err == unchecked((int)0x80090022) || err == unchecked((int)0x8010006B) || err == unchecked((int)0x8010006A) || err == unchecked((int)0x8010000A) || err == unchecked((int)0x80100068))
                 {
                     return true;
                 }
@@ -1564,13 +1564,20 @@ namespace SignatureDemoLib
             VerifyVaultAuthorization();
             try
             {
-                AutoCleanStoreGhostAndEncryptionCertificates();
-                // Prefer valid non-expired live hardware signing certificate first (prevents picking expired ghost cert during Register Token)
-                X509Certificate2 usedCert = PickSigningCertificate(false) ?? PickSigningCertificate(true);
-                if (usedCert != null)
+                for (int waitTry = 0; waitTry < 2; waitTry++)
                 {
-                    cert = usedCert;
-                    return usedCert.SerialNumber + ""$$ISES$$"" + usedCert.NotAfter.ToString(""MM/dd/yyyy HH:mm:ss"", CultureInfo.InvariantCulture) + ""$$ISES$$"";
+                    AutoCleanStoreGhostAndEncryptionCertificates();
+                    // Prefer valid non-expired live hardware signing certificate first (prevents picking expired ghost cert during Register Token)
+                    X509Certificate2 usedCert = PickSigningCertificate(false) ?? PickSigningCertificate(true);
+                    if (usedCert != null)
+                    {
+                        cert = usedCert;
+                        return usedCert.SerialNumber + ""$$ISES$$"" + usedCert.NotAfter.ToString(""MM/dd/yyyy HH:mm:ss"", CultureInfo.InvariantCulture) + ""$$ISES$$"";
+                    }
+                    if (waitTry == 0)
+                    {
+                        System.Threading.Thread.Sleep(900);
+                    }
                 }
             }
             catch { }
@@ -1958,7 +1965,7 @@ namespace SignatureDemoLib
                 bool ok = CryptAcquireCertificatePrivateKey(c.Handle, CRYPT_ACQUIRE_SILENT_FLAG | CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, IntPtr.Zero, out hKey, out keySpec, out mustFree);
                 if (ok) return true;
                 int err = Marshal.GetLastWin32Error();
-                if (err == unchecked((int)0x80090022) || err == unchecked((int)0x8010006B) || err == unchecked((int)0x8010006A))
+                if (err == unchecked((int)0x80090022) || err == unchecked((int)0x8010006B) || err == unchecked((int)0x8010006A) || err == unchecked((int)0x8010000A) || err == unchecked((int)0x80100068))
                 {
                     return true;
                 }

@@ -1233,7 +1233,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R91'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R92'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -2403,7 +2403,7 @@ async function startServer() {
     currentVersion: 'v1.1.1',
     latestVersion: 'v1.1.1',
     versionCode: 10101,
-    releaseDate: '2026-12-11',
+    releaseDate: '2026-12-14',
     downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
     githubRepo: 'https://github.com/RakeshKumardhawan/UBDTOOLS',
     updateRequired: false,
@@ -2411,13 +2411,13 @@ async function startServer() {
     downloadSize: '136.1 MB',
     sha256: '',
     publisherThumbprint: 'B7A896EDE68EC5244EB7BA5178B1BA5872D338A8',
-    releaseNotes: 'NEW FEATURES:\n- Instant Live Update Detection: Faster update alerts right when a new resource build is released\n- Automatic Desktop Tray Notifications & [NEW] Sidebar Badges for Admin Notices, Live Polls, and Technician Live Support Replies\n- Built-in Live Posts, Interactive Polls & Live Support Chat inside the app\n\nBUG FIXES:\n- Faster startup speed and smoother Microsoft Edge IE Mode & USB DSC Token digital signing\n- Improved update download reliability so upgrades complete cleanly and restart automatically',
+    releaseNotes: 'NEW FEATURES:\n- Built-in UBD Live Browser tab (No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika with IE5 ActiveX & USB DSC Token support\n- Compact Mini Traffic Light HUD: Always-on-top SYS / DSC / UBD status lights with 1-Click DSC Fix\n- Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian\n\nBUG FIXES:\n- Prevented background ProxKey \'Downloading certificate\' lockouts during active UBD signing\n- Faster USB Token Read & Register reliability with automatic stale/ghost DSC cleanup',
     publisher: 'E-Vedhika Team',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R91',
-    resourceBuildDate: '2026-12-11',
-    resourceBuild: '2026.12.R91',
-    manifestVersion: '2026.12.R91',
+    latestResourceBuild: '2026.12.R92',
+    resourceBuildDate: '2026-12-14',
+    resourceBuild: '2026.12.R92',
+    manifestVersion: '2026.12.R92',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2499,7 +2499,7 @@ async function startServer() {
               if (remoteManifest && remoteManifest.latestVersion) {
                 const localWeight = Number(currentVersionConfig.versionCode || 10101);
                 const remoteWeight = Number(remoteManifest.versionCode || localWeight);
-                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R91');
+                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R92');
                 const remoteBuild = String(remoteManifest.latestResourceBuild || remoteManifest.resourceBuild || localBuild);
                 const buildCmp = compareResourceBuilds(remoteBuild, localBuild);
 
@@ -3604,25 +3604,25 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: currentVersionConfig.latestVersion || 'v1.1.1',
-      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R91',
+      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R92',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.12.R91',
-          releaseId: 'REL-2026-12-11-R10',
-          releaseDate: '2026-12-11',
+          resourceBuild: '2026.12.R92',
+          releaseId: 'REL-2026-12-14-R92',
+          releaseDate: '2026-12-14',
           packageSize: '136.1 MB',
           sha256: currentVersionConfig.sha256 || '',
           signatureStatus: 'Verified (E-Vedhika Authenticode)',
           downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
           newFeatures: [
-            'Instant Live Update Detection: Faster update alerts right when a new resource build is released',
-            'Automatic Desktop Tray Notifications & [NEW] Sidebar Badges for Admin Notices, Live Polls, and Technician Live Support Replies',
-            'Built-in Live Posts, Interactive Polls & Live Support Chat inside the app'
+            'Built-in UBD Live Browser tab (No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika',
+            'Compact Mini Traffic Light HUD with 1-Click DSC Fix',
+            'Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian'
           ],
           bugFixes: [
-            'Faster startup speed and smoother Microsoft Edge IE Mode & USB DSC Token digital signing',
-            'Improved update download reliability so upgrades complete cleanly and restart automatically'
+            'Prevented background ProxKey Downloading certificate lockouts during active UBD signing',
+            'Faster USB Token Read & Register reliability with automatic stale/ghost DSC cleanup'
           ],
           securityUpdates: [
             'Official SHA-256 checksum & Trusted Publisher signature verification enforced'

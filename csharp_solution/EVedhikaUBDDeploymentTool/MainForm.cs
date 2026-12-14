@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -96,6 +97,30 @@ namespace EVedhikaUBDDeploymentTool
         private bool _seenPostsLoaded = false;
         private int _lastNotifiedSupportUnread = 0;
         private string _lastNotifiedSupportStatus = "";
+
+        // Embedded In-App UBD Live Workstation Browser + Floating Traffic Light HUD + Auto-PIN Focus
+        private TabPage tabUbdBrowser;
+        private WebBrowser _ubdWebBrowser;
+        private Label _lblBrowserTokenStatus;
+        private Button _sidebarBtnUbdBrowser;
+        private Helpers.FloatingTrafficHudForm _floatingHud;
+        private IntPtr _lastForegroundPinHwnd = IntPtr.Zero;
+        private volatile bool _isOneClickFixRunning = false;
+        private bool _ubdBrowserInitialNavigated = false;
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")]
+        private static extern bool BringWindowToTop(IntPtr hWnd);
 
         public MainForm(string initialState = "Telangana", bool startSilent = false)
         {
@@ -323,17 +348,19 @@ namespace EVedhikaUBDDeploymentTool
             _lblUbdLiveStatusText = new Label
             {
                 Text = string.Format("🟢 LIVE UBD WEBSITE STATUS ({0}): Checking Government Server Connectivity... | 24x7 Guardian Active", currentTargetDomain),
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(167, 243, 208),
-                AutoSize = true,
-                UseMnemonic = false,
-                Location = new Point(12, 6)
+                AutoSize = false,
+                AutoEllipsis = true,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseMnemonic = false
             };
             _btnCheckUbdLiveNow = new Button
             {
-                Text = "Check UBD Status Now",
+                Text = "Check UBD Status",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Size = new Size(148, 22),
+                Size = new Size(124, 22),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(16, 185, 129),
@@ -343,8 +370,42 @@ namespace EVedhikaUBDDeploymentTool
             };
             _btnCheckUbdLiveNow.FlatAppearance.BorderSize = 0;
             _btnCheckUbdLiveNow.Click += delegate { ProbeUbdWebsiteAndNotifyGuardian(true); };
+
+            Button btnBannerOpenInApp = new Button
+            {
+                Text = "Open UBD Here",
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Size = new Size(118, 22),
+                Dock = DockStyle.Right,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(79, 70, 229),
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            btnBannerOpenInApp.FlatAppearance.BorderSize = 0;
+            btnBannerOpenInApp.Click += delegate { OpenUbdInsideApp(currentTargetLaunchUrl); };
+
+            Button btnBannerMiniHud = new Button
+            {
+                Text = "Mini HUD",
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Size = new Size(74, 22),
+                Dock = DockStyle.Right,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(30, 41, 59),
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            btnBannerMiniHud.FlatAppearance.BorderSize = 0;
+            btnBannerMiniHud.Click += delegate { ToggleFloatingTrafficHud(); };
+
             _pnlUbdLiveStatusBanner.Controls.Add(_lblUbdLiveStatusText);
+            _pnlUbdLiveStatusBanner.Controls.Add(btnBannerMiniHud);
+            _pnlUbdLiveStatusBanner.Controls.Add(btnBannerOpenInApp);
             _pnlUbdLiveStatusBanner.Controls.Add(_btnCheckUbdLiveNow);
+            _lblUbdLiveStatusText.BringToFront();
             if (!this.Controls.Contains(_pnlUbdLiveStatusBanner)) this.Controls.Add(_pnlUbdLiveStatusBanner);
 
             // 3. ENFORCE Z-ORDER FOR DOCKING (Critical for no-overlap)
@@ -449,6 +510,7 @@ namespace EVedhikaUBDDeploymentTool
                     
                     if (page == tabLiveUpdates) _sidebarBtnLivePosts = btn;
                     else if (page == tabLiveSupport) _sidebarBtnLiveSupport = btn;
+                    else if (page == tabUbdBrowser) _sidebarBtnUbdBrowser = btn;
 
                     btn.Click += delegate(object s, EventArgs e) 
                     {
@@ -477,6 +539,14 @@ namespace EVedhikaUBDDeploymentTool
                         {
                             if (_sidebarBtnLiveSupport != null) _sidebarBtnLiveSupport.Text = "Live Support Chat";
                             PollDesktopSupportChatNow();
+                        }
+                        else if (targetTab == tabUbdBrowser)
+                        {
+                            if (!_ubdBrowserInitialNavigated && _ubdWebBrowser != null)
+                            {
+                                _ubdBrowserInitialNavigated = true;
+                                PrepareAndNavigateInAppUbdBrowser(currentTargetLaunchUrl);
+                            }
                         }
                     };
                     
@@ -572,8 +642,16 @@ namespace EVedhikaUBDDeploymentTool
                 tabRemote.Text = "PC Boost & Live Resources";
             }
 
+            EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
+            SetupUbdLiveBrowserTab();
             SetupFeedbackTab();
             ApplyExtraModernDarkTheme();
+
+            // Zero-Click Auto-Startup Guardian + Silent Token Pre-Clean in Background
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { AutoRepairEngine.RegisterStartupAndShortcuts(null); } catch { }
+            });
 
             // Auto-register in Control Panel (Programs and Features) for v1.1.1
             try
@@ -3956,6 +4034,14 @@ namespace EVedhikaUBDDeploymentTool
                 itemOpen.Click += (s, e) => RestoreFromTray();
                 trayContextMenu.Items.Add(itemOpen);
 
+                var itemInAppUbd = new ToolStripMenuItem("Open UBD Live Browser (Inside App)");
+                itemInAppUbd.Click += (s, e) => { RestoreFromTray(); OpenUbdInsideApp(currentTargetLaunchUrl); };
+                trayContextMenu.Items.Add(itemInAppUbd);
+
+                var itemMiniHud = new ToolStripMenuItem("Show / Hide Mini Traffic Light HUD");
+                itemMiniHud.Click += (s, e) => ToggleFloatingTrafficHud();
+                trayContextMenu.Items.Add(itemMiniHud);
+
                 var itemDsc = new ToolStripMenuItem("Check USB DSC Token Status");
                 itemDsc.Click += (s, e) => { RestoreFromTray(); CheckAndReportDscStatus(); };
                 trayContextMenu.Items.Add(itemDsc);
@@ -4385,7 +4471,12 @@ namespace EVedhikaUBDDeploymentTool
                                     "🟢 UBD WEBSITE STATUS: ONLINE & WORKING FINE ({0} - {1}) | సర్వర్ బాగా పనిచేస్తోంది | Checked: {2}",
                                     domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
                             }
-                            else
+                            if (_floatingHud != null && !_floatingHud.IsDisposed)
+                            {
+                                bool dscReadyNow = !string.IsNullOrEmpty(lastDscDetectedStatus) && lastDscDetectedStatus != "No Token Detected";
+                                _floatingHud.UpdateLights(true, dscReadyNow, isOnline, lastDscDetectedStatus);
+                            }
+                            if (!isOnline)
                             {
                                 _pnlUbdLiveStatusBanner.BackColor = Color.FromArgb(127, 29, 29); // Crimson dark
                                 _lblUbdLiveStatusText.ForeColor = Color.FromArgb(254, 202, 202);
@@ -4543,16 +4634,87 @@ namespace EVedhikaUBDDeploymentTool
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string currentDsc = SystemInfoHelper.CheckDscStatus();
-                if (!string.IsNullOrEmpty(currentDsc) && currentDsc != "No Token Detected" && currentDsc != lastDscDetectedStatus)
+                bool isDetected = !string.IsNullOrEmpty(currentDsc) && currentDsc != "No Token Detected";
+                if (isDetected)
+                {
+                    BringHiddenDscPinDialogToFront();
+                }
+                if (isDetected && currentDsc != lastDscDetectedStatus)
                 {
                     lastDscDetectedStatus = currentDsc;
                     VerifyAndEnforceDscReadiness();
                 }
-                else if (currentDsc == "No Token Detected" && !string.IsNullOrEmpty(lastDscDetectedStatus))
+                else if (!isDetected && !string.IsNullOrEmpty(lastDscDetectedStatus))
                 {
                     lastDscDetectedStatus = "";
+                    UpdateBrowserAndHudTokenIndicators(false, "No USB Token Detected");
                 }
             });
+        }
+
+        private void UpdateBrowserAndHudTokenIndicators(bool ready, string statusText)
+        {
+            SafeInvoke(delegate
+            {
+                try
+                {
+                    if (_lblBrowserTokenStatus != null && !_lblBrowserTokenStatus.IsDisposed)
+                    {
+                        _lblBrowserTokenStatus.Text = ready ? ("🟢 DSC Ready: " + statusText) : "🔴 Plug USB DSC Token";
+                        _lblBrowserTokenStatus.ForeColor = ready ? Color.FromArgb(52, 211, 153) : Color.FromArgb(248, 113, 113);
+                    }
+                    if (_floatingHud != null && !_floatingHud.IsDisposed)
+                    {
+                        bool ubdUp = !_lastKnownUbdWebsiteOnline.HasValue || _lastKnownUbdWebsiteOnline.Value;
+                        _floatingHud.UpdateLights(true, ready, ubdUp, statusText);
+                    }
+                }
+                catch { }
+            });
+        }
+
+        private void BringHiddenDscPinDialogToFront()
+        {
+            try
+            {
+                bool foundVisiblePinDialog = false;
+                EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+                {
+                    if (!IsWindowVisible(hWnd)) return true;
+                    StringBuilder sb = new StringBuilder(256);
+                    GetWindowText(hWnd, sb, sb.Capacity);
+                    string title = sb.ToString();
+                    if (string.IsNullOrEmpty(title)) return true;
+
+                    bool isPinPrompt =
+                        title.IndexOf("Windows Security", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Confirm PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Enter PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("User PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Verify PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Smart Card", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (isPinPrompt)
+                    {
+                        foundVisiblePinDialog = true;
+                        if (hWnd != _lastForegroundPinHwnd)
+                        {
+                            _lastForegroundPinHwnd = hWnd;
+                            ShowWindow(hWnd, 9); // SW_RESTORE
+                            BringWindowToTop(hWnd);
+                            SetForegroundWindow(hWnd);
+                        }
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+
+                if (!foundVisiblePinDialog)
+                {
+                    _lastForegroundPinHwnd = IntPtr.Zero;
+                }
+            }
+            catch { }
         }
 
         private void VerifyAndEnforceDscReadiness()
@@ -4591,6 +4753,7 @@ namespace EVedhikaUBDDeploymentTool
                     }
                     LogMessage("DSC-GUARDIAN", $"[SUCCESS] USB DSC Token verified & key-adapted silently: {dscStatus} | {keyProfile.SummaryLine}");
                 });
+                UpdateBrowserAndHudTokenIndicators(!string.IsNullOrEmpty(dscStatus) && dscStatus != "No Token Detected", dscStatus);
 
                 // 4. Send Telemetry
                 try
@@ -5267,11 +5430,247 @@ namespace EVedhikaUBDDeploymentTool
             base.OnFormClosing(e);
         }
 
+        private void SetupUbdLiveBrowserTab()
+        {
+            try
+            {
+                if (tabControlMain == null || tabUbdBrowser != null) return;
+
+                tabUbdBrowser = new TabPage("UBD Live Browser");
+                tabUbdBrowser.BackColor = Color.FromArgb(15, 23, 42);
+                tabUbdBrowser.Padding = new Padding(0);
+
+                Panel pnlBar = new Panel
+                {
+                    Dock = DockStyle.Top,
+                    Height = 44,
+                    BackColor = Color.FromArgb(17, 24, 39),
+                    Padding = new Padding(8, 7, 8, 7)
+                };
+
+                Button MakeBarBtn(string text, Color bg, int width)
+                {
+                    Button b = new Button
+                    {
+                        Text = text,
+                        UseMnemonic = false,
+                        Size = new Size(width, 28),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = bg,
+                        ForeColor = Color.White,
+                        Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                        Cursor = Cursors.Hand,
+                        Margin = new Padding(0, 0, 6, 0)
+                    };
+                    b.FlatAppearance.BorderSize = 0;
+                    return b;
+                }
+
+                FlowLayoutPanel leftFlow = new FlowLayoutPanel
+                {
+                    Dock = DockStyle.Left,
+                    AutoSize = true,
+                    WrapContents = false,
+                    BackColor = Color.Transparent
+                };
+
+                Button btnBack = MakeBarBtn("Back", Color.FromArgb(51, 65, 85), 60);
+                btnBack.Click += delegate { try { if (_ubdWebBrowser != null && _ubdWebBrowser.CanGoBack) _ubdWebBrowser.GoBack(); } catch { } };
+
+                Button btnReload = MakeBarBtn("Reload", Color.FromArgb(51, 65, 85), 68);
+                btnReload.Click += delegate { try { _ubdWebBrowser?.Refresh(WebBrowserRefreshOption.Completely); } catch { } };
+
+                Button btnTs = MakeBarBtn("Telangana UBD", Color.FromArgb(16, 185, 129), 112);
+                btnTs.Click += delegate { PrepareAndNavigateInAppUbdBrowser("https://ubd.telangana.gov.in"); };
+
+                Button btnAp = MakeBarBtn("AP UBD", Color.FromArgb(37, 99, 235), 76);
+                btnAp.Click += delegate { PrepareAndNavigateInAppUbdBrowser("http://www.ubd.ap.gov.in:8080/UBDNEW/"); };
+
+                Button btnPrint = MakeBarBtn("Print", Color.FromArgb(71, 85, 105), 64);
+                btnPrint.Click += delegate { try { _ubdWebBrowser?.ShowPrintDialog(); } catch { } };
+
+                Button btnQuickFix = MakeBarBtn("1-Click DSC Fix", Color.FromArgb(217, 119, 6), 118);
+                btnQuickFix.Click += delegate { RunInstantOneClickQuickFix(); };
+
+                Button btnHud = MakeBarBtn("Mini HUD", Color.FromArgb(79, 70, 229), 82);
+                btnHud.Click += delegate { ToggleFloatingTrafficHud(); };
+
+                leftFlow.Controls.Add(btnBack);
+                leftFlow.Controls.Add(btnReload);
+                leftFlow.Controls.Add(btnTs);
+                leftFlow.Controls.Add(btnAp);
+                leftFlow.Controls.Add(btnPrint);
+                leftFlow.Controls.Add(btnQuickFix);
+                leftFlow.Controls.Add(btnHud);
+
+                _lblBrowserTokenStatus = new Label
+                {
+                    Dock = DockStyle.Right,
+                    AutoSize = false,
+                    Width = 230,
+                    TextAlign = ContentAlignment.MiddleRight,
+                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(148, 163, 184),
+                    Text = "Checking USB Token...",
+                    UseMnemonic = false
+                };
+
+                pnlBar.Controls.Add(leftFlow);
+                pnlBar.Controls.Add(_lblBrowserTokenStatus);
+
+                _ubdWebBrowser = new WebBrowser
+                {
+                    Dock = DockStyle.Fill,
+                    ScriptErrorsSuppressed = true,
+                    AllowWebBrowserDrop = false,
+                    IsWebBrowserContextMenuEnabled = true
+                };
+                _ubdWebBrowser.NewWindow += (s, e) =>
+                {
+                    try
+                    {
+                        if (_ubdWebBrowser.StatusText != null && _ubdWebBrowser.StatusText.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                        {
+                            e.Cancel = true;
+                            _ubdWebBrowser.Navigate(_ubdWebBrowser.StatusText);
+                        }
+                    }
+                    catch { }
+                };
+
+                tabUbdBrowser.Controls.Add(_ubdWebBrowser);
+                tabUbdBrowser.Controls.Add(pnlBar);
+                pnlBar.SendToBack();
+                _ubdWebBrowser.BringToFront();
+
+                if (tabControlMain.TabPages.Count > 1)
+                    tabControlMain.TabPages.Insert(1, tabUbdBrowser);
+                else
+                    tabControlMain.TabPages.Add(tabUbdBrowser);
+            }
+            catch { }
+        }
+
+        private void PrepareAndNavigateInAppUbdBrowser(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) url = currentTargetLaunchUrl;
+            EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
+            try
+            {
+                if (_ubdWebBrowser != null && !_ubdWebBrowser.IsDisposed)
+                {
+                    _ubdBrowserInitialNavigated = true;
+                    _ubdWebBrowser.Navigate(url);
+                }
+            }
+            catch { }
+
+            // Silently pre-clean stale/ghost certificates without blocking the operator
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(null);
+                    string st = SystemInfoHelper.CheckDscStatus();
+                    UpdateBrowserAndHudTokenIndicators(!string.IsNullOrEmpty(st) && st != "No Token Detected", st);
+                }
+                catch { }
+            });
+        }
+
+        private void OpenUbdInsideApp(string url)
+        {
+            try
+            {
+                RestoreFromTray();
+                if (_sidebarBtnUbdBrowser != null)
+                {
+                    _sidebarBtnUbdBrowser.PerformClick();
+                }
+                else if (tabUbdBrowser != null && tabControlMain != null)
+                {
+                    tabControlMain.SelectedTab = tabUbdBrowser;
+                }
+                PrepareAndNavigateInAppUbdBrowser(url);
+            }
+            catch { }
+        }
+
+        private void ToggleFloatingTrafficHud()
+        {
+            try
+            {
+                if (_floatingHud == null || _floatingHud.IsDisposed)
+                {
+                    _floatingHud = new Helpers.FloatingTrafficHudForm(
+                        delegate { RunInstantOneClickQuickFix(); },
+                        delegate { OpenUbdInsideApp(currentTargetLaunchUrl); });
+                    string st = SystemInfoHelper.CheckDscStatus();
+                    bool dscReady = !string.IsNullOrEmpty(st) && st != "No Token Detected";
+                    bool ubdUp = !_lastKnownUbdWebsiteOnline.HasValue || _lastKnownUbdWebsiteOnline.Value;
+                    _floatingHud.UpdateLights(true, dscReady, ubdUp, st);
+                    _floatingHud.Show();
+                }
+                else if (_floatingHud.Visible)
+                {
+                    _floatingHud.Hide();
+                }
+                else
+                {
+                    _floatingHud.Show();
+                    _floatingHud.BringToFront();
+                }
+            }
+            catch { }
+        }
+
+        private void RunInstantOneClickQuickFix()
+        {
+            if (_isOneClickFixRunning) return;
+            _isOneClickFixRunning = true;
+            UpdateBrowserAndHudTokenIndicators(false, "Syncing Token & Fixing ActiveX...");
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
+                    DriverInstaller.WakeUpAndKeepDriversAlive(null, false);
+                    UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
+                    UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
+                    RegistryManager.HealDigiSignHelperAutomation();
+
+                    string st = SystemInfoHelper.CheckDscStatus();
+                    bool ready = !string.IsNullOrEmpty(st) && st != "No Token Detected";
+                    UpdateBrowserAndHudTokenIndicators(ready, ready ? st : "Plug USB Token");
+                    SafeInvoke(delegate
+                    {
+                        LogMessage("QUICK-FIX", ready
+                            ? "[OK] Instant DSC Fix Completed! Token Ready: " + st
+                            : "[INFO] ActiveX & SmartCard synced. Insert USB DSC Token if not plugged in.");
+                    });
+                }
+                catch (Exception ex)
+                {
+                    SafeInvoke(delegate { LogMessage("QUICK-FIX", "[WARN] " + ex.Message); });
+                }
+                finally
+                {
+                    _isOneClickFixRunning = false;
+                }
+            });
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             try
             {
                 AutoRepairEngine.Stop24x7BackgroundGuardian();
+                if (_floatingHud != null && !_floatingHud.IsDisposed)
+                {
+                    _floatingHud.Close();
+                    _floatingHud.Dispose();
+                }
                 healthTimer?.Stop();
                 healthTimer?.Dispose();
                 _fastOtaCheckTimer?.Stop();

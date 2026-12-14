@@ -278,7 +278,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       category: 'Web App / Portal Integration',
       primaryUrl: selectedProfile?.primaryUrl || 'https://ubd.telangana.gov.in',
       appVersion: 'v1.1.1',
-      resourceBuild: '2026.12.R91',
+      resourceBuild: '2026.12.R92',
       source: 'E-Vedhika Web App Settings'
     };
 
