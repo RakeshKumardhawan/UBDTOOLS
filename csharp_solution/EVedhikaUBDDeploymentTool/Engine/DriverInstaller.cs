@@ -304,11 +304,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
         private static void RegisterDllWithBothArchitectures(string dllPath)
         {
             string fileName = Path.GetFileName(dllPath);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             
             // 32-bit registration (MANDATORY for IE)
-            string reg32 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SysWOW64", "regsvr32.exe");
-            if (!Environment.Is64BitOperatingSystem)
-                reg32 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "regsvr32.exe");
+            string reg32 = Environment.Is64BitOperatingSystem
+                ? Path.Combine(winDir, "SysWOW64", "regsvr32.exe")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "regsvr32.exe");
 
             if (File.Exists(reg32))
             {
@@ -316,10 +317,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     Logger.LogInfo("ActiveX", $"[OK] {fileName} registered with 32-bit regsvr32.");
             }
 
-            // 64-bit registration
+            // 64-bit registration (use Sysnative when running in 32-bit x86 host on 64-bit OS)
             if (Environment.Is64BitOperatingSystem)
             {
-                string reg64 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "regsvr32.exe");
+                string reg64 = Environment.Is64BitProcess
+                    ? Path.Combine(winDir, "System32", "regsvr32.exe")
+                    : Path.Combine(winDir, "Sysnative", "regsvr32.exe");
                 if (File.Exists(reg64))
                 {
                     if (RunRegsvr32(reg64, dllPath))
@@ -543,121 +546,178 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     ? new RegistryView[] { RegistryView.Registry64, RegistryView.Registry32 }
                     : new RegistryView[] { RegistryView.Registry32 };
 
-                string sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
-                string sysWowDir = Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
-                string pfDir = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-                string pf86Dir = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                bool is64BitOs = Environment.Is64BitOperatingSystem;
+                string realSys64Reg = Path.Combine(winDir, "System32");
+                string realSys64Disk = (is64BitOs && !Environment.Is64BitProcess) ? Path.Combine(winDir, "Sysnative") : realSys64Reg;
+                string realSys32Dir = is64BitOs ? Path.Combine(winDir, "SysWOW64") : Environment.SystemDirectory;
+                string realPf64 = (is64BitOs && !Environment.Is64BitProcess)
+                    ? (Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles))
+                    : Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string realPf32 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                if (string.IsNullOrEmpty(realPf32)) realPf32 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
 
                 foreach (var view in views)
                 {
                     try
                     {
+                        bool is64View = (view == RegistryView.Registry64);
+                        string viewSysDisk = is64View ? realSys64Disk : realSys32Dir;
+                        string viewSysReg = is64View ? realSys64Reg : realSys32Dir;
+                        string viewPf = is64View ? realPf64 : realPf32;
+
+                        Func<string, bool> matchesViewBitness = (candidatePath) =>
+                        {
+                            if (string.IsNullOrWhiteSpace(candidatePath)) return false;
+                            string pLower = candidatePath.ToLowerInvariant();
+                            if (!is64BitOs) return true;
+                            if (is64View)
+                            {
+                                if (pLower.Contains(@"\syswow64\") || pLower.Contains(@"\program files (x86)\")) return false;
+                            }
+                            else
+                            {
+                                if (pLower.Contains(@"\system32\") || pLower.Contains(@"\sysnative\")) return false;
+                                if (!string.IsNullOrEmpty(realPf64) && !string.Equals(realPf64, realPf32, StringComparison.OrdinalIgnoreCase)
+                                    && pLower.StartsWith(realPf64.ToLowerInvariant() + "\\")) return false;
+                            }
+                            return true;
+                        };
+
+                        Func<string, string> resolveToDiskForCheck = (regOrDiskPath) =>
+                        {
+                            if (string.IsNullOrWhiteSpace(regOrDiskPath)) return regOrDiskPath;
+                            string p = Environment.ExpandEnvironmentVariables(regOrDiskPath.Trim().Trim('"'));
+                            if (!Path.IsPathRooted(p))
+                            {
+                                return Path.Combine(viewSysDisk, p);
+                            }
+                            if (is64BitOs && !Environment.Is64BitProcess && is64View &&
+                                p.StartsWith(realSys64Reg + "\\", StringComparison.OrdinalIgnoreCase))
+                            {
+                                return realSys64Disk + p.Substring(realSys64Reg.Length);
+                            }
+                            return p;
+                        };
+
+                        Func<string, string> normalizeToRegistryPath = (diskPath) =>
+                        {
+                            if (string.IsNullOrWhiteSpace(diskPath)) return diskPath;
+                            if (is64BitOs && !Environment.Is64BitProcess && is64View &&
+                                diskPath.StartsWith(realSys64Disk + "\\", StringComparison.OrdinalIgnoreCase))
+                            {
+                                return realSys64Reg + diskPath.Substring(realSys64Disk.Length);
+                            }
+                            return diskPath;
+                        };
+
                         using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
                         {
                             foreach (var csp in csps)
                             {
                                 try
                                 {
-                                    using (var k = baseKey.CreateSubKey(csp.Key))
+                                    bool isWatchdata = csp.Value.Equals("wdscsp.dll", StringComparison.OrdinalIgnoreCase);
+                                    string existingImg = null;
+                                    try
                                     {
-                                        if (k != null)
+                                        using (var ek = baseKey.OpenSubKey(csp.Key))
                                         {
-                                            string existingImg = k.GetValue("Image Path") as string;
-                                            bool isWatchdata = csp.Value.Equals("wdscsp.dll", StringComparison.OrdinalIgnoreCase);
-                                            bool isFullExisting = !string.IsNullOrWhiteSpace(existingImg) && (existingImg.Contains("\\") || existingImg.Contains("/"));
-                                            bool existingValid = isFullExisting && File.Exists(existingImg);
-                                            if (!existingValid && !isWatchdata && !string.IsNullOrWhiteSpace(existingImg))
+                                            existingImg = ek?.GetValue("Image Path") as string;
+                                        }
+                                    }
+                                    catch { }
+
+                                    bool existingValid = !string.IsNullOrWhiteSpace(existingImg)
+                                        && matchesViewBitness(existingImg)
+                                        && File.Exists(resolveToDiskForCheck(existingImg));
+
+                                    string resolvedRegPath = existingValid ? existingImg : null;
+                                    if (!existingValid)
+                                    {
+                                        var candidates = new System.Collections.Generic.List<string>();
+                                        if (!string.IsNullOrWhiteSpace(existingImg) && matchesViewBitness(existingImg))
+                                        {
+                                            candidates.Add(resolveToDiskForCheck(existingImg));
+                                        }
+                                        candidates.Add(Path.Combine(viewSysDisk, "Watchdata", "PROXKey CSP India V1.0", csp.Value));
+                                        candidates.Add(Path.Combine(viewSysDisk, csp.Value));
+                                        if (!string.IsNullOrEmpty(viewPf))
+                                        {
+                                            candidates.Add(Path.Combine(viewPf, "Watchdata", "Watchdata PROXKey CSP India V1.0", csp.Value));
+                                            candidates.Add(Path.Combine(viewPf, "Watchdata", "PROXKey CSP India V1.0", csp.Value));
+                                            candidates.Add(Path.Combine(viewPf, "HyperPKI", "HYP2003", csp.Value));
+                                            candidates.Add(Path.Combine(viewPf, "ePass2003", csp.Value));
+                                        }
+
+                                        string firstExists = null;
+                                        string withWatchsafe = null;
+                                        foreach (var cand in candidates)
+                                        {
+                                            if (!string.IsNullOrEmpty(cand) && File.Exists(cand))
                                             {
-                                                existingValid = File.Exists(Path.Combine(sysDir, existingImg)) ||
-                                                                (!string.IsNullOrEmpty(sysWowDir) && File.Exists(Path.Combine(sysWowDir, existingImg)));
-                                            }
-                                            if (existingValid && isWatchdata)
-                                            {
-                                                string dir = Path.GetDirectoryName(existingImg) ?? "";
-                                                if (!File.Exists(Path.Combine(dir, "watchsafe.ini")))
+                                                if (firstExists == null) firstExists = cand;
+                                                if (!isWatchdata || File.Exists(Path.Combine(Path.GetDirectoryName(cand) ?? "", "watchsafe.ini")))
                                                 {
-                                                    // Only keep existing Watchdata path if watchsafe.ini exists alongside it (unless no better path exists)
-                                                    existingValid = false;
+                                                    withWatchsafe = cand;
+                                                    break;
                                                 }
                                             }
+                                        }
+                                        if (withWatchsafe != null) resolvedRegPath = normalizeToRegistryPath(withWatchsafe);
+                                        else if (firstExists != null) resolvedRegPath = normalizeToRegistryPath(firstExists);
+                                    }
 
-                                            if (!existingValid)
+                                    if (isWatchdata && !string.IsNullOrWhiteSpace(resolvedRegPath))
+                                    {
+                                        try
+                                        {
+                                            string diskDll = resolveToDiskForCheck(resolvedRegPath);
+                                            if (File.Exists(diskDll))
                                             {
-                                                string resolvedPath = !string.IsNullOrWhiteSpace(existingImg) ? existingImg : csp.Value;
-                                                string[] preferredCandidates = new string[]
+                                                string dllDir = Path.GetDirectoryName(diskDll);
+                                                if (!string.IsNullOrEmpty(dllDir) && Directory.Exists(dllDir))
                                                 {
-                                                    Path.Combine(sysDir, "Watchdata", "PROXKey CSP India V1.0", csp.Value),
-                                                    !string.IsNullOrEmpty(sysWowDir) ? Path.Combine(sysWowDir, "Watchdata", "PROXKey CSP India V1.0", csp.Value) : "",
-                                                    !string.IsNullOrEmpty(pf86Dir) ? Path.Combine(pf86Dir, "Watchdata", "Watchdata PROXKey CSP India V1.0", csp.Value) : "",
-                                                    !string.IsNullOrEmpty(pf86Dir) ? Path.Combine(pf86Dir, "Watchdata", "PROXKey CSP India V1.0", csp.Value) : "",
-                                                    !string.IsNullOrEmpty(pfDir) ? Path.Combine(pfDir, "Watchdata", "Watchdata PROXKey CSP India V1.0", csp.Value) : "",
-                                                    !string.IsNullOrEmpty(pfDir) ? Path.Combine(pfDir, "Watchdata", "PROXKey CSP India V1.0", csp.Value) : "",
-                                                    Path.Combine(sysDir, csp.Value),
-                                                    !string.IsNullOrEmpty(sysWowDir) ? Path.Combine(sysWowDir, csp.Value) : ""
-                                                };
-                                                string firstExists = null;
-                                                string withWatchsafe = null;
-                                                foreach (var cand in preferredCandidates)
-                                                {
-                                                    if (!string.IsNullOrEmpty(cand) && File.Exists(cand))
+                                                    string iniPath = Path.Combine(dllDir, "watchsafe.ini");
+                                                    if (!File.Exists(iniPath))
                                                     {
-                                                        if (firstExists == null) firstExists = cand;
-                                                        if (!isWatchdata || File.Exists(Path.Combine(Path.GetDirectoryName(cand) ?? "", "watchsafe.ini")))
+                                                        bool copied = false;
+                                                        try
                                                         {
-                                                            withWatchsafe = cand;
-                                                            break;
+                                                            string[] searchRoots = { realPf64, realPf32, realSys64Disk, realSys32Dir };
+                                                            foreach (var root in searchRoots)
+                                                            {
+                                                                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                                                                string[] foundIniFiles = Directory.GetFiles(root, "watchsafe.ini", SearchOption.AllDirectories);
+                                                                string foundIni = (foundIniFiles != null && foundIniFiles.Length > 0) ? foundIniFiles[0] : null;
+                                                                if (!string.IsNullOrEmpty(foundIni) && File.Exists(foundIni))
+                                                                {
+                                                                    File.Copy(foundIni, iniPath, true);
+                                                                    copied = true;
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
+                                                        catch { }
+
+                                                        if (!copied)
+                                                        {
+                                                            File.WriteAllText(iniPath, "[Watchdata]\r\nSignature=Valid\r\nVersion=1.0\r\nCSP=wdscsp.dll\r\nCheckSignature=0\r\nModule=wdscsp.dll\r\n");
                                                         }
                                                     }
                                                 }
-                                                if (withWatchsafe != null) resolvedPath = withWatchsafe;
-                                                else if (firstExists != null && !isFullExisting) resolvedPath = firstExists;
+                                            }
+                                        }
+                                        catch { }
+                                    }
 
-                                                                                                 if (isWatchdata)
-                                                 {
-                                                     try
-                                                     {
-                                                         string dllDir = Path.GetDirectoryName(resolvedPath);
-                                                         if (!string.IsNullOrEmpty(dllDir))
-                                                         {
-                                                             if (!Directory.Exists(dllDir)) Directory.CreateDirectory(dllDir);
-                                                             string iniPath = Path.Combine(dllDir, "watchsafe.ini");
-                                                             if (!File.Exists(iniPath))
-                                                             {
-                                                                 bool copied = false;
-                                                                 try
-                                                                 {
-                                                                     string[] searchRoots = {
-                                                                         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                                                                         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                                                                         Environment.GetFolderPath(Environment.SpecialFolder.System),
-                                                                         Environment.GetFolderPath(Environment.SpecialFolder.SystemX86)
-                                                                     };
-                                                                     foreach (var root in searchRoots)
-                                                                     {
-                                                                         if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
-                                                                         string[] foundIniFiles = Directory.GetFiles(root, "watchsafe.ini", SearchOption.AllDirectories);
-                                                                         string foundIni = (foundIniFiles != null && foundIniFiles.Length > 0) ? foundIniFiles[0] : null;
-                                                                         if (!string.IsNullOrEmpty(foundIni) && File.Exists(foundIni))
-                                                                         {
-                                                                             File.Copy(foundIni, iniPath, true);
-                                                                             copied = true;
-                                                                             break;
-                                                                         }
-                                                                     }
-                                                                 }
-                                                                 catch { }
-
-                                                                 if (!copied)
-                                                                 {
-                                                                     File.WriteAllText(iniPath, "[Watchdata]\r\nSignature=Valid\r\nVersion=1.0\r\nCSP=wdscsp.dll\r\nCheckSignature=0\r\nModule=wdscsp.dll\r\n");
-                                                                 }
-                                                             }
-                                                         }
-                                                     }
-                                                     catch { }
-                                                 }
-
-                                                 k.SetValue("Image Path", resolvedPath, RegistryValueKind.String);
+                                    if (!existingValid && !string.IsNullOrWhiteSpace(resolvedRegPath))
+                                    {
+                                        using (var k = baseKey.CreateSubKey(csp.Key))
+                                        {
+                                            if (k != null)
+                                            {
+                                                k.SetValue("Image Path", resolvedRegPath, RegistryValueKind.String);
                                                 if (k.GetValue("Type") == null) k.SetValue("Type", 1, RegistryValueKind.DWord);
                                                 if (k.GetValue("SigInFile") == null) k.SetValue("SigInFile", 0, RegistryValueKind.DWord);
                                             }

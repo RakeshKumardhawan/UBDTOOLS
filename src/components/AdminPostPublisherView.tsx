@@ -198,39 +198,39 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
   const fillLatestR92Template = () => {
     setEditingPost(null);
     setTitle(
-      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R92): ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్, మినీ HUD & ఫాస్ట్ USB DSC టోకెన్ ఫిక్స్!'
+      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R93): ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్, 0xC0000225 DSC సైనింగ్ ఫిక్స్ & మినీ HUD!'
     );
     setCategory('Software Update');
     setImportance('High');
     setSendTelegram(true);
     setContent(
       [
-        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R92) కొత్త అప్‌డేట్ విడుదల చేయబడింది. ఆపరేటర్లకు సమయం ఆదా అయ్యేలా మరియు USB టోకెన్ లాక్ ఎర్రర్స్ రాకుండా ఈ క్రింది ప్రధాన మార్పులు చేయబడ్డాయి:',
+        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R93) కొత్త అప్‌డేట్ విడుదల చేయబడింది. ఆపరేటర్లకు సమయం ఆదా అయ్యేలా మరియు USB టోకెన్ సైనింగ్ ఎర్రర్స్ రాకుండా ఈ క్రింది ప్రధాన మార్పులు చేయబడ్డాయి:',
         '',
-        '1. 🌐 ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్ (No Edge Switch):',
+        '1. 🔧 USB DSC సైనింగ్ -1073741275 (0xC0000225) ఎర్రర్ పర్మనెంట్ ఫిక్స్:',
+        'ఇన్‌-యాప్ UBD బ్రౌజర్ 32-బిట్ IE5 మోడ్‌లో రన్ అయ్యేలా అప్‌గ్రేడ్ చేయబడింది, 32-బిట్/64-బిట్ CSP రిజిస్ట్రీ ఐసోలేషన్ మరియు ఆటోమేటిక్ Certificate Store రిపేర్ (v2.0.6.0) జతచేయబడ్డాయి.',
+        '',
+        '2. 🌐 ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్ (No Edge Switch):',
         'వేరే Microsoft Edge బ్రౌజర్‌కు వెళ్లకుండానే నేరుగా E-Vedhika యాప్ లోపల ఉన్న "UBD Live Browser" ట్యాబ్‌లోనే Telangana & AP UBD పోర్టల్స్ (IE5 Quirks Mode & ActiveX సపోర్ట్‌తో) ఓపెన్ అవుతాయి.',
         '',
-        '2. 🚦 మినీ ట్రాఫిక్ లైట్ HUD (Always-on-Top Mini Bar):',
+        '3. 🚦 మినీ ట్రాఫిక్ లైట్ HUD (Always-on-Top Mini Bar):',
         'స్క్రీన్ పైభాగంలో చిన్న ఫ్లోటింగ్ బార్ (SYS | DSC | UBD) ఉంటుంది. దీని నుండే ఒక్క క్లిక్‌తో 1-Click Fix లేదా UBD పోర్టల్‌ను వెంటనే ఓపెన్ చేయవచ్చు.',
         '',
-        '3. 🔐 ఆటోమేటిక్ Windows PIN ప్రాంప్ట్ ఫ్రంట్-బ్రింగర్:',
-        'UBD లో టోకెన్ రీడ్/సైన్ చేసేటప్పుడు Windows Security PIN బాక్స్ వెనుక దాగిపోకుండా ఆటోమేటిక్‌గా స్క్రీన్ ముందుకు వస్తుంది.',
-        '',
-        '4. 🛡️ WatchData ProxKey "Downloading Certificate" లాక్ ప్రివెన్షన్ & ఫాస్ట్ DSC రీడ్:',
-        'బ్యాక్‌గ్రౌండ్ గార్డియన్ అనవసరంగా USB టోకెన్‌ను రీసెట్ చేయకుండా నిరోధించబడింది. పాత Ghost సర్టిఫికేట్లు ఆటోమేటిక్‌గా క్లీన్ అవుతాయి మరియు INVALID TOKEN / టోకెన్ రీడింగ్ సమస్యలు తగ్గుతాయి.',
+        '4. 🔐 ఆటోమేటిక్ Windows PIN ప్రాంప్ట్ ఫ్రంట్-బ్రింగర్ & ProxKey గార్డ్:',
+        'UBD లో టోకెన్ రీడ్/సైన్ చేసేటప్పుడు Windows Security PIN బాక్స్ ఆటోమేటిక్‌గా స్క్రీన్ ముందుకు వస్తుంది మరియు బ్యాక్‌గ్రౌండ్ ProxKey "Downloading Certificate" లాక్‌లు తగ్గుతాయి.',
         '',
         '5. ⚡ జీరో-క్లిక్ ఆటో స్టార్టప్ & OTA అప్‌డేట్:',
-        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R92 అప్‌డేట్ అవుతుంది.'
+        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R93 అప్‌డేట్ అవుతుంది.'
       ].join('\n')
     );
     setIncludePoll(true);
-    setPollQuestion('కొత్త 2026.12.R92 (In-App UBD Browser & Mini HUD) అప్‌డేట్ మీకు ఎలా ఉపయోగపడుతోంది?');
+    setPollQuestion('కొత్త 2026.12.R93 (In-App UBD Browser & DSC Fix) అప్‌డేట్ మీకు ఎలా ఉపయోగపడుతోంది?');
     setPollOptions([
-      'సూపర్! చాలా ఈజీగా & ఫాస్ట్‌గా ఉంది',
-      'బాగుంది - DSC టోకెన్ సరిగా రీడ్ అవుతోంది',
+      'సూపర్! చాలా ఈజీగా & ఫాస్ట్‌గా సైన్ అవుతోంది',
+      'బాగుంది - DSC టోకెన్ సరిగా పని చేస్తోంది',
       'ఇంకా సహాయం కావాలి (Support Chat)'
     ]);
-    showInfo('v1.1.1 (Build 2026.12.R92) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
+    showInfo('v1.1.1 (Build 2026.12.R93) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
   };
 
   const startEditPost = (post: AdminPostItem) => {
@@ -569,7 +569,7 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-700" />
-                  <span>✨ R92 Update Post నింపండి (1-Click)</span>
+                  <span>✨ R93 Update Post నింపండి (1-Click)</span>
                 </button>
                 <span className="text-[11px] font-mono font-medium text-slate-500">
                   Target: Website + Polls + C# App

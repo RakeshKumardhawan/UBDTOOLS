@@ -22,9 +22,9 @@ test('demonstrates why 2026.12.R10 was rejected by legacy R2-R9 clients', () => 
   }
 });
 
-test('2026.12.R92 triggers OTA update on EVERY legacy build (R1-R10) and R91', () => {
+test('2026.12.R93 triggers OTA update on EVERY legacy build (R1-R10), R91 and R92', () => {
   const target = LOCAL_BUILD_VERSION;
-  assert.equal(target, '2026.12.R92');
+  assert.equal(target, '2026.12.R93');
 
   const allHistoricalBuilds = [
     '2026.11.11.R3',
@@ -41,6 +41,7 @@ test('2026.12.R92 triggers OTA update on EVERY legacy build (R1-R10) and R91', (
     '2026.12.R9',
     '2026.12.R10',
     '2026.12.R91',
+    '2026.12.R92',
   ];
 
   for (const oldBuild of allHistoricalBuilds) {
@@ -55,11 +56,11 @@ test('2026.12.R92 triggers OTA update on EVERY legacy build (R1-R10) and R91', (
   }
 
   assert.equal(compareResourceBuilds(target, target), 0);
-  assert.ok(compareResourceBuilds('2026.12.R93', target) > 0);
-  assert.ok(legacyOrdinalCompareResourceBuild('2026.12.R93', target) > 0);
+  assert.ok(compareResourceBuilds('2026.12.R94', target) > 0);
+  assert.ok(legacyOrdinalCompareResourceBuild('2026.12.R94', target) > 0);
 });
 
-test('all version manifests and C# source constants stay synced on v1.1.1 / 2026.12.R92', () => {
+test('all version manifests and C# source constants stay synced on v1.1.1 / 2026.12.R93', () => {
   const manifestPaths = [
     'public/version.json',
     'public/api/version.json',
@@ -70,9 +71,9 @@ test('all version manifests and C# source constants stay synced on v1.1.1 / 2026
     const data = JSON.parse(fs.readFileSync(p, 'utf8'));
     assert.equal(data.latestVersion, 'v1.1.1', `${p} latestVersion mismatch`);
     assert.equal(data.versionCode, 10101, `${p} versionCode mismatch`);
-    assert.equal(data.latestResourceBuild, '2026.12.R92', `${p} latestResourceBuild mismatch`);
-    assert.equal(data.resourceBuild, '2026.12.R92', `${p} resourceBuild mismatch`);
-    assert.equal(data.manifestVersion, '2026.12.R92', `${p} manifestVersion mismatch`);
+    assert.equal(data.latestResourceBuild, '2026.12.R93', `${p} latestResourceBuild mismatch`);
+    assert.equal(data.resourceBuild, '2026.12.R93', `${p} resourceBuild mismatch`);
+    assert.equal(data.manifestVersion, '2026.12.R93', `${p} manifestVersion mismatch`);
   }
 
   const csSource = fs.readFileSync(
@@ -80,5 +81,5 @@ test('all version manifests and C# source constants stay synced on v1.1.1 / 2026
     'utf8'
   );
   assert.match(csSource, /CurrentVersion\s*=\s*"v1\.1\.1"/);
-  assert.match(csSource, /CurrentResourceBuild\s*=\s*"2026\.12\.R92"/);
+  assert.match(csSource, /CurrentResourceBuild\s*=\s*"2026\.12\.R93"/);
 });

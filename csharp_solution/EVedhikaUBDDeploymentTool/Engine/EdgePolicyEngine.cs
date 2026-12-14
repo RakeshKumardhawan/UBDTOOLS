@@ -93,6 +93,27 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         hkcuKey.SetValue("EVedhikaUBDDeploymentTool.exe", 5000, RegistryValueKind.DWord);
                     }
                 }
+                string[] extraFeatures = new[]
+                {
+                    @"SOFTWARE\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_XMLHTTP",
+                    @"SOFTWARE\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_AJAX_CONNECTIONEVENTS"
+                };
+                foreach (var featPath in extraFeatures)
+                {
+                    try
+                    {
+                        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(featPath))
+                        {
+                            if (k != null)
+                            {
+                                if (!string.IsNullOrEmpty(exeName))
+                                    k.SetValue(exeName, 1, RegistryValueKind.DWord);
+                                k.SetValue("EVedhikaUBDDeploymentTool.exe", 1, RegistryValueKind.DWord);
+                            }
+                        }
+                    }
+                    catch { }
+                }
             }
             catch { }
         }

@@ -26,7 +26,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
     public static class UBDSigningFixEngine
     {
-        public const string TargetDllVersion = "2.0.5.0";
+        public const string TargetDllVersion = "2.0.6.0";
 
         [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -463,15 +463,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             string activeLiveSerial = "";
             try
             {
-                // Kill any stale competing certutil or stuck cmd processes left by third-party tools
-                try
-                {
-                    foreach (var p in Process.GetProcessesByName("certutil"))
-                    {
-                        try { p.Kill(); } catch { }
-                    }
-                }
-                catch { }
+                // Ensure SmartCard & Certificate Propagation services are running before inspecting store
 
                 string[] services = new string[] { "SCardSvr", "CertPropSvc" };
                 foreach (string svcName in services)
@@ -903,14 +895,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 logCallback?.Invoke("[INTEGRITY-CHECK] Verifying Sealed UBD Digital Signing Engine & Ghost-Cert Guard...");
 
-                if (!fileVer.StartsWith("2.0.5") && !productVer.StartsWith("2.0.5"))
+                if (!fileVer.StartsWith("2.0.6") && !productVer.StartsWith("2.0.6"))
                 {
                     logCallback?.Invoke("[SECURITY ALERT] Outdated or modified UBD signing component detected. Restoring clean E-Vedhika Signing Engine...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
 
-                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.5.0 vault
+                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.6.0 vault
                 string expectedUri = "file:///" + dllPath.Replace("\\", "/");
                 try
                 {
@@ -934,7 +926,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     string cb = serverKey.GetValue("CodeBase") as string ?? "";
                                     string asm = serverKey.GetValue("Assembly") as string ?? "";
                                     if (!string.Equals(cb, expectedUri, StringComparison.OrdinalIgnoreCase) ||
-                                        !asm.Contains("2.0.5.0") ||
+                                        !asm.Contains(TargetDllVersion) ||
                                         asm.Contains("2.0.0.0") ||
                                         cb.IndexOf("UBD_Settings", StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
@@ -1013,6 +1005,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string sourceCode = @"
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -1023,8 +1016,8 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-[assembly: AssemblyVersion(""2.0.5.0"")]
-[assembly: AssemblyFileVersion(""2.0.5.0"")]
+[assembly: AssemblyVersion(""2.0.6.0"")]
+[assembly: AssemblyFileVersion(""2.0.6.0"")]
 [assembly: ComVisible(true)]
 [assembly: SuppressIldasm()]
 [assembly: Obfuscation(Feature = ""all"", Exclude = false, StripAfterObfuscation = true)]
@@ -1388,90 +1381,177 @@ namespace SignatureDemoLib
             }
         }
 
-        private byte[] ComputeVerifiedCmsBytes(byte[] contentBytes, X509Certificate2 c, out X509Certificate2 usedCert, bool allowGracefulEmpty)
+        private static readonly Dictionary<string, DateTime> LastRepairAttemptUtc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        private static bool IsRecoverableKeyOrProviderError(Exception ex)
         {
-            if (contentBytes == null || contentBytes.Length == 0)
+            if (ex == null) return false;
+            try
             {
-                if (allowGracefulEmpty)
+                int hr = Marshal.GetHRForException(ex);
+                // STATUS_NOT_FOUND (0xC0000225), NTE_BAD_KEYSET (0x80090016), NTE_FAIL (0x80090020),
+                // NTE_BAD_KEY (0x80090003), NTE_BAD_ALGID (0x80090008), NTE_EXISTS (0x8009000F),
+                // NTE_PROV_TYPE_NOT_DEF (0x80090017), NTE_NO_KEY (0x8009000D), SCARD_W_RESET_CARD (0x80100068)
+                if (hr == unchecked((int)0xC0000225) ||
+                    hr == unchecked((int)0x80090016) ||
+                    hr == unchecked((int)0x80090020) ||
+                    hr == unchecked((int)0x80090003) ||
+                    hr == unchecked((int)0x80090008) ||
+                    hr == unchecked((int)0x8009000D) ||
+                    hr == unchecked((int)0x8009000F) ||
+                    hr == unchecked((int)0x80090017) ||
+                    hr == unchecked((int)0x80090019) ||
+                    hr == unchecked((int)0x80100068) ||
+                    hr == unchecked((int)0x8010006B))
                 {
-                    usedCert = c ?? cert;
-                    return new byte[0];
+                    return true;
                 }
-                throw new CryptographicException(""Cannot sign empty data payload."");
+            }
+            catch { }
+            return true;
+        }
+
+        private static void PreWarmInteractiveKeyHandle(X509Certificate2 c)
+        {
+            if (c == null || c.Handle == IntPtr.Zero) return;
+            IntPtr hKey = IntPtr.Zero;
+            uint keySpec = 0;
+            bool mustFree = false;
+            try
+            {
+                CryptAcquireCertificatePrivateKey(c.Handle, CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, IntPtr.Zero, out hKey, out keySpec, out mustFree);
+            }
+            catch { }
+            finally
+            {
+                if (mustFree && hKey != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (keySpec == CERT_NCRYPT_KEY_SPEC) NCryptFreeObject(hKey);
+                        else CryptReleaseContext(hKey, 0);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private static void TryRepairCertificateStoreLink(string serialNumber)
+        {
+            string norm = NormalizeSerial(serialNumber);
+            if (string.IsNullOrEmpty(norm)) return;
+
+            lock (LastRepairAttemptUtc)
+            {
+                DateTime prev;
+                if (LastRepairAttemptUtc.TryGetValue(norm, out prev) && (DateTime.UtcNow - prev).TotalSeconds < 8)
+                {
+                    return;
+                }
+                LastRepairAttemptUtc[norm] = DateTime.UtcNow;
             }
 
-            X509Certificate2 activeCert = c;
-            usedCert = activeCert;
-            Exception lastError = null;
+            try
+            {
+                string cleanSerial = (serialNumber ?? """").Replace("" "", """").Trim();
+                if (string.IsNullOrEmpty(cleanSerial)) cleanSerial = norm;
 
-            // Key-Adaptive Routing: choose highest-compatibility native hash OID order for this exact key
+                string[] repairArgsList = new string[]
+                {
+                    ""-repairstore -user my \"""" + cleanSerial + ""\"""",
+                    ""-repairstore my \"""" + cleanSerial + ""\""""
+                };
+
+                foreach (string args in repairArgsList)
+                {
+                    try
+                    {
+                        ProcessStartInfo psi = new ProcessStartInfo(""certutil.exe"", args)
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        };
+                        using (Process p = Process.Start(psi))
+                        {
+                            if (p != null) p.WaitForExit(4500);
+                        }
+                    }
+                    catch { }
+                }
+                System.Threading.Thread.Sleep(250);
+            }
+            catch { }
+        }
+
+        private byte[] TrySignAllTiersForCert(byte[] contentBytes, X509Certificate2 activeCert, out X509Certificate2 usedCert, out Exception primaryError, out bool userCancelled)
+        {
+            usedCert = activeCert;
+            primaryError = null;
+            userCancelled = false;
+            if (activeCert == null) return null;
+
+            uint keySpec = GetHardwareKeySpec(activeCert);
+            int keyBits = 2048;
+            try { keyBits = activeCert.PublicKey.Key.KeySize; } catch { }
+            string sigAlg = (activeCert.SignatureAlgorithm != null ? (activeCert.SignatureAlgorithm.FriendlyName ?? """") : """").ToUpperInvariant();
+
             string primaryNativeOid = OID_SHA256;
             string secondaryNativeOid = OID_SHA1;
             string tertiaryNativeOid = OID_SHA384;
-            if (activeCert != null)
-            {
-                uint keySpec = GetHardwareKeySpec(activeCert);
-                int keyBits = 2048;
-                try { keyBits = activeCert.PublicKey.Key.KeySize; } catch { }
-                string sigAlg = (activeCert.SignatureAlgorithm != null ? (activeCert.SignatureAlgorithm.FriendlyName ?? """") : """").ToUpperInvariant();
 
-                if (keyBits >= 3072 || sigAlg.Contains(""384""))
+            if (keyBits >= 3072 || sigAlg.Contains(""384""))
+            {
+                primaryNativeOid = OID_SHA384;
+                secondaryNativeOid = OID_SHA256;
+                tertiaryNativeOid = OID_SHA1;
+            }
+            else if ((keySpec == 1u || keySpec == 2u) && activeCert.NotBefore < new DateTime(2022, 9, 22) && !sigAlg.Contains(""256"") && !sigAlg.Contains(""384""))
+            {
+                primaryNativeOid = OID_SHA1;
+                secondaryNativeOid = OID_SHA256;
+                tertiaryNativeOid = OID_SHA384;
+            }
+
+            // Tier 1: Native Win32 CryptSignMessage with Key-Adaptive Primary OID
+            try
+            {
+                byte[] raw1 = SignWithNativeCryptSignMessage(contentBytes, activeCert, primaryNativeOid);
+                X509Certificate2 sc1;
+                if (VerifyEncodedCmsBasic(raw1, contentBytes, out sc1))
                 {
-                    primaryNativeOid = OID_SHA384;
-                    secondaryNativeOid = OID_SHA256;
-                    tertiaryNativeOid = OID_SHA1;
+                    usedCert = sc1 ?? activeCert;
+                    return raw1;
                 }
-                else if ((keySpec == 1u || keySpec == 2u) && activeCert.NotBefore < new DateTime(2022, 9, 22) && !sigAlg.Contains(""256"") && !sigAlg.Contains(""384""))
+            }
+            catch (Exception ex1)
+            {
+                primaryError = ex1;
+                if (IsUserCancelled(ex1))
                 {
-                    // Legacy pre-Sep-2022 FIPS 140-2 CSP key (SHA-1 primary, SHA-256 fallback)
-                    primaryNativeOid = OID_SHA1;
-                    secondaryNativeOid = OID_SHA256;
-                    tertiaryNativeOid = OID_SHA384;
+                    userCancelled = true;
+                    return null;
                 }
             }
 
-            // Tier 1: Native Win32 CryptSignMessage with Key-Adaptive Primary OID (CNG KSP + Type-24 / Legacy CSP)
-            if (activeCert != null)
+            // Tier 2: Native Win32 CryptSignMessage with Key-Adaptive Secondary OID
+            try
             {
-                try
+                byte[] raw2 = SignWithNativeCryptSignMessage(contentBytes, activeCert, secondaryNativeOid);
+                X509Certificate2 sc2;
+                if (VerifyEncodedCmsBasic(raw2, contentBytes, out sc2))
                 {
-                    byte[] raw1 = SignWithNativeCryptSignMessage(contentBytes, activeCert, primaryNativeOid);
-                    X509Certificate2 sc1;
-                    if (VerifyEncodedCmsBasic(raw1, contentBytes, out sc1))
-                    {
-                        usedCert = sc1 ?? activeCert;
-                        return raw1;
-                    }
+                    usedCert = sc2 ?? activeCert;
+                    return raw2;
                 }
-                catch (Exception ex1)
+            }
+            catch (Exception ex2)
+            {
+                if (primaryError == null) primaryError = ex2;
+                if (IsUserCancelled(ex2))
                 {
-                    lastError = ex1;
-                    if (IsUserCancelled(ex1))
-                    {
-                        if (allowGracefulEmpty) return new byte[0];
-                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", ex1);
-                    }
-                }
-
-                // Tier 2: Native Win32 CryptSignMessage with Key-Adaptive Secondary OID
-                try
-                {
-                    byte[] raw2 = SignWithNativeCryptSignMessage(contentBytes, activeCert, secondaryNativeOid);
-                    X509Certificate2 sc2;
-                    if (VerifyEncodedCmsBasic(raw2, contentBytes, out sc2))
-                    {
-                        usedCert = sc2 ?? activeCert;
-                        return raw2;
-                    }
-                }
-                catch (Exception ex2)
-                {
-                    lastError = ex2;
-                    if (IsUserCancelled(ex2))
-                    {
-                        if (allowGracefulEmpty) return new byte[0];
-                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", ex2);
-                    }
+                    userCancelled = true;
+                    return null;
                 }
             }
 
@@ -1491,15 +1571,15 @@ namespace SignatureDemoLib
             }
             catch (Exception ex3)
             {
-                lastError = ex3;
+                if (primaryError == null) primaryError = ex3;
                 if (IsUserCancelled(ex3))
                 {
-                    if (allowGracefulEmpty) return new byte[0];
-                    throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", ex3);
+                    userCancelled = true;
+                    return null;
                 }
             }
 
-            // Tier 4: .NET SignedCms with SHA-1 (Exact original NIC SignatureDemoLib behavior)
+            // Tier 4: .NET SignedCms with SHA-1
             try
             {
                 ContentInfo ci4 = new ContentInfo(contentBytes);
@@ -1515,16 +1595,17 @@ namespace SignatureDemoLib
             }
             catch (Exception ex4)
             {
-                lastError = ex4;
+                if (primaryError == null) primaryError = ex4;
                 if (IsUserCancelled(ex4))
                 {
-                    if (allowGracefulEmpty) return new byte[0];
-                    throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", ex4);
+                    userCancelled = true;
+                    return null;
                 }
             }
 
-            // Tier 5: Native Win32 CryptSignMessage with Key-Adaptive Tertiary OID (SHA-384 / SHA-1 fallback)
-            if (activeCert != null)
+            // Tier 5: Native Win32 CryptSignMessage with Tertiary OID (only probe SHA-384 when CNG KSP or >=3072-bit, and NEVER overwrite primaryError!)
+            bool allowTertiary = (tertiaryNativeOid != OID_SHA384) || keyBits >= 3072 || sigAlg.Contains(""384"") || keySpec == CERT_NCRYPT_KEY_SPEC;
+            if (allowTertiary)
             {
                 try
                 {
@@ -1538,8 +1619,135 @@ namespace SignatureDemoLib
                 }
                 catch (Exception ex5)
                 {
-                    lastError = ex5;
+                    if (primaryError == null) primaryError = ex5;
+                    if (IsUserCancelled(ex5))
+                    {
+                        userCancelled = true;
+                        return null;
+                    }
                 }
+            }
+
+            return null;
+        }
+
+        private byte[] ComputeVerifiedCmsBytes(byte[] contentBytes, X509Certificate2 c, out X509Certificate2 usedCert, bool allowGracefulEmpty)
+        {
+            if (contentBytes == null || contentBytes.Length == 0)
+            {
+                if (allowGracefulEmpty)
+                {
+                    usedCert = c ?? cert;
+                    return new byte[0];
+                }
+                throw new CryptographicException(""Cannot sign empty data payload."");
+            }
+
+            X509Certificate2 activeCert = c;
+            usedCert = activeCert;
+            Exception lastError = null;
+            bool userCancelled = false;
+
+            if (activeCert != null)
+            {
+                byte[] signedOk = TrySignAllTiersForCert(contentBytes, activeCert, out usedCert, out lastError, out userCancelled);
+                if (signedOk != null) return signedOk;
+                if (userCancelled)
+                {
+                    if (allowGracefulEmpty) return new byte[0];
+                    throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", lastError);
+                }
+
+                // Attempt alternative store copies with same serial before triggering hardware store repair
+                string targetSerial = activeCert.SerialNumber ?? """";
+                string triedThumbprint = activeCert.Thumbprint ?? """";
+                if (!string.IsNullOrEmpty(targetSerial))
+                {
+                    List<X509Certificate2> altCerts = FindAllCertificatesBySerial(targetSerial);
+                    foreach (X509Certificate2 alt in altCerts)
+                    {
+                        if (alt == null) continue;
+                        if (!string.IsNullOrEmpty(triedThumbprint) && string.Equals(alt.Thumbprint ?? """", triedThumbprint, StringComparison.OrdinalIgnoreCase)) continue;
+                        Exception altErr;
+                        bool altCancel;
+                        X509Certificate2 altUsed;
+                        byte[] altSigned = TrySignAllTiersForCert(contentBytes, alt, out altUsed, out altErr, out altCancel);
+                        if (altSigned != null)
+                        {
+                            usedCert = altUsed ?? alt;
+                            cert = usedCert;
+                            return altSigned;
+                        }
+                        if (altCancel)
+                        {
+                            if (allowGracefulEmpty) return new byte[0];
+                            throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", altErr);
+                        }
+                    }
+                }
+
+                // Recover from STATUS_NOT_FOUND (0xC0000225) / stale KSP-CSP key container bindings using interactive pre-warm + certutil -repairstore + fresh reload
+                if (!allowGracefulEmpty && IsRecoverableKeyOrProviderError(lastError))
+                {
+                    PreWarmInteractiveKeyHandle(activeCert);
+                    Exception warmErr;
+                    bool warmCancel;
+                    X509Certificate2 warmUsed;
+                    byte[] warmSigned = TrySignAllTiersForCert(contentBytes, activeCert, out warmUsed, out warmErr, out warmCancel);
+                    if (warmSigned != null)
+                    {
+                        usedCert = warmUsed ?? activeCert;
+                        cert = usedCert;
+                        return warmSigned;
+                    }
+                    if (warmCancel)
+                    {
+                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", warmErr);
+                    }
+
+                    if (!string.IsNullOrEmpty(targetSerial))
+                    {
+                        TryRepairCertificateStoreLink(targetSerial);
+                        List<X509Certificate2> freshCerts = FindAllCertificatesBySerial(targetSerial);
+                        foreach (X509Certificate2 fc in freshCerts)
+                        {
+                            if (fc == null) continue;
+                            Exception fcErr;
+                            bool fcCancel;
+                            X509Certificate2 fcUsed;
+                            byte[] fcSigned = TrySignAllTiersForCert(contentBytes, fc, out fcUsed, out fcErr, out fcCancel);
+                            if (fcSigned != null)
+                            {
+                                usedCert = fcUsed ?? fc;
+                                cert = usedCert;
+                                return fcSigned;
+                            }
+                            if (fcCancel)
+                            {
+                                throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", fcErr);
+                            }
+                            if (fcErr != null && lastError == null) lastError = fcErr;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                // Fallback .NET SignedCms if no activeCert provided
+                try
+                {
+                    ContentInfo ci3 = new ContentInfo(contentBytes);
+                    SignedCms cms3 = new SignedCms(ci3);
+                    cms3.ComputeSignature(CreateSigner(null, true), false);
+                    byte[] raw3 = cms3.Encode();
+                    X509Certificate2 sc3;
+                    if (VerifyEncodedCmsBasic(raw3, contentBytes, out sc3))
+                    {
+                        usedCert = sc3;
+                        return raw3;
+                    }
+                }
+                catch (Exception ex) { lastError = ex; }
             }
 
             // For FetchCertDetails (Read Token / Deactivation lookup), return gracefully so [object Error] never fires
@@ -1993,6 +2201,33 @@ namespace SignatureDemoLib
         {
             try
             {
+                bool needsCleanup = false;
+                X509Store roStore = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+                roStore.Open(OpenFlags.ReadOnly);
+                try
+                {
+                    int liveSigningCount = 0;
+                    foreach (X509Certificate2 c in roStore.Certificates)
+                    {
+                        if (!c.HasPrivateKey || IsInternalNonDscCert(c)) continue;
+                        if (!IsSigningCertificate(c))
+                        {
+                            needsCleanup = true;
+                            continue;
+                        }
+                        if (c.NotAfter < DateTime.Now)
+                        {
+                            needsCleanup = true;
+                            continue;
+                        }
+                        if (IsLiveHardwareKeyPresent(c)) liveSigningCount++;
+                    }
+                    if (!needsCleanup && liveSigningCount > 0) return;
+                }
+                finally { roStore.Close(); }
+
+                if (!needsCleanup) return;
+
                 X509Store store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
                 store.Open(OpenFlags.ReadWrite);
                 try
@@ -2010,13 +2245,13 @@ namespace SignatureDemoLib
                             continue;
                         }
                         if (isLive && c.NotAfter >= DateTime.Now) liveSigningCount++;
-                        else if (!isLive) toRemove.Add(c);
+                        else if (!isLive && c.NotAfter < DateTime.Now) toRemove.Add(c);
                     }
                     foreach (X509Certificate2 rem in toRemove)
                     {
                         try
                         {
-                            if (!IsSigningCertificate(rem) || liveSigningCount > 0 || rem.NotAfter < DateTime.Now)
+                            if (!IsSigningCertificate(rem) || (rem.NotAfter < DateTime.Now && liveSigningCount > 0))
                             {
                                 store.Remove(rem);
                             }
@@ -2128,19 +2363,19 @@ namespace SignatureDemoLib
             return false;
         }
 
-        private X509Certificate2 FindCertificateBySerialOnly(string serialNumber)
+        private static List<X509Certificate2> FindAllCertificatesBySerial(string serialNumber)
         {
-            if (IsEmptySerial(serialNumber)) return null;
-            AutoCleanStoreGhostAndEncryptionCertificates();
+            List<X509Certificate2> results = new List<X509Certificate2>();
+            if (IsEmptySerial(serialNumber)) return results;
 
             string cleanRaw = serialNumber.Replace("" "", """").Trim();
             string normTarget = NormalizeSerial(serialNumber);
             string revTarget = ReverseHexBytePairs(serialNumber);
             string decHexTarget = DecimalStringToHex(cleanRaw);
 
-            X509Certificate2 bestLiveSigningMatch = null;
-            X509Certificate2 bestSigningMatch = null;
-            X509Certificate2 fallbackMatch = null;
+            List<X509Certificate2> liveValid = new List<X509Certificate2>();
+            List<X509Certificate2> otherSigning = new List<X509Certificate2>();
+            List<X509Certificate2> fallbacks = new List<X509Certificate2>();
 
             StoreLocation[] locations = new StoreLocation[] { StoreLocation.CurrentUser, StoreLocation.LocalMachine };
             foreach (StoreLocation loc in locations)
@@ -2156,21 +2391,14 @@ namespace SignatureDemoLib
                             if (!SerialMatches(c, cleanRaw, normTarget, revTarget, decHexTarget)) continue;
                             if (c.HasPrivateKey && IsSigningCertificate(c))
                             {
-                                if (IsLiveHardwareKeyPresent(c))
-                                {
-                                    if (bestLiveSigningMatch == null || c.NotAfter > bestLiveSigningMatch.NotAfter)
-                                    {
-                                        bestLiveSigningMatch = c;
-                                    }
-                                }
-                                if (bestSigningMatch == null || c.NotAfter > bestSigningMatch.NotAfter)
-                                {
-                                    bestSigningMatch = c;
-                                }
+                                if (c.NotAfter >= DateTime.Now && IsLiveHardwareKeyPresent(c))
+                                    liveValid.Add(c);
+                                else
+                                    otherSigning.Add(c);
                             }
-                            else if (fallbackMatch == null)
+                            else
                             {
-                                fallbackMatch = c;
+                                fallbacks.Add(c);
                             }
                         }
                     }
@@ -2178,26 +2406,37 @@ namespace SignatureDemoLib
                 }
                 catch { }
             }
-            return bestLiveSigningMatch ?? bestSigningMatch ?? fallbackMatch;
+
+            liveValid.Sort((a, b) => DateTime.Compare(b.NotAfter, a.NotAfter));
+            otherSigning.Sort((a, b) => DateTime.Compare(b.NotAfter, a.NotAfter));
+            results.AddRange(liveValid);
+            results.AddRange(otherSigning);
+            results.AddRange(fallbacks);
+            return results;
+        }
+
+        private X509Certificate2 FindCertificateBySerialOnly(string serialNumber)
+        {
+            List<X509Certificate2> all = FindAllCertificatesBySerial(serialNumber);
+            return all.Count > 0 ? all[0] : null;
         }
 
         private X509Certificate2 ResolveCertificateForSigning(string serialNumber)
         {
-            AutoCleanStoreGhostAndEncryptionCertificates();
-
             if (!IsEmptySerial(serialNumber))
             {
-                string normTarget = NormalizeSerial(serialNumber);
-                if (cert != null && cert.HasPrivateKey && IsSigningCertificate(cert) && NormalizeSerial(cert.SerialNumber) == normTarget)
-                {
-                    return cert;
-                }
-
+                // Always prioritize a fresh store lookup so container handles are never stale after CertPropSvc/token reload
                 X509Certificate2 exact = FindCertificateBySerialOnly(serialNumber);
                 if (exact != null)
                 {
                     cert = exact;
                     return exact;
+                }
+
+                string normTarget = NormalizeSerial(serialNumber);
+                if (cert != null && cert.HasPrivateKey && IsSigningCertificate(cert) && NormalizeSerial(cert.SerialNumber) == normTarget)
+                {
+                    return cert;
                 }
 
                 // If only 1 live physical USB DSC Signing Certificate is plugged in, auto-select it seamlessly
@@ -2475,7 +2714,7 @@ namespace SignatureDemoLib
                         if (inproc != null)
                         {
                             // Remove stale older version subkeys so mscoree.dll always binds to current compiled version
-                            string[] oldVers = new string[] { "1.0.0.0", "2.0.0.0", "2.0.1.0", "2.0.2.0", "2.0.3.0", "2.0.4.0" };
+                            string[] oldVers = new string[] { "1.0.0.0", "2.0.0.0", "2.0.1.0", "2.0.2.0", "2.0.3.0", "2.0.4.0", "2.0.5.0" };
                             foreach (string ov in oldVers)
                             {
                                 if (!string.Equals(ov, assemblyVersion, StringComparison.OrdinalIgnoreCase))

@@ -71,7 +71,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     spooler.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
                 }
 
-                string spoolPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"System32\spool\PRINTERS");
+                string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                string spoolSub = (Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess)
+                    ? @"Sysnative\spool\PRINTERS"
+                    : @"System32\spool\PRINTERS";
+                string spoolPath = Path.Combine(winDir, spoolSub);
                 if (logCallback != null) logCallback(string.Format("Clearing stuck print jobs in {0}...", spoolPath));
                 if (Directory.Exists(spoolPath))
                 {

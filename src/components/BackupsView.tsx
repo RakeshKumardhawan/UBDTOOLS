@@ -105,7 +105,7 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
     latestVersion: 'v1.1.1',
     versionCode: 10101,
     downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
-    releaseNotes: 'Enterprise v1.1.1 (Resource Build 2026.12.R92) with In-App UBD Live Browser, Mini HUD & Auto-PIN Focus.',
+    releaseNotes: 'Enterprise v1.1.1 (Resource Build 2026.12.R93) with 32-bit In-App UBD Live Browser, 0xC0000225 DSC Signing Fix & Mini HUD.',
     executableName: 'EVedhika_Setup_v1.1.1.exe',
     telemetryRelayUrl: ''
   });
