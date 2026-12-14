@@ -26,7 +26,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
     public static class UBDSigningFixEngine
     {
-        public const string TargetDllVersion = "2.0.6.0";
+        public const string TargetDllVersion = "2.0.7.0";
 
         [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -895,14 +895,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 logCallback?.Invoke("[INTEGRITY-CHECK] Verifying Sealed UBD Digital Signing Engine & Ghost-Cert Guard...");
 
-                if (!fileVer.StartsWith("2.0.6") && !productVer.StartsWith("2.0.6"))
+                if (!fileVer.StartsWith("2.0.7") && !productVer.StartsWith("2.0.7"))
                 {
                     logCallback?.Invoke("[SECURITY ALERT] Outdated or modified UBD signing component detected. Restoring clean E-Vedhika Signing Engine...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
 
-                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.6.0 vault
+                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.7.0 vault
                 string expectedUri = "file:///" + dllPath.Replace("\\", "/");
                 try
                 {
@@ -1016,8 +1016,8 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-[assembly: AssemblyVersion(""2.0.6.0"")]
-[assembly: AssemblyFileVersion(""2.0.6.0"")]
+[assembly: AssemblyVersion(""2.0.7.0"")]
+[assembly: AssemblyFileVersion(""2.0.7.0"")]
 [assembly: ComVisible(true)]
 [assembly: SuppressIldasm()]
 [assembly: Obfuscation(Feature = ""all"", Exclude = false, StripAfterObfuscation = true)]
@@ -1063,6 +1063,20 @@ namespace SignatureDemoLib
         private const uint CRYPT_ACQUIRE_SILENT_FLAG = 0x00000040;
         private const uint CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG = 0x00010000;
         private const uint CERT_NCRYPT_KEY_SPEC = 0xFFFFFFFF;
+        private const uint CERT_KEY_PROV_INFO_PROP_ID = 2;
+        private const uint AT_KEYEXCHANGE = 1;
+        private const uint AT_SIGNATURE = 2;
+        private const uint PROV_RSA_FULL = 1;
+        private const uint PROV_RSA_AES = 24;
+        private const uint CRYPT_VERIFYCONTEXT = 0xF0000000;
+        private const uint PP_ENUMCONTAINERS = 2;
+        private const uint CRYPT_FIRST = 1;
+        private const uint CRYPT_NEXT = 2;
+        private const uint PUBLICKEYBLOB = 6;
+        private const uint CALG_SHA1 = 0x00008004;
+        private const uint CALG_SHA_256 = 0x0000800C;
+        private const uint HP_HASHVAL = 0x0002;
+        private const uint NCRYPT_PAD_PKCS1_FLAG = 0x00000002;
 
         // XOR-Sealed Proprietary Algorithm & Path Vault (Never stored as plain-text strings in binary)
         private static string UnsealVaultKey(int[] vaultBytes, int k)
@@ -1112,6 +1126,40 @@ namespace SignatureDemoLib
             public uint dwInnerContentType;
         }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct CRYPT_KEY_PROV_INFO
+        {
+            public string pwszContainerName;
+            public string pwszProvName;
+            public uint dwProvType;
+            public uint dwFlags;
+            public uint cProvParam;
+            public IntPtr rgProvParam;
+            public uint dwKeySpec;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct NCryptProviderName
+        {
+            public string pszName;
+            public string pszComment;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct NCryptKeyName
+        {
+            public string pszName;
+            public string pszAlgid;
+            public uint dwLegacyKeySpec;
+            public uint dwFlags;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct BCRYPT_PKCS1_PADDING_INFO
+        {
+            public string pszAlgId;
+        }
+
         [DllImport(""crypt32.dll"", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern bool CryptSignMessage(
             ref CRYPT_SIGN_MESSAGE_PARA pSignPara,
@@ -1132,12 +1180,178 @@ namespace SignatureDemoLib
             out uint pdwKeySpec,
             [MarshalAs(UnmanagedType.Bool)] out bool pfCallerFreeProvOrNCryptKey);
 
+        [DllImport(""crypt32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CertGetCertificateContextProperty(
+            IntPtr pCertContext,
+            uint dwPropId,
+            IntPtr pvData,
+            ref uint pcbData);
+
+        [DllImport(""crypt32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CertSetCertificateContextProperty(
+            IntPtr pCertContext,
+            uint dwPropId,
+            uint dwFlags,
+            ref CRYPT_KEY_PROV_INFO pvData);
+
+        [DllImport(""advapi32.dll"", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptEnumProviders(
+            uint dwIndex,
+            IntPtr pdwReserved,
+            uint dwFlags,
+            out uint pdwProvType,
+            byte[] pszProvName,
+            ref uint pcbProvName);
+
+        [DllImport(""advapi32.dll"", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptAcquireContext(
+            out IntPtr phProv,
+            string pszContainer,
+            string pszProvider,
+            uint dwProvType,
+            uint dwFlags);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptGetProvParam(
+            IntPtr hProv,
+            uint dwParam,
+            byte[] pbData,
+            ref uint pdwDataLen,
+            uint dwFlags);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptGetUserKey(
+            IntPtr hProv,
+            uint dwKeySpec,
+            out IntPtr phUserKey);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptExportKey(
+            IntPtr hKey,
+            IntPtr hExpKey,
+            uint dwBlobType,
+            uint dwFlags,
+            byte[] pbData,
+            ref uint pdwDataLen);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptDestroyKey(IntPtr hKey);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptCreateHash(
+            IntPtr hProv,
+            uint Algid,
+            IntPtr hKey,
+            uint dwFlags,
+            out IntPtr phHash);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptHashData(
+            IntPtr hHash,
+            byte[] pbData,
+            uint dwDataLen,
+            uint dwFlags);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptSetHashParam(
+            IntPtr hHash,
+            uint dwParam,
+            byte[] pbData,
+            uint dwFlags);
+
+        [DllImport(""advapi32.dll"", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptSignHash(
+            IntPtr hHash,
+            uint dwKeySpec,
+            string szDescription,
+            uint dwFlags,
+            byte[] pbSignature,
+            ref uint pdwSigLen);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptDestroyHash(IntPtr hHash);
+
         [DllImport(""advapi32.dll"", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool CryptReleaseContext(IntPtr hProv, uint dwFlags);
 
         [DllImport(""ncrypt.dll"", SetLastError = true)]
         private static extern int NCryptFreeObject(IntPtr hObject);
+
+        [DllImport(""ncrypt.dll"")]
+        private static extern int NCryptFreeBuffer(IntPtr pvInput);
+
+        [DllImport(""ncrypt.dll"")]
+        private static extern int NCryptEnumStorageProviders(
+            out uint pdwProviderCount,
+            out IntPtr ppProviderList,
+            uint dwFlags);
+
+        [DllImport(""ncrypt.dll"", CharSet = CharSet.Unicode)]
+        private static extern int NCryptOpenStorageProvider(
+            out IntPtr phProvider,
+            string pszProviderName,
+            uint dwFlags);
+
+        [DllImport(""ncrypt.dll"", CharSet = CharSet.Unicode)]
+        private static extern int NCryptEnumKeys(
+            IntPtr hProvider,
+            string pszScope,
+            out IntPtr ppKeyName,
+            ref IntPtr ppEnumState,
+            uint dwFlags);
+
+        [DllImport(""ncrypt.dll"", CharSet = CharSet.Unicode)]
+        private static extern int NCryptOpenKey(
+            IntPtr hProvider,
+            out IntPtr phKey,
+            string pszKeyName,
+            uint dwLegacyKeySpec,
+            uint dwFlags);
+
+        [DllImport(""ncrypt.dll"", CharSet = CharSet.Unicode)]
+        private static extern int NCryptExportKey(
+            IntPtr hKey,
+            IntPtr hExportKey,
+            string pszBlobType,
+            IntPtr pParameterList,
+            byte[] pbOutput,
+            uint cbOutput,
+            out uint pcbResult,
+            uint dwFlags);
+
+        [DllImport(""ncrypt.dll"")]
+        private static extern int NCryptSignHash(
+            IntPtr hKey,
+            ref BCRYPT_PKCS1_PADDING_INFO pPaddingInfo,
+            byte[] pbHashValue,
+            uint cbHashValue,
+            byte[] pbSignature,
+            uint cbSignature,
+            out uint pcbResult,
+            uint dwFlags);
+
+        [DllImport(""winscard.dll"", CharSet = CharSet.Unicode)]
+        private static extern int SCardEstablishContext(uint dwScope, IntPtr pvReserved1, IntPtr pvReserved2, out IntPtr phContext);
+
+        [DllImport(""winscard.dll"", CharSet = CharSet.Unicode)]
+        private static extern int SCardListReaders(IntPtr hContext, string mszGroups, char[] mszReaders, ref int pcchReaders);
+
+        [DllImport(""winscard.dll"")]
+        private static extern int SCardReleaseContext(IntPtr hContext);
 
         private byte[] hashedData = new byte[0];
         private string[] hashDataListString;
@@ -1411,17 +1625,17 @@ namespace SignatureDemoLib
             return true;
         }
 
-        private static void PreWarmInteractiveKeyHandle(X509Certificate2 c)
+        private static bool PreWarmInteractiveKeyHandle(X509Certificate2 c)
         {
-            if (c == null || c.Handle == IntPtr.Zero) return;
+            if (c == null || c.Handle == IntPtr.Zero) return false;
             IntPtr hKey = IntPtr.Zero;
             uint keySpec = 0;
             bool mustFree = false;
             try
             {
-                CryptAcquireCertificatePrivateKey(c.Handle, CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, IntPtr.Zero, out hKey, out keySpec, out mustFree);
+                return CryptAcquireCertificatePrivateKey(c.Handle, CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, IntPtr.Zero, out hKey, out keySpec, out mustFree);
             }
-            catch { }
+            catch { return false; }
             finally
             {
                 if (mustFree && hKey != IntPtr.Zero)
@@ -1484,7 +1698,1070 @@ namespace SignatureDemoLib
             catch { }
         }
 
-        private byte[] TrySignAllTiersForCert(byte[] contentBytes, X509Certificate2 activeCert, out X509Certificate2 usedCert, out Exception primaryError, out bool userCancelled)
+        private static string ListSmartCardReadersShort()
+        {
+            IntPtr hCtx = IntPtr.Zero;
+            try
+            {
+                int rc = SCardEstablishContext(0, IntPtr.Zero, IntPtr.Zero, out hCtx);
+                if (rc != 0) rc = SCardEstablishContext(2, IntPtr.Zero, IntPtr.Zero, out hCtx);
+                if (rc != 0 || hCtx == IntPtr.Zero) return ""none"";
+                char[] buf = new char[2048];
+                int len = buf.Length;
+                rc = SCardListReaders(hCtx, null, buf, ref len);
+                if (rc == 0 && len > 0)
+                {
+                    string raw = new string(buf, 0, Math.Min(len, buf.Length));
+                    string[] parts = raw.Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length > 0) return string.Join(""; "", parts);
+                }
+            }
+            catch { }
+            finally
+            {
+                if (hCtx != IntPtr.Zero) { try { SCardReleaseContext(hCtx); } catch { } }
+            }
+            return ""none"";
+        }
+
+        private static bool TryReadCertKeyProvInfo(IntPtr certHandle, out string container, out string provName, out uint provType, out uint keySpec, out uint flags)
+        {
+            container = """";
+            provName = """";
+            provType = 0;
+            keySpec = 0;
+            flags = 0;
+            if (certHandle == IntPtr.Zero) return false;
+            IntPtr buf = IntPtr.Zero;
+            try
+            {
+                uint cb = 0;
+                CertGetCertificateContextProperty(certHandle, CERT_KEY_PROV_INFO_PROP_ID, IntPtr.Zero, ref cb);
+                if (cb == 0 || cb > 65536) return false;
+                buf = Marshal.AllocHGlobal((int)cb);
+                if (!CertGetCertificateContextProperty(certHandle, CERT_KEY_PROV_INFO_PROP_ID, buf, ref cb)) return false;
+                CRYPT_KEY_PROV_INFO info = (CRYPT_KEY_PROV_INFO)Marshal.PtrToStructure(buf, typeof(CRYPT_KEY_PROV_INFO));
+                container = info.pwszContainerName ?? """";
+                provName = info.pwszProvName ?? """";
+                provType = info.dwProvType;
+                keySpec = info.dwKeySpec;
+                flags = info.dwFlags;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (buf != IntPtr.Zero) Marshal.FreeHGlobal(buf);
+            }
+        }
+
+        private static bool TryWriteCertKeyProvInfo(IntPtr certHandle, string container, string provName, uint provType, uint keySpec)
+        {
+            if (certHandle == IntPtr.Zero || string.IsNullOrEmpty(provName)) return false;
+            try
+            {
+                CRYPT_KEY_PROV_INFO info = new CRYPT_KEY_PROV_INFO();
+                info.pwszContainerName = container;
+                info.pwszProvName = provName;
+                info.dwProvType = provType;
+                info.dwFlags = 0;
+                info.cProvParam = 0;
+                info.rgProvParam = IntPtr.Zero;
+                info.dwKeySpec = keySpec;
+                return CertSetCertificateContextProperty(certHandle, CERT_KEY_PROV_INFO_PROP_ID, 0, ref info);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void PersistWorkingProvInfoToStore(string thumbprint, string container, string provName, uint provType, uint keySpec)
+        {
+            if (string.IsNullOrEmpty(thumbprint) || string.IsNullOrEmpty(provName)) return;
+            try
+            {
+                X509Store store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+                store.Open(OpenFlags.ReadWrite);
+                try
+                {
+                    foreach (X509Certificate2 c in store.Certificates)
+                    {
+                        if (string.Equals(c.Thumbprint ?? """", thumbprint, StringComparison.OrdinalIgnoreCase))
+                        {
+                            TryWriteCertKeyProvInfo(c.Handle, container, provName, provType, keySpec);
+                            break;
+                        }
+                    }
+                }
+                finally { store.Close(); }
+            }
+            catch { }
+        }
+
+        private static byte[] TrimLeadingZeros(byte[] data)
+        {
+            if (data == null || data.Length == 0) return new byte[0];
+            int idx = 0;
+            while (idx < data.Length && data[idx] == 0x00) idx++;
+            if (idx == 0) return data;
+            if (idx >= data.Length) return new byte[] { 0x00 };
+            byte[] res = new byte[data.Length - idx];
+            Buffer.BlockCopy(data, idx, res, 0, res.Length);
+            return res;
+        }
+
+        private static int ReadDerLength(byte[] data, ref int offset)
+        {
+            if (offset >= data.Length) return -1;
+            byte first = data[offset++];
+            if ((first & 0x80) == 0) return first;
+            int count = first & 0x7F;
+            if (count == 0 || count > 4 || offset + count > data.Length) return -1;
+            int len = 0;
+            for (int i = 0; i < count; i++)
+            {
+                len = (len << 8) | data[offset++];
+            }
+            return len;
+        }
+
+        private static byte[] ExtractRsaModulusFromCert(X509Certificate2 c)
+        {
+            if (c == null) return null;
+            try
+            {
+                byte[] der = c.GetPublicKey();
+                if (der != null && der.Length > 10 && der[0] == 0x30)
+                {
+                    int off = 1;
+                    int seqLen = ReadDerLength(der, ref off);
+                    if (seqLen > 0 && off < der.Length && der[off] == 0x02)
+                    {
+                        off++;
+                        int modLen = ReadDerLength(der, ref off);
+                        if (modLen >= 64 && off + modLen <= der.Length)
+                        {
+                            byte[] rawMod = new byte[modLen];
+                            Buffer.BlockCopy(der, off, rawMod, 0, modLen);
+                            return TrimLeadingZeros(rawMod);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                RSACryptoServiceProvider rsa = c.PublicKey.Key as RSACryptoServiceProvider;
+                if (rsa != null)
+                {
+                    RSAParameters p = rsa.ExportParameters(false);
+                    if (p.Modulus != null && p.Modulus.Length >= 64) return TrimLeadingZeros(p.Modulus);
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static byte[] ExtractModulusFromCapiPublicBlob(byte[] blob)
+        {
+            if (blob == null || blob.Length < 84) return null;
+            try
+            {
+                uint magic = BitConverter.ToUInt32(blob, 8);
+                if (magic != 0x31415352) return null; // RSA1
+                uint bitlen = BitConverter.ToUInt32(blob, 12);
+                int modLen = (int)(bitlen / 8);
+                if (modLen < 64 || 20 + modLen > blob.Length) return null;
+                byte[] mod = new byte[modLen];
+                Buffer.BlockCopy(blob, 20, mod, 0, modLen);
+                Array.Reverse(mod);
+                return TrimLeadingZeros(mod);
+            }
+            catch { return null; }
+        }
+
+        private static byte[] ExtractModulusFromCngPublicBlob(byte[] blob)
+        {
+            if (blob == null || blob.Length < 88) return null;
+            try
+            {
+                uint magic = BitConverter.ToUInt32(blob, 0);
+                if (magic != 0x31415352) return null; // RSA1
+                int cbPubExp = BitConverter.ToInt32(blob, 8);
+                int cbModulus = BitConverter.ToInt32(blob, 12);
+                int modOff = 24 + cbPubExp;
+                if (cbPubExp < 0 || cbModulus < 64 || modOff + cbModulus > blob.Length) return null;
+                byte[] mod = new byte[cbModulus];
+                Buffer.BlockCopy(blob, modOff, mod, 0, cbModulus);
+                return TrimLeadingZeros(mod);
+            }
+            catch { return null; }
+        }
+
+        // Pure managed ASN.1 DER CMS/PKCS#7 helpers
+        private static byte[] DerLengthBytes(int length)
+        {
+            if (length < 0x80) return new byte[] { (byte)length };
+            List<byte> lenBytes = new List<byte>();
+            int tmp = length;
+            while (tmp > 0)
+            {
+                lenBytes.Insert(0, (byte)(tmp & 0xFF));
+                tmp >>= 8;
+            }
+            lenBytes.Insert(0, (byte)(0x80 | lenBytes.Count));
+            return lenBytes.ToArray();
+        }
+
+        private static byte[] DerTlv(byte tag, byte[] value)
+        {
+            byte[] val = value ?? new byte[0];
+            byte[] len = DerLengthBytes(val.Length);
+            byte[] res = new byte[1 + len.Length + val.Length];
+            res[0] = tag;
+            Buffer.BlockCopy(len, 0, res, 1, len.Length);
+            if (val.Length > 0) Buffer.BlockCopy(val, 0, res, 1 + len.Length, val.Length);
+            return res;
+        }
+
+        private static byte[] ConcatBytes(params byte[][] parts)
+        {
+            int total = 0;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i] != null) total += parts[i].Length;
+            }
+            byte[] res = new byte[total];
+            int pos = 0;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i] != null && parts[i].Length > 0)
+                {
+                    Buffer.BlockCopy(parts[i], 0, res, pos, parts[i].Length);
+                    pos += parts[i].Length;
+                }
+            }
+            return res;
+        }
+
+        private static byte[] DerOid(string oidStr)
+        {
+            string[] segs = oidStr.Split('.');
+            int first = int.Parse(segs[0], CultureInfo.InvariantCulture);
+            int second = int.Parse(segs[1], CultureInfo.InvariantCulture);
+            List<byte> body = new List<byte>();
+            body.Add((byte)(first * 40 + second));
+            for (int i = 2; i < segs.Length; i++)
+            {
+                ulong val = ulong.Parse(segs[i], CultureInfo.InvariantCulture);
+                if (val == 0)
+                {
+                    body.Add(0);
+                    continue;
+                }
+                List<byte> enc = new List<byte>();
+                while (val > 0)
+                {
+                    enc.Insert(0, (byte)(val & 0x7F));
+                    val >>= 7;
+                }
+                for (int j = 0; j < enc.Count - 1; j++) enc[j] = (byte)(enc[j] | 0x80);
+                body.AddRange(enc);
+            }
+            return DerTlv(0x06, body.ToArray());
+        }
+
+        private static byte[] DerPositiveInteger(byte[] bigEndianUnsigned)
+        {
+            byte[] trimmed = TrimLeadingZeros(bigEndianUnsigned);
+            if (trimmed.Length == 0) trimmed = new byte[] { 0x00 };
+            if ((trimmed[0] & 0x80) != 0)
+            {
+                byte[] padded = new byte[trimmed.Length + 1];
+                padded[0] = 0x00;
+                Buffer.BlockCopy(trimmed, 0, padded, 1, trimmed.Length);
+                return DerTlv(0x02, padded);
+            }
+            return DerTlv(0x02, trimmed);
+        }
+
+        private static int CompareByteArraysLex(byte[] a, byte[] b)
+        {
+            int min = Math.Min(a.Length, b.Length);
+            for (int i = 0; i < min; i++)
+            {
+                if (a[i] != b[i]) return a[i].CompareTo(b[i]);
+            }
+            return a.Length.CompareTo(b.Length);
+        }
+
+        private static bool VerifyEncodedCmsWithSignatureCheck(byte[] encoded, byte[] expectedContent, out X509Certificate2 signerCert)
+        {
+            signerCert = null;
+            if (!VerifyEncodedCmsBasic(encoded, expectedContent, out signerCert)) return false;
+            try
+            {
+                SignedCms check = new SignedCms();
+                check.Decode(encoded);
+                check.CheckSignature(true);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static byte[] BuildAttachedCmsPackage(byte[] contentBytes, X509Certificate2 signingCert, string digestOid, byte[] signedAttrsBodyOut, byte[] rsaBigEndianSignature)
+        {
+            byte[] nullDer = DerTlv(0x05, new byte[0]);
+            byte[] digestAlgId = DerTlv(0x30, ConcatBytes(DerOid(digestOid), nullDer));
+            byte[] sigAlgId = DerTlv(0x30, ConcatBytes(DerOid(""1.2.840.113549.1.1.1""), nullDer));
+
+            byte[] serialBigEndian = signingCert.GetSerialNumber();
+            Array.Reverse(serialBigEndian);
+            byte[] issuerAndSerial = DerTlv(0x30, ConcatBytes(signingCert.IssuerName.RawData, DerPositiveInteger(serialBigEndian)));
+
+            byte[] int1 = DerTlv(0x02, new byte[] { 0x01 });
+            byte[] signedAttrsImplicit = DerTlv(0xA0, signedAttrsBodyOut);
+
+            byte[] signerInfo = DerTlv(0x30, ConcatBytes(
+                int1,
+                issuerAndSerial,
+                digestAlgId,
+                signedAttrsImplicit,
+                sigAlgId,
+                DerTlv(0x04, rsaBigEndianSignature)));
+
+            byte[] encapContentInfo = DerTlv(0x30, ConcatBytes(
+                DerOid(""1.2.840.113549.1.7.1""),
+                DerTlv(0xA0, DerTlv(0x04, contentBytes))));
+
+            byte[] certificates = DerTlv(0xA0, signingCert.RawData);
+
+            byte[] signedData = DerTlv(0x30, ConcatBytes(
+                int1,
+                DerTlv(0x31, digestAlgId),
+                encapContentInfo,
+                certificates,
+                DerTlv(0x31, signerInfo)));
+
+            return DerTlv(0x30, ConcatBytes(
+                DerOid(""1.2.840.113549.1.7.2""),
+                DerTlv(0xA0, signedData)));
+        }
+
+        private static void PrepareSignedAttributes(byte[] contentBytes, string digestOid, out byte[] signedAttrsBody, out byte[] signedAttrsSetDer, out byte[] digestOfSignedAttrs)
+        {
+            byte[] msgDigest;
+            if (digestOid == OID_SHA256)
+            {
+                using (SHA256CryptoServiceProvider sha256 = new SHA256CryptoServiceProvider())
+                {
+                    msgDigest = sha256.ComputeHash(contentBytes);
+                }
+            }
+            else
+            {
+                using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
+                {
+                    msgDigest = sha1.ComputeHash(contentBytes);
+                }
+            }
+
+            byte[] attrContentType = DerTlv(0x30, ConcatBytes(
+                DerOid(""1.2.840.113549.1.9.3""),
+                DerTlv(0x31, DerOid(""1.2.840.113549.1.7.1""))));
+            byte[] attrMsgDigest = DerTlv(0x30, ConcatBytes(
+                DerOid(""1.2.840.113549.1.9.4""),
+                DerTlv(0x31, DerTlv(0x04, msgDigest))));
+
+            if (CompareByteArraysLex(attrContentType, attrMsgDigest) <= 0)
+                signedAttrsBody = ConcatBytes(attrContentType, attrMsgDigest);
+            else
+                signedAttrsBody = ConcatBytes(attrMsgDigest, attrContentType);
+
+            signedAttrsSetDer = DerTlv(0x31, signedAttrsBody);
+            if (digestOid == OID_SHA256)
+            {
+                using (SHA256CryptoServiceProvider sha256 = new SHA256CryptoServiceProvider())
+                {
+                    digestOfSignedAttrs = sha256.ComputeHash(signedAttrsSetDer);
+                }
+            }
+            else
+            {
+                using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
+                {
+                    digestOfSignedAttrs = sha1.ComputeHash(signedAttrsSetDer);
+                }
+            }
+        }
+
+        private static byte[] TryDirectCapiSign(IntPtr hProv, uint keySpec, byte[] contentBytes, X509Certificate2 signingCert, List<string> diagNotes, out bool userCancelled)
+        {
+            userCancelled = false;
+            if (hProv == IntPtr.Zero) return null;
+
+            uint[] specCandidates = (keySpec == AT_KEYEXCHANGE || keySpec == AT_SIGNATURE)
+                ? new uint[] { keySpec, (keySpec == AT_KEYEXCHANGE ? AT_SIGNATURE : AT_KEYEXCHANGE) }
+                : new uint[] { AT_KEYEXCHANGE, AT_SIGNATURE };
+
+            string[] oids = new string[] { OID_SHA256, OID_SHA1 };
+            uint[] calgs = new uint[] { CALG_SHA_256, CALG_SHA1 };
+
+            for (int oi = 0; oi < oids.Length; oi++)
+            {
+                byte[] attrsBody;
+                byte[] attrsSetDer;
+                byte[] attrsDigest;
+                PrepareSignedAttributes(contentBytes, oids[oi], out attrsBody, out attrsSetDer, out attrsDigest);
+
+                for (int si = 0; si < specCandidates.Length; si++)
+                {
+                    IntPtr hHash = IntPtr.Zero;
+                    try
+                    {
+                        if (!CryptCreateHash(hProv, calgs[oi], IntPtr.Zero, 0, out hHash) || hHash == IntPtr.Zero)
+                        {
+                            int crErr = Marshal.GetLastWin32Error();
+                            diagNotes.Add(""CapiCrHash("" + oids[oi] + "")=0x"" + crErr.ToString(""X8""));
+                            break;
+                        }
+
+                        bool hashedOk = CryptHashData(hHash, attrsSetDer, (uint)attrsSetDer.Length, 0);
+                        if (!hashedOk)
+                        {
+                            hashedOk = CryptSetHashParam(hHash, HP_HASHVAL, attrsDigest, 0);
+                        }
+                        if (!hashedOk)
+                        {
+                            int hdErr = Marshal.GetLastWin32Error();
+                            diagNotes.Add(""CapiHashData=0x"" + hdErr.ToString(""X8""));
+                            continue;
+                        }
+
+                        uint cbSig = 0;
+                        if (!CryptSignHash(hHash, specCandidates[si], null, 0, null, ref cbSig) || cbSig == 0 || cbSig > 4096)
+                        {
+                            int szErr = Marshal.GetLastWin32Error();
+                            if (szErr == unchecked((int)0x8010006E) || szErr == unchecked((int)0x800704C7) || szErr == 1223)
+                            {
+                                userCancelled = true;
+                                return null;
+                            }
+                            diagNotes.Add(""CapiSignSz(sp="" + specCandidates[si] + "")=0x"" + szErr.ToString(""X8""));
+                            continue;
+                        }
+
+                        byte[] sig = new byte[cbSig];
+                        if (!CryptSignHash(hHash, specCandidates[si], null, 0, sig, ref cbSig))
+                        {
+                            int sgErr = Marshal.GetLastWin32Error();
+                            if (sgErr == unchecked((int)0x8010006E) || sgErr == unchecked((int)0x800704C7) || sgErr == 1223)
+                            {
+                                userCancelled = true;
+                                return null;
+                            }
+                            diagNotes.Add(""CapiSign(sp="" + specCandidates[si] + "")=0x"" + sgErr.ToString(""X8""));
+                            continue;
+                        }
+
+                        if (cbSig != sig.Length)
+                        {
+                            byte[] trimmedSig = new byte[cbSig];
+                            Buffer.BlockCopy(sig, 0, trimmedSig, 0, (int)cbSig);
+                            sig = trimmedSig;
+                        }
+
+                        // CryptoAPI CryptSignHash returns little-endian bytes; CMS requires big-endian
+                        Array.Reverse(sig);
+                        byte[] cmsBytes = BuildAttachedCmsPackage(contentBytes, signingCert, oids[oi], attrsBody, sig);
+                        X509Certificate2 verifiedCert;
+                        if (VerifyEncodedCmsWithSignatureCheck(cmsBytes, contentBytes, out verifiedCert))
+                        {
+                            return cmsBytes;
+                        }
+                        diagNotes.Add(""CapiCmsVerifyFailed("" + oids[oi] + "")"");
+                    }
+                    catch (Exception ex)
+                    {
+                        diagNotes.Add(""CapiEx="" + ex.Message);
+                    }
+                    finally
+                    {
+                        if (hHash != IntPtr.Zero) { try { CryptDestroyHash(hHash); } catch { } }
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static byte[] TryDirectCngSign(IntPtr hNKey, byte[] contentBytes, X509Certificate2 signingCert, List<string> diagNotes, out bool userCancelled)
+        {
+            userCancelled = false;
+            if (hNKey == IntPtr.Zero) return null;
+
+            string[] oids = new string[] { OID_SHA256, OID_SHA1 };
+            string[] cngAlgs = new string[] { ""SHA256"", ""SHA1"" };
+
+            for (int oi = 0; oi < oids.Length; oi++)
+            {
+                try
+                {
+                    byte[] attrsBody;
+                    byte[] attrsSetDer;
+                    byte[] attrsDigest;
+                    PrepareSignedAttributes(contentBytes, oids[oi], out attrsBody, out attrsSetDer, out attrsDigest);
+
+                    BCRYPT_PKCS1_PADDING_INFO pad = new BCRYPT_PKCS1_PADDING_INFO();
+                    pad.pszAlgId = cngAlgs[oi];
+
+                    uint cbSig = 0;
+                    int rc1 = NCryptSignHash(hNKey, ref pad, attrsDigest, (uint)attrsDigest.Length, null, 0, out cbSig, NCRYPT_PAD_PKCS1_FLAG);
+                    if (rc1 == unchecked((int)0x8010006E) || rc1 == unchecked((int)0x800704C7))
+                    {
+                        userCancelled = true;
+                        return null;
+                    }
+                    if (rc1 != 0 || cbSig == 0 || cbSig > 4096)
+                    {
+                        diagNotes.Add(""CngSignSz("" + cngAlgs[oi] + "")=0x"" + rc1.ToString(""X8""));
+                        continue;
+                    }
+
+                    byte[] sig = new byte[cbSig];
+                    int rc2 = NCryptSignHash(hNKey, ref pad, attrsDigest, (uint)attrsDigest.Length, sig, cbSig, out cbSig, NCRYPT_PAD_PKCS1_FLAG);
+                    if (rc2 == unchecked((int)0x8010006E) || rc2 == unchecked((int)0x800704C7))
+                    {
+                        userCancelled = true;
+                        return null;
+                    }
+                    if (rc2 != 0)
+                    {
+                        diagNotes.Add(""CngSign("" + cngAlgs[oi] + "")=0x"" + rc2.ToString(""X8""));
+                        continue;
+                    }
+
+                    if (cbSig != sig.Length)
+                    {
+                        byte[] trimmedSig = new byte[cbSig];
+                        Buffer.BlockCopy(sig, 0, trimmedSig, 0, (int)cbSig);
+                        sig = trimmedSig;
+                    }
+
+                    // CNG NCryptSignHash returns big-endian signature directly
+                    byte[] cmsBytes = BuildAttachedCmsPackage(contentBytes, signingCert, oids[oi], attrsBody, sig);
+                    X509Certificate2 verifiedCert;
+                    if (VerifyEncodedCmsWithSignatureCheck(cmsBytes, contentBytes, out verifiedCert))
+                    {
+                        return cmsBytes;
+                    }
+                    diagNotes.Add(""CngCmsVerifyFailed("" + cngAlgs[oi] + "")"");
+                }
+                catch (Exception ex)
+                {
+                    diagNotes.Add(""CngEx="" + ex.Message);
+                }
+            }
+            return null;
+        }
+
+        private class CspCandidateItem
+        {
+            public string ProvName;
+            public uint ProvType;
+        }
+
+        private static bool IsSoftwareOnlyMicrosoftCsp(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return true;
+            string u = name.ToUpperInvariant();
+            return u.StartsWith(""MICROSOFT BASE CRYPTOGRAPHIC"")
+                || u.StartsWith(""MICROSOFT ENHANCED"")
+                || u.StartsWith(""MICROSOFT STRONG"")
+                || u.StartsWith(""MICROSOFT RSA SCHANNEL"")
+                || u.StartsWith(""MICROSOFT DH"")
+                || u.StartsWith(""MICROSOFT BASE DSS"")
+                || u.StartsWith(""MICROSOFT AES"");
+        }
+
+        private static byte[] TrySignViaAcquiredCertKeyDirect(X509Certificate2 activeCert, byte[] contentBytes, List<string> diagNotes, out bool userCancelled)
+        {
+            userCancelled = false;
+            if (activeCert == null || activeCert.Handle == IntPtr.Zero) return null;
+            IntPtr hKey = IntPtr.Zero;
+            uint keySpec = 0;
+            bool mustFree = false;
+            try
+            {
+                bool ok = CryptAcquireCertificatePrivateKey(activeCert.Handle, CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, IntPtr.Zero, out hKey, out keySpec, out mustFree);
+                if (!ok || hKey == IntPtr.Zero)
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    diagNotes.Add(""AcqKey=0x"" + err.ToString(""X8""));
+                    if (err == unchecked((int)0x8010006E) || err == unchecked((int)0x800704C7) || err == 1223) userCancelled = true;
+                    return null;
+                }
+                if (keySpec == CERT_NCRYPT_KEY_SPEC)
+                {
+                    return TryDirectCngSign(hKey, contentBytes, activeCert, diagNotes, out userCancelled);
+                }
+                return TryDirectCapiSign(hKey, keySpec, contentBytes, activeCert, diagNotes, out userCancelled);
+            }
+            catch (Exception ex)
+            {
+                diagNotes.Add(""AcqEx="" + ex.Message);
+                return null;
+            }
+            finally
+            {
+                if (mustFree && hKey != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (keySpec == CERT_NCRYPT_KEY_SPEC) NCryptFreeObject(hKey);
+                        else CryptReleaseContext(hKey, 0);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private byte[] TryDiscoverHardwareAndSign(byte[] contentBytes, X509Certificate2 activeCert, out X509Certificate2 usedCert, List<string> diagNotes, out bool userCancelled)
+        {
+            usedCert = activeCert;
+            userCancelled = false;
+            if (activeCert == null) return null;
+
+            string origCont, origProv;
+            uint origType, origSpec, origFlags;
+            bool hasOrig = TryReadCertKeyProvInfo(activeCert.Handle, out origCont, out origProv, out origType, out origSpec, out origFlags);
+            if (hasOrig)
+            {
+                diagNotes.Add(string.Format(""CertProv=[{0}|T={1}|S={2}|C={3}]"", origProv, origType, origSpec, origCont));
+            }
+            else
+            {
+                diagNotes.Add(""CertProv=none"");
+            }
+
+            // Step 1: Probe cloned cert with variations of existing provName (provType 1/24 & keySpec 1/2)
+            if (hasOrig && !string.IsNullOrEmpty(origProv) && origType != 0)
+            {
+                uint[] tryTypes = (origType == PROV_RSA_FULL) ? new uint[] { PROV_RSA_AES, PROV_RSA_FULL } : new uint[] { PROV_RSA_FULL, PROV_RSA_AES };
+                uint[] trySpecs = (origSpec == AT_KEYEXCHANGE) ? new uint[] { AT_KEYEXCHANGE, AT_SIGNATURE } : new uint[] { AT_SIGNATURE, AT_KEYEXCHANGE };
+                foreach (uint t in tryTypes)
+                {
+                    foreach (uint s in trySpecs)
+                    {
+                        if (t == origType && s == origSpec) continue;
+                        X509Certificate2 clone = null;
+                        bool cloneUsed = false;
+                        try
+                        {
+                            clone = new X509Certificate2(activeCert.RawData);
+                            if (TryWriteCertKeyProvInfo(clone.Handle, origCont, origProv, t, s))
+                            {
+                                Exception te;
+                                bool tc;
+                                X509Certificate2 tu;
+                                byte[] signed = TrySignAllTiersForCert(contentBytes, clone, out tu, out te, out tc, diagNotes);
+                                if (signed != null)
+                                {
+                                    PersistWorkingProvInfoToStore(activeCert.Thumbprint, origCont, origProv, t, s);
+                                    usedCert = tu ?? clone;
+                                    if (usedCert == clone) cloneUsed = true;
+                                    return signed;
+                                }
+                                if (tc) { userCancelled = true; return null; }
+                            }
+                        }
+                        catch { }
+                        finally
+                        {
+                            if (!cloneUsed && clone != null) { try { clone.Reset(); } catch { } }
+                        }
+                    }
+                }
+            }
+
+            // Extract target certificate RSA public modulus (without calling private key CSPs)
+            byte[] certModulus = ExtractRsaModulusFromCert(activeCert);
+            if (certModulus == null || certModulus.Length < 64)
+            {
+                diagNotes.Add(""NoCertModulus"");
+                return null;
+            }
+
+            // Build prioritized CryptoAPI CSP candidate list
+            List<CspCandidateItem> cspList = new List<CspCandidateItem>();
+            Dictionary<string, bool> seenCsp = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+            Action<string, uint> addCsp = delegate(string pName, uint pType)
+            {
+                if (string.IsNullOrEmpty(pName) || pType == 0) return;
+                string key = pName + ""|"" + pType.ToString(CultureInfo.InvariantCulture);
+                if (!seenCsp.ContainsKey(key))
+                {
+                    seenCsp[key] = true;
+                    CspCandidateItem item = new CspCandidateItem();
+                    item.ProvName = pName;
+                    item.ProvType = pType;
+                    cspList.Add(item);
+                }
+            };
+
+            if (hasOrig && !string.IsNullOrEmpty(origProv))
+            {
+                if (origType != 0) addCsp(origProv, origType);
+                addCsp(origProv, PROV_RSA_FULL);
+                addCsp(origProv, PROV_RSA_AES);
+            }
+
+            string[] knownTokenCsps = new string[]
+            {
+                ""Watchdata PROXKey CSP India V1.0"",
+                ""Watchdata PROXKey CSP India V2.0"",
+                ""Watchdata PROXKey CSP India V3.0"",
+                ""Watchdata ProxKey CSP"",
+                ""Watchdata India CSP v1.0"",
+                ""Watchdata Cryptographic Provider v3.0"",
+                ""WD ProxKey CSP"",
+                ""Watchdata CSP"",
+                ""PROXKey CSP"",
+                ""HyperPKI Crypto Service Provider"",
+                ""HyperSecu HyperPKI CSP"",
+                ""EnterSafe ePass2003 CSP v1.0"",
+                ""EnterSafe ePass2003 CSP v2.0"",
+                ""EnterSafe ePass2003 CSP v3.0"",
+                ""ePass2003 Crypto Service Provider"",
+                ""HYP2003 Crypto Service Provider"",
+                ""Verasys CA Crypto Service Provider"",
+                ""mToken CryptoAPI Service Provider"",
+                ""mToken Crypto Service Provider"",
+                ""Microsoft Base Smart Card Crypto Provider""
+            };
+            foreach (string kc in knownTokenCsps)
+            {
+                addCsp(kc, PROV_RSA_FULL);
+                addCsp(kc, PROV_RSA_AES);
+            }
+
+            try
+            {
+                for (uint idx = 0; idx < 128; idx++)
+                {
+                    uint pt = 0;
+                    uint cbName = 0;
+                    if (!CryptEnumProviders(idx, IntPtr.Zero, 0, out pt, null, ref cbName))
+                    {
+                        if (cbName == 0) break;
+                    }
+                    byte[] nameBuf = new byte[cbName + 4];
+                    if (!CryptEnumProviders(idx, IntPtr.Zero, 0, out pt, nameBuf, ref cbName)) break;
+                    string pName = Encoding.Unicode.GetString(nameBuf, 0, (int)cbName).TrimEnd('\0');
+                    if (!IsSoftwareOnlyMicrosoftCsp(pName))
+                    {
+                        addCsp(pName, pt);
+                        if (pt != PROV_RSA_FULL) addCsp(pName, PROV_RSA_FULL);
+                    }
+                }
+            }
+            catch { }
+
+            int activeCspFound = 0;
+            foreach (CspCandidateItem csp in cspList)
+            {
+                IntPtr hEnumProv = IntPtr.Zero;
+                try
+                {
+                    if (!CryptAcquireContext(out hEnumProv, null, csp.ProvName, csp.ProvType, CRYPT_VERIFYCONTEXT) || hEnumProv == IntPtr.Zero)
+                    {
+                        continue;
+                    }
+                    activeCspFound++;
+
+                    List<string> containers = new List<string>();
+                    Dictionary<string, bool> seenCont = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                    if (!string.IsNullOrEmpty(origCont))
+                    {
+                        seenCont[origCont] = true;
+                        containers.Add(origCont);
+                    }
+
+                    try
+                    {
+                        uint fl = CRYPT_FIRST;
+                        for (int ci = 0; ci < 32; ci++)
+                        {
+                            uint cbCont = 0;
+                            CryptGetProvParam(hEnumProv, PP_ENUMCONTAINERS, null, ref cbCont, fl);
+                            if (cbCont == 0 || cbCont > 2048) break;
+                            byte[] cbuf = new byte[cbCont + 4];
+                            if (!CryptGetProvParam(hEnumProv, PP_ENUMCONTAINERS, cbuf, ref cbCont, fl)) break;
+                            string cname = Encoding.ASCII.GetString(cbuf, 0, (int)cbCont).TrimEnd('\0');
+                            fl = CRYPT_NEXT;
+                            if (!string.IsNullOrEmpty(cname) && !seenCont.ContainsKey(cname))
+                            {
+                                seenCont[cname] = true;
+                                containers.Add(cname);
+                            }
+                        }
+                    }
+                    catch { }
+
+                    if (containers.Count == 0)
+                    {
+                        containers.Add("""");
+                    }
+
+                    CryptReleaseContext(hEnumProv, 0);
+                    hEnumProv = IntPtr.Zero;
+
+                    foreach (string cname in containers)
+                    {
+                        IntPtr hKeyProv = IntPtr.Zero;
+                        try
+                        {
+                            string acquireName = string.IsNullOrEmpty(cname) ? null : cname;
+                            if (!CryptAcquireContext(out hKeyProv, acquireName, csp.ProvName, csp.ProvType, 0) || hKeyProv == IntPtr.Zero)
+                            {
+                                int acqErr = Marshal.GetLastWin32Error();
+                                if (acqErr == unchecked((int)0x8010006E) || acqErr == unchecked((int)0x800704C7) || acqErr == 1223)
+                                {
+                                    userCancelled = true;
+                                    return null;
+                                }
+                                continue;
+                            }
+
+                            uint[] keySpecs = new uint[] { AT_KEYEXCHANGE, AT_SIGNATURE };
+                            foreach (uint ks in keySpecs)
+                            {
+                                IntPtr hPubKey = IntPtr.Zero;
+                                try
+                                {
+                                    if (!CryptGetUserKey(hKeyProv, ks, out hPubKey) || hPubKey == IntPtr.Zero) continue;
+                                    uint cbBlob = 0;
+                                    CryptExportKey(hPubKey, IntPtr.Zero, PUBLICKEYBLOB, 0, null, ref cbBlob);
+                                    if (cbBlob < 84 || cbBlob > 16384) continue;
+                                    byte[] blob = new byte[cbBlob];
+                                    if (!CryptExportKey(hPubKey, IntPtr.Zero, PUBLICKEYBLOB, 0, blob, ref cbBlob)) continue;
+                                    byte[] expMod = ExtractModulusFromCapiPublicBlob(blob);
+                                    if (expMod == null || !ByteArraysEqual(certModulus, expMod)) continue;
+
+                                    // Exact RSA public key match on live hardware CSP container!
+                                    diagNotes.Add(""MatchedCSP="" + csp.ProvName + ""/T="" + csp.ProvType + ""/S="" + ks);
+
+                                    // Release public key handle before signing
+                                    CryptDestroyKey(hPubKey);
+                                    hPubKey = IntPtr.Zero;
+
+                                    // Method A: Direct low-level CryptoAPI signing using this verified hKeyProv + ks
+                                    byte[] directCms = TryDirectCapiSign(hKeyProv, ks, contentBytes, activeCert, diagNotes, out userCancelled);
+                                    if (directCms != null)
+                                    {
+                                        PersistWorkingProvInfoToStore(activeCert.Thumbprint, cname, csp.ProvName, csp.ProvType, ks);
+                                        usedCert = activeCert;
+                                        return directCms;
+                                    }
+                                    if (userCancelled) return null;
+
+                                    // Release hKeyProv before trying cloned-cert CryptSignMessage so single-session tokens don't contend
+                                    CryptReleaseContext(hKeyProv, 0);
+                                    hKeyProv = IntPtr.Zero;
+
+                                    // Method B: Clone cert context, rebind CERT_KEY_PROV_INFO, run full CryptSignMessage + SignedCms tiers
+                                    X509Certificate2 clone = null;
+                                    bool cloneUsed = false;
+                                    try
+                                    {
+                                        clone = new X509Certificate2(activeCert.RawData);
+                                        if (TryWriteCertKeyProvInfo(clone.Handle, cname, csp.ProvName, csp.ProvType, ks))
+                                        {
+                                            Exception ce;
+                                            bool cc;
+                                            X509Certificate2 cu;
+                                            byte[] cs = TrySignAllTiersForCert(contentBytes, clone, out cu, out ce, out cc, diagNotes);
+                                            if (cs != null)
+                                            {
+                                                PersistWorkingProvInfoToStore(activeCert.Thumbprint, cname, csp.ProvName, csp.ProvType, ks);
+                                                usedCert = cu ?? clone;
+                                                if (usedCert == clone) cloneUsed = true;
+                                                return cs;
+                                            }
+                                            if (cc) { userCancelled = true; return null; }
+                                        }
+                                    }
+                                    catch { }
+                                    finally
+                                    {
+                                        if (!cloneUsed && clone != null) { try { clone.Reset(); } catch { } }
+                                    }
+                                    break;
+                                }
+                                finally
+                                {
+                                    if (hPubKey != IntPtr.Zero) { try { CryptDestroyKey(hPubKey); } catch { } }
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            if (hKeyProv != IntPtr.Zero) { try { CryptReleaseContext(hKeyProv, 0); } catch { } }
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    if (hEnumProv != IntPtr.Zero) { try { CryptReleaseContext(hEnumProv, 0); } catch { } }
+                }
+            }
+            diagNotes.Add(""ActiveCSPs="" + activeCspFound);
+
+            // Step 3: Probe CNG Storage Providers (KSPs) such as Microsoft Smart Card Key Storage Provider
+            try
+            {
+                List<string> kspNames = new List<string>();
+                Dictionary<string, bool> seenKsp = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                if (hasOrig && origType == 0 && !string.IsNullOrEmpty(origProv))
+                {
+                    seenKsp[origProv] = true;
+                    kspNames.Add(origProv);
+                }
+                seenKsp[""Microsoft Smart Card Key Storage Provider""] = true;
+                if (!kspNames.Contains(""Microsoft Smart Card Key Storage Provider"")) kspNames.Add(""Microsoft Smart Card Key Storage Provider"");
+
+                uint kspCount = 0;
+                IntPtr pKspList = IntPtr.Zero;
+                if (NCryptEnumStorageProviders(out kspCount, out pKspList, 0) == 0 && pKspList != IntPtr.Zero)
+                {
+                    try
+                    {
+                        int sz = Marshal.SizeOf(typeof(NCryptProviderName));
+                        for (uint i = 0; i < kspCount; i++)
+                        {
+                            IntPtr itemPtr = new IntPtr(pKspList.ToInt64() + (long)(i * sz));
+                            NCryptProviderName pn = (NCryptProviderName)Marshal.PtrToStructure(itemPtr, typeof(NCryptProviderName));
+                            if (!string.IsNullOrEmpty(pn.pszName) &&
+                                !string.Equals(pn.pszName, ""Microsoft Software Key Storage Provider"", StringComparison.OrdinalIgnoreCase) &&
+                                !seenKsp.ContainsKey(pn.pszName))
+                            {
+                                seenKsp[pn.pszName] = true;
+                                kspNames.Add(pn.pszName);
+                            }
+                        }
+                    }
+                    finally { NCryptFreeBuffer(pKspList); }
+                }
+
+                foreach (string ksp in kspNames)
+                {
+                    IntPtr hKsp = IntPtr.Zero;
+                    try
+                    {
+                        if (NCryptOpenStorageProvider(out hKsp, ksp, 0) != 0 || hKsp == IntPtr.Zero) continue;
+                        IntPtr pEnumState = IntPtr.Zero;
+                        try
+                        {
+                            for (int ki = 0; ki < 32; ki++)
+                            {
+                                IntPtr pKeyName = IntPtr.Zero;
+                                int rcEnum = NCryptEnumKeys(hKsp, null, out pKeyName, ref pEnumState, 0);
+                                if (rcEnum != 0 || pKeyName == IntPtr.Zero) break;
+                                string kName = """";
+                                uint kLegacySpec = 0;
+                                try
+                                {
+                                    NCryptKeyName kn = (NCryptKeyName)Marshal.PtrToStructure(pKeyName, typeof(NCryptKeyName));
+                                    kName = kn.pszName ?? """";
+                                    kLegacySpec = kn.dwLegacyKeySpec;
+                                }
+                                finally { NCryptFreeBuffer(pKeyName); }
+                                if (string.IsNullOrEmpty(kName)) continue;
+
+                                IntPtr hNKey = IntPtr.Zero;
+                                try
+                                {
+                                    if (NCryptOpenKey(hKsp, out hNKey, kName, kLegacySpec, 0) != 0 || hNKey == IntPtr.Zero) continue;
+                                    uint cbBlob = 0;
+                                    NCryptExportKey(hNKey, IntPtr.Zero, ""RSAPUBLICBLOB"", IntPtr.Zero, null, 0, out cbBlob, 0);
+                                    if (cbBlob < 88 || cbBlob > 16384) continue;
+                                    byte[] blob = new byte[cbBlob];
+                                    if (NCryptExportKey(hNKey, IntPtr.Zero, ""RSAPUBLICBLOB"", IntPtr.Zero, blob, cbBlob, out cbBlob, 0) != 0) continue;
+                                    byte[] expMod = ExtractModulusFromCngPublicBlob(blob);
+                                    if (expMod == null || !ByteArraysEqual(certModulus, expMod)) continue;
+
+                                    diagNotes.Add(""MatchedKSP="" + ksp + ""/"" + kName);
+                                    byte[] directCms = TryDirectCngSign(hNKey, contentBytes, activeCert, diagNotes, out userCancelled);
+                                    if (directCms != null)
+                                    {
+                                        PersistWorkingProvInfoToStore(activeCert.Thumbprint, kName, ksp, 0, kLegacySpec);
+                                        usedCert = activeCert;
+                                        return directCms;
+                                    }
+                                    if (userCancelled) return null;
+
+                                    NCryptFreeObject(hNKey);
+                                    hNKey = IntPtr.Zero;
+
+                                    X509Certificate2 clone = null;
+                                    bool cloneUsed = false;
+                                    try
+                                    {
+                                        clone = new X509Certificate2(activeCert.RawData);
+                                        if (TryWriteCertKeyProvInfo(clone.Handle, kName, ksp, 0, kLegacySpec))
+                                        {
+                                            Exception ke;
+                                            bool kc;
+                                            X509Certificate2 ku;
+                                            byte[] ksRes = TrySignAllTiersForCert(contentBytes, clone, out ku, out ke, out kc, diagNotes);
+                                            if (ksRes != null)
+                                            {
+                                                PersistWorkingProvInfoToStore(activeCert.Thumbprint, kName, ksp, 0, kLegacySpec);
+                                                usedCert = ku ?? clone;
+                                                if (usedCert == clone) cloneUsed = true;
+                                                return ksRes;
+                                            }
+                                            if (kc) { userCancelled = true; return null; }
+                                        }
+                                    }
+                                    catch { }
+                                    finally
+                                    {
+                                        if (!cloneUsed && clone != null) { try { clone.Reset(); } catch { } }
+                                    }
+                                }
+                                finally
+                                {
+                                    if (hNKey != IntPtr.Zero) { try { NCryptFreeObject(hNKey); } catch { } }
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            if (pEnumState != IntPtr.Zero) { try { NCryptFreeBuffer(pEnumState); } catch { } }
+                        }
+                    }
+                    finally
+                    {
+                        if (hKsp != IntPtr.Zero) { try { NCryptFreeObject(hKsp); } catch { } }
+                    }
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
+        private byte[] TrySignAllTiersForCert(byte[] contentBytes, X509Certificate2 activeCert, out X509Certificate2 usedCert, out Exception primaryError, out bool userCancelled, List<string> diagNotes)
         {
             usedCert = activeCert;
             primaryError = null;
@@ -1527,6 +2804,7 @@ namespace SignatureDemoLib
             catch (Exception ex1)
             {
                 primaryError = ex1;
+                if (diagNotes != null) diagNotes.Add(""T1=0x"" + Marshal.GetHRForException(ex1).ToString(""X8""));
                 if (IsUserCancelled(ex1))
                 {
                     userCancelled = true;
@@ -1548,6 +2826,7 @@ namespace SignatureDemoLib
             catch (Exception ex2)
             {
                 if (primaryError == null) primaryError = ex2;
+                if (diagNotes != null) diagNotes.Add(""T2=0x"" + Marshal.GetHRForException(ex2).ToString(""X8""));
                 if (IsUserCancelled(ex2))
                 {
                     userCancelled = true;
@@ -1572,6 +2851,7 @@ namespace SignatureDemoLib
             catch (Exception ex3)
             {
                 if (primaryError == null) primaryError = ex3;
+                if (diagNotes != null) diagNotes.Add(""T3=0x"" + Marshal.GetHRForException(ex3).ToString(""X8""));
                 if (IsUserCancelled(ex3))
                 {
                     userCancelled = true;
@@ -1596,6 +2876,7 @@ namespace SignatureDemoLib
             catch (Exception ex4)
             {
                 if (primaryError == null) primaryError = ex4;
+                if (diagNotes != null) diagNotes.Add(""T4=0x"" + Marshal.GetHRForException(ex4).ToString(""X8""));
                 if (IsUserCancelled(ex4))
                 {
                     userCancelled = true;
@@ -1603,7 +2884,7 @@ namespace SignatureDemoLib
                 }
             }
 
-            // Tier 5: Native Win32 CryptSignMessage with Tertiary OID (only probe SHA-384 when CNG KSP or >=3072-bit, and NEVER overwrite primaryError!)
+            // Tier 5: Native Win32 CryptSignMessage with Tertiary OID
             bool allowTertiary = (tertiaryNativeOid != OID_SHA384) || keyBits >= 3072 || sigAlg.Contains(""384"") || keySpec == CERT_NCRYPT_KEY_SPEC;
             if (allowTertiary)
             {
@@ -1620,6 +2901,7 @@ namespace SignatureDemoLib
                 catch (Exception ex5)
                 {
                     if (primaryError == null) primaryError = ex5;
+                    if (diagNotes != null) diagNotes.Add(""T5=0x"" + Marshal.GetHRForException(ex5).ToString(""X8""));
                     if (IsUserCancelled(ex5))
                     {
                         userCancelled = true;
@@ -1647,10 +2929,11 @@ namespace SignatureDemoLib
             usedCert = activeCert;
             Exception lastError = null;
             bool userCancelled = false;
+            List<string> diagNotes = new List<string>();
 
             if (activeCert != null)
             {
-                byte[] signedOk = TrySignAllTiersForCert(contentBytes, activeCert, out usedCert, out lastError, out userCancelled);
+                byte[] signedOk = TrySignAllTiersForCert(contentBytes, activeCert, out usedCert, out lastError, out userCancelled, diagNotes);
                 if (signedOk != null) return signedOk;
                 if (userCancelled)
                 {
@@ -1658,7 +2941,7 @@ namespace SignatureDemoLib
                     throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", lastError);
                 }
 
-                // Attempt alternative store copies with same serial before triggering hardware store repair
+                // Attempt alternative store copies with same serial before triggering hardware discovery
                 string targetSerial = activeCert.SerialNumber ?? """";
                 string triedThumbprint = activeCert.Thumbprint ?? """";
                 if (!string.IsNullOrEmpty(targetSerial))
@@ -1671,7 +2954,7 @@ namespace SignatureDemoLib
                         Exception altErr;
                         bool altCancel;
                         X509Certificate2 altUsed;
-                        byte[] altSigned = TrySignAllTiersForCert(contentBytes, alt, out altUsed, out altErr, out altCancel);
+                        byte[] altSigned = TrySignAllTiersForCert(contentBytes, alt, out altUsed, out altErr, out altCancel, diagNotes);
                         if (altSigned != null)
                         {
                             usedCert = altUsed ?? alt;
@@ -1686,23 +2969,55 @@ namespace SignatureDemoLib
                     }
                 }
 
-                // Recover from STATUS_NOT_FOUND (0xC0000225) / stale KSP-CSP key container bindings using interactive pre-warm + certutil -repairstore + fresh reload
+                // Recover from STATUS_NOT_FOUND (0xC0000225) / broken KSP-CSP key bindings:
+                // 1) Interactive pre-warm & direct acquired key CMS signing
+                // 2) Hardware CryptoAPI CSP + CNG KSP enumeration & public-key modulus matching + direct CMS signing
+                // 3) Targeted certutil -repairstore + fresh reload
                 if (!allowGracefulEmpty && IsRecoverableKeyOrProviderError(lastError))
                 {
-                    PreWarmInteractiveKeyHandle(activeCert);
-                    Exception warmErr;
-                    bool warmCancel;
-                    X509Certificate2 warmUsed;
-                    byte[] warmSigned = TrySignAllTiersForCert(contentBytes, activeCert, out warmUsed, out warmErr, out warmCancel);
-                    if (warmSigned != null)
+                    if (PreWarmInteractiveKeyHandle(activeCert))
                     {
-                        usedCert = warmUsed ?? activeCert;
-                        cert = usedCert;
-                        return warmSigned;
+                        Exception warmErr;
+                        bool warmCancel;
+                        X509Certificate2 warmUsed;
+                        byte[] warmSigned = TrySignAllTiersForCert(contentBytes, activeCert, out warmUsed, out warmErr, out warmCancel, diagNotes);
+                        if (warmSigned != null)
+                        {
+                            usedCert = warmUsed ?? activeCert;
+                            cert = usedCert;
+                            return warmSigned;
+                        }
+                        if (warmCancel)
+                        {
+                            throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", warmErr);
+                        }
                     }
-                    if (warmCancel)
+
+                    bool directCancel;
+                    byte[] directAcquiredCms = TrySignViaAcquiredCertKeyDirect(activeCert, contentBytes, diagNotes, out directCancel);
+                    if (directAcquiredCms != null)
                     {
-                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", warmErr);
+                        usedCert = activeCert;
+                        cert = activeCert;
+                        return directAcquiredCms;
+                    }
+                    if (directCancel)
+                    {
+                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", lastError);
+                    }
+
+                    X509Certificate2 discoveredUsed;
+                    bool discCancel;
+                    byte[] discSigned = TryDiscoverHardwareAndSign(contentBytes, activeCert, out discoveredUsed, diagNotes, out discCancel);
+                    if (discSigned != null)
+                    {
+                        usedCert = discoveredUsed ?? activeCert;
+                        cert = usedCert;
+                        return discSigned;
+                    }
+                    if (discCancel)
+                    {
+                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", lastError);
                     }
 
                     if (!string.IsNullOrEmpty(targetSerial))
@@ -1715,7 +3030,7 @@ namespace SignatureDemoLib
                             Exception fcErr;
                             bool fcCancel;
                             X509Certificate2 fcUsed;
-                            byte[] fcSigned = TrySignAllTiersForCert(contentBytes, fc, out fcUsed, out fcErr, out fcCancel);
+                            byte[] fcSigned = TrySignAllTiersForCert(contentBytes, fc, out fcUsed, out fcErr, out fcCancel, diagNotes);
                             if (fcSigned != null)
                             {
                                 usedCert = fcUsed ?? fc;
@@ -1723,6 +3038,20 @@ namespace SignatureDemoLib
                                 return fcSigned;
                             }
                             if (fcCancel)
+                            {
+                                throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", fcErr);
+                            }
+
+                            X509Certificate2 fcDiscUsed;
+                            bool fcDiscCancel;
+                            byte[] fcDiscSigned = TryDiscoverHardwareAndSign(contentBytes, fc, out fcDiscUsed, diagNotes, out fcDiscCancel);
+                            if (fcDiscSigned != null)
+                            {
+                                usedCert = fcDiscUsed ?? fc;
+                                cert = usedCert;
+                                return fcDiscSigned;
+                            }
+                            if (fcDiscCancel)
                             {
                                 throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", fcErr);
                             }
@@ -1764,7 +3093,10 @@ namespace SignatureDemoLib
                 : ""Unknown SmartCard/CSP error"";
             string hrHex = (lastError != null) ? (""0x"" + Marshal.GetHRForException(lastError).ToString(""X8"")) : ""0x00000000"";
             string certInfo = (activeCert != null) ? ("" [Serial: "" + activeCert.SerialNumber + ""]"") : "" [No Cert]"";
-            throw new CryptographicException(""USB DSC Signing failed: "" + detail + "" ("" + hrHex + "")"" + certInfo + "". Verify your registered USB DSC token is plugged in and PIN is entered."", lastError);
+            string readers = ListSmartCardReadersShort();
+            string trace = diagNotes.Count > 0 ? ("" | "" + string.Join("", "", diagNotes.ToArray())) : """";
+            if (trace.Length > 260) trace = trace.Substring(0, 260) + ""..."";
+            throw new CryptographicException(""USB DSC Signing failed: "" + detail + "" ("" + hrHex + "")"" + certInfo + "" [Arch="" + (IntPtr.Size * 8).ToString() + ""-bit | Readers="" + readers + trace + ""]. Verify your registered USB DSC token is plugged in and PIN is entered."", lastError);
         }
 
         public string FetchCertDetails()
@@ -2713,15 +4045,18 @@ namespace SignatureDemoLib
                     {
                         if (inproc != null)
                         {
-                            // Remove stale older version subkeys so mscoree.dll always binds to current compiled version
-                            string[] oldVers = new string[] { "1.0.0.0", "2.0.0.0", "2.0.1.0", "2.0.2.0", "2.0.3.0", "2.0.4.0", "2.0.5.0" };
-                            foreach (string ov in oldVers)
+                            // Remove ALL stale older version subkeys so mscoree.dll always binds strictly to current compiled version
+                            try
                             {
-                                if (!string.Equals(ov, assemblyVersion, StringComparison.OrdinalIgnoreCase))
+                                foreach (string subVer in inproc.GetSubKeyNames())
                                 {
-                                    try { inproc.DeleteSubKeyTree(ov, false); } catch { }
+                                    if (!string.Equals(subVer, assemblyVersion, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        try { inproc.DeleteSubKeyTree(subVer, false); } catch { }
+                                    }
                                 }
                             }
+                            catch { }
 
                             inproc.SetValue("", "mscoree.dll");
                             inproc.SetValue("ThreadingModel", "Both");

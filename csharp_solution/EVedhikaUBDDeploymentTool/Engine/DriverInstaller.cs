@@ -525,8 +525,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 // NOTE: Watchdata ProxKey CryptoAPI CSP is wdscsp.dll (NOT wdpkcs.dll which is only PKCS#11)
                 var csps = new System.Collections.Generic.Dictionary<string, string>
                 {
+                    { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\Watchdata PROXKey CSP India V1.0", "wdscsp.dll" },
+                    { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\Watchdata PROXKey CSP India V2.0", "wdscsp.dll" },
+                    { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\Watchdata PROXKey CSP India V3.0", "wdscsp.dll" },
                     { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\Watchdata ProxKey CSP", "wdscsp.dll" },
                     { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\Watchdata India CSP v1.0", "wdscsp.dll" },
+                    { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\Watchdata Cryptographic Provider v3.0", "wdscsp.dll" },
                     { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\WD ProxKey CSP", "wdscsp.dll" },
                     { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\Watchdata CSP", "wdscsp.dll" },
                     { @"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\PROXKey CSP", "wdscsp.dll" },
@@ -618,12 +622,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 try
                                 {
                                     bool isWatchdata = csp.Value.Equals("wdscsp.dll", StringComparison.OrdinalIgnoreCase);
+                                    bool keyExists = false;
                                     string existingImg = null;
                                     try
                                     {
                                         using (var ek = baseKey.OpenSubKey(csp.Key))
                                         {
-                                            existingImg = ek?.GetValue("Image Path") as string;
+                                            if (ek != null)
+                                            {
+                                                keyExists = true;
+                                                existingImg = ek.GetValue("Image Path") as string;
+                                            }
                                         }
                                     }
                                     catch { }
@@ -641,10 +650,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                             candidates.Add(resolveToDiskForCheck(existingImg));
                                         }
                                         candidates.Add(Path.Combine(viewSysDisk, "Watchdata", "PROXKey CSP India V1.0", csp.Value));
+                                        candidates.Add(Path.Combine(viewSysDisk, "Watchdata", "PROXKey CSP India V2.0", csp.Value));
                                         candidates.Add(Path.Combine(viewSysDisk, csp.Value));
                                         if (!string.IsNullOrEmpty(viewPf))
                                         {
                                             candidates.Add(Path.Combine(viewPf, "Watchdata", "Watchdata PROXKey CSP India V1.0", csp.Value));
+                                            candidates.Add(Path.Combine(viewPf, "Watchdata", "Watchdata PROXKey CSP India V2.0", csp.Value));
                                             candidates.Add(Path.Combine(viewPf, "Watchdata", "PROXKey CSP India V1.0", csp.Value));
                                             candidates.Add(Path.Combine(viewPf, "HyperPKI", "HYP2003", csp.Value));
                                             candidates.Add(Path.Combine(viewPf, "ePass2003", csp.Value));
@@ -723,17 +734,22 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                             }
                                         }
                                     }
+                                    else if (!existingValid && string.IsNullOrWhiteSpace(resolvedRegPath) && keyExists)
+                                    {
+                                        // Purge corrupted cross-bitness / missing-DLL CSP entries left by older versions
+                                        try { baseKey.DeleteSubKeyTree(csp.Key, false); } catch { }
+                                    }
                                 }
                                 catch { }
                             }
 
-                            // 4. Register SmartCard Calais ATR entries for HyperPKI HYP2003 & Watchdata ProxKey (only fill missing values)
+                            // 4. Heal existing SmartCard Calais ATR entries without creating phantom ATR-less keys
                             string[] hypCardNames = new string[] { "ePass2003", "HyperPKI", "HYP2003", "Verasys" };
                             foreach (var scName in hypCardNames)
                             {
                                 try
                                 {
-                                    using (var scKey = baseKey.CreateSubKey($@"SOFTWARE\Microsoft\Cryptography\Calais\SmartCards\{scName}"))
+                                    using (var scKey = baseKey.OpenSubKey($@"SOFTWARE\Microsoft\Cryptography\Calais\SmartCards\{scName}", true))
                                     {
                                         if (scKey != null)
                                         {
@@ -747,17 +763,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 catch { }
                             }
 
-                            string[] proxCardNames = new string[] { "Watchdata ProxKey", "PROXKey", "WD ProxKey", "Watchdata" };
+                            string[] proxCardNames = new string[] { "Watchdata ProxKey", "PROXKey", "WD ProxKey", "Watchdata", "Watchdata PROXKey" };
                             foreach (var pkName in proxCardNames)
                             {
                                 try
                                 {
-                                    using (var scKey = baseKey.CreateSubKey($@"SOFTWARE\Microsoft\Cryptography\Calais\SmartCards\{pkName}"))
+                                    using (var scKey = baseKey.OpenSubKey($@"SOFTWARE\Microsoft\Cryptography\Calais\SmartCards\{pkName}", true))
                                     {
                                         if (scKey != null)
                                         {
                                             if (string.IsNullOrWhiteSpace(scKey.GetValue("Crypto Provider") as string))
-                                                scKey.SetValue("Crypto Provider", "Watchdata ProxKey CSP", RegistryValueKind.String);
+                                                scKey.SetValue("Crypto Provider", "Watchdata PROXKey CSP India V1.0", RegistryValueKind.String);
                                             if (string.IsNullOrWhiteSpace(scKey.GetValue("80000001") as string))
                                                 scKey.SetValue("80000001", "wdscsp.dll", RegistryValueKind.String);
                                         }

@@ -1233,7 +1233,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R93'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R94'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -2411,13 +2411,13 @@ async function startServer() {
     downloadSize: '136.1 MB',
     sha256: '',
     publisherThumbprint: 'B7A896EDE68EC5244EB7BA5178B1BA5872D338A8',
-    releaseNotes: 'NEW FEATURES:\n- Built-in UBD Live Browser tab (32-bit IE5 Mode - No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika with ActiveX & USB DSC Token support\n- Compact Mini Traffic Light HUD: Always-on-top SYS / DSC / UBD status lights with 1-Click DSC Fix\n- Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian\n\nBUG FIXES:\n- Fixed USB DSC Signing error -1073741275 (0xC0000225) in In-App Browser & Edge IE Mode (bitness-isolated 32/64-bit CSP registry + x86 Trident host + auto certutil store recovery)\n- Prevented background ProxKey \'Downloading certificate\' lockouts during active UBD signing',
+    releaseNotes: 'NEW FEATURES:\n- Built-in UBD Live Browser tab (32-bit IE5 Mode - No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika with ActiveX & USB DSC Token support\n- Compact Mini Traffic Light HUD: Always-on-top SYS / DSC / UBD status lights with 1-Click DSC Fix\n- Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian\n\nBUG FIXES:\n- Fixed recurring Watchdata PROXKey USB DSC error -1073741275 (0xC0000225 / STATUS_NOT_FOUND) via SignatureDemoLib v2.0.7.0 hardware CryptoAPI CSP & CNG KSP discovery, RSA modulus matching, cloned-certificate rebinding, and direct hardware PKCS#7/CMS signing fallback\n- Cleaned broken Watchdata PROXKey CSP & synthetic AES/WOW6432Node registry entries and enforced synchronous COM v2.0.7.0 repair during setup & browser startup\n- Prevented background ProxKey \'Downloading certificate\' lockouts during active UBD signing',
     publisher: 'E-Vedhika Team',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R93',
+    latestResourceBuild: '2026.12.R94',
     resourceBuildDate: '2026-12-14',
-    resourceBuild: '2026.12.R93',
-    manifestVersion: '2026.12.R93',
+    resourceBuild: '2026.12.R94',
+    manifestVersion: '2026.12.R94',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2499,7 +2499,7 @@ async function startServer() {
               if (remoteManifest && remoteManifest.latestVersion) {
                 const localWeight = Number(currentVersionConfig.versionCode || 10101);
                 const remoteWeight = Number(remoteManifest.versionCode || localWeight);
-                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R93');
+                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R94');
                 const remoteBuild = String(remoteManifest.latestResourceBuild || remoteManifest.resourceBuild || localBuild);
                 const buildCmp = compareResourceBuilds(remoteBuild, localBuild);
 
@@ -3604,12 +3604,12 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: currentVersionConfig.latestVersion || 'v1.1.1',
-      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R93',
+      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R94',
       releases: [
         {
           version: 'v1.1.1',
-          resourceBuild: '2026.12.R93',
-          releaseId: 'REL-2026-12-14-R93',
+          resourceBuild: '2026.12.R94',
+          releaseId: 'REL-2026-12-14-R94',
           releaseDate: '2026-12-14',
           packageSize: '136.1 MB',
           sha256: currentVersionConfig.sha256 || '',
@@ -3621,7 +3621,8 @@ async function startServer() {
             'Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian'
           ],
           bugFixes: [
-            'Fixed USB DSC Signing error -1073741275 (0xC0000225) with 32/64-bit isolated CSP registry + x86 Trident browser host + auto certutil store recovery',
+            'Fixed recurring Watchdata PROXKey USB DSC error -1073741275 (0xC0000225) via SignatureDemoLib v2.0.7.0 hardware CryptoAPI CSP & CNG KSP discovery, RSA modulus matching, and direct hardware PKCS#7/CMS signing fallback',
+            'Cleaned broken Watchdata PROXKey CSP & synthetic AES/WOW6432Node registry entries and enforced synchronous COM v2.0.7.0 repair during setup & browser startup',
             'Prevented background ProxKey Downloading certificate lockouts during active UBD signing'
           ],
           securityUpdates: [

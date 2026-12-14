@@ -1124,9 +1124,18 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 }
                             }
 
-                            // Token CSPs: Register both Type 1 and Type 24 so SHA-256 and SHA-1 both succeed!
+                            // Token CSPs: Include official Watchdata India V1/V2/V3 names & purge any broken cross-bitness entries
                             var tokenCsps = new System.Collections.Generic.Dictionary<string, string>
                             {
+                                { "Watchdata PROXKey CSP India V1.0", "wdscsp.dll" },
+                                { "Watchdata PROXKey CSP India V2.0", "wdscsp.dll" },
+                                { "Watchdata PROXKey CSP India V3.0", "wdscsp.dll" },
+                                { "Watchdata ProxKey CSP", "wdscsp.dll" },
+                                { "Watchdata India CSP v1.0", "wdscsp.dll" },
+                                { "Watchdata Cryptographic Provider v3.0", "wdscsp.dll" },
+                                { "WD ProxKey CSP", "wdscsp.dll" },
+                                { "Watchdata CSP", "wdscsp.dll" },
+                                { "PROXKey CSP", "wdscsp.dll" },
                                 { "HyperPKI Crypto Service Provider", "HyperPKICSP.dll" },
                                 { "HyperSecu HyperPKI CSP", "HyperPKICSP.dll" },
                                 { "HYP2003 Crypto Service Provider", "eps2003csp11.dll" },
@@ -1135,9 +1144,6 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 { "EnterSafe ePass2003 CSP v3.0", "eps2003csp11.dll" },
                                 { "ePass2003 Crypto Service Provider", "eps2003csp11.dll" },
                                 { "Verasys CA Crypto Service Provider", "eps2003csp11.dll" },
-                                { "Watchdata ProxKey CSP", "wdscsp.dll" },
-                                { "Watchdata India CSP v1.0", "wdscsp.dll" },
-                                { "WD ProxKey CSP", "wdscsp.dll" },
                                 { "mToken CryptoAPI Service Provider", "mTokenCSP.dll" },
                                 { "mToken Crypto Service Provider", "mTokenCSP.dll" }
                             };
@@ -1207,7 +1213,6 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             Func<string, string, string> findViewMatchedCspDll = (dllName, preferredExisting) =>
                             {
                                 bool watchdata = dllName.Equals("wdscsp.dll", StringComparison.OrdinalIgnoreCase);
-                                string wdIndiaSub = Path.Combine("Watchdata", "PROXKey CSP India V1.0", dllName);
                                 var diskCandidates = new System.Collections.Generic.List<string>();
 
                                 if (!string.IsNullOrWhiteSpace(preferredExisting) && matchesViewBitness(preferredExisting))
@@ -1215,7 +1220,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     diskCandidates.Add(resolveToDiskForCheck(preferredExisting));
                                 }
 
-                                diskCandidates.Add(Path.Combine(viewSysDisk, wdIndiaSub));
+                                diskCandidates.Add(Path.Combine(viewSysDisk, Path.Combine("Watchdata", "PROXKey CSP India V1.0", dllName)));
+                                diskCandidates.Add(Path.Combine(viewSysDisk, Path.Combine("Watchdata", "PROXKey CSP India V2.0", dllName)));
                                 diskCandidates.Add(Path.Combine(viewSysDisk, dllName));
 
                                 if (!string.IsNullOrEmpty(viewPf) && Directory.Exists(viewPf))
@@ -1252,12 +1258,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             foreach (var tc in tokenCsps)
                             {
                                 bool isWatchdata = tc.Value.Equals("wdscsp.dll", StringComparison.OrdinalIgnoreCase);
+                                bool baseKeyExists = false;
                                 string existingPath = null;
                                 try
                                 {
                                     using (var existingKey = baseKey.OpenSubKey($@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{tc.Key}"))
                                     {
-                                        existingPath = existingKey?.GetValue("Image Path")?.ToString();
+                                        if (existingKey != null)
+                                        {
+                                            baseKeyExists = true;
+                                            existingPath = existingKey.GetValue("Image Path")?.ToString();
+                                        }
                                     }
                                 }
                                 catch { }
@@ -1315,7 +1326,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     catch { }
                                 }
 
-                                // Type 1 registration: preserve existing valid entry, or repair/register only if this bitness DLL exists on disk
+                                // Preserve existing valid entry, repair if bitness-matched DLL exists on disk, or purge broken leftover entry
                                 if (!existingPathValid && !string.IsNullOrWhiteSpace(resolvedRegPath))
                                 {
                                     using (var k = baseKey.CreateSubKey($@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{tc.Key}"))
@@ -1328,15 +1339,24 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                         }
                                     }
                                 }
+                                else if (!existingPathValid && string.IsNullOrWhiteSpace(resolvedRegPath) && baseKeyExists)
+                                {
+                                    try { baseKey.DeleteSubKeyTree($@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{tc.Key}", false); } catch { }
+                                }
 
-                                // Type 24 (AES) registration: only update if missing/cross-bitness-broken AND bitness-matched DLL exists on disk
-                                string aesPath = existingPathValid ? existingPath : resolvedRegPath;
+                                // Purge any stale/broken synthetic "(AES)" subkey (and never create synthetic Watchdata AES keys that confuse CSP binding)
+                                string aesSubPath = $@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{tc.Key} (AES)";
+                                bool aesKeyExists = false;
                                 string existingAesPath = null;
                                 try
                                 {
-                                    using (var existingAesKey = baseKey.OpenSubKey($@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{tc.Key} (AES)"))
+                                    using (var existingAesKey = baseKey.OpenSubKey(aesSubPath))
                                     {
-                                        existingAesPath = existingAesKey?.GetValue("Image Path")?.ToString();
+                                        if (existingAesKey != null)
+                                        {
+                                            aesKeyExists = true;
+                                            existingAesPath = existingAesKey.GetValue("Image Path")?.ToString();
+                                        }
                                     }
                                 }
                                 catch { }
@@ -1345,17 +1365,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     && matchesViewBitness(existingAesPath)
                                     && File.Exists(resolveToDiskForCheck(existingAesPath));
 
-                                if (!existingAesValid && !string.IsNullOrWhiteSpace(aesPath))
+                                if (aesKeyExists && (isWatchdata || !existingAesValid))
                                 {
-                                    using (var k = baseKey.CreateSubKey($@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{tc.Key} (AES)"))
-                                    {
-                                        if (k != null)
-                                        {
-                                            k.SetValue("Image Path", aesPath, RegistryValueKind.String);
-                                            k.SetValue("Type", 24, RegistryValueKind.DWord);
-                                            k.SetValue("SigInFile", 0, RegistryValueKind.DWord);
-                                        }
-                                    }
+                                    try { baseKey.DeleteSubKeyTree(aesSubPath, false); } catch { }
                                 }
                             }
                         }
@@ -1398,25 +1410,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     catch { }
                 }
 
-                // 5. Repair Certificate Store Private Key links via certutil -repairstore -user my
-                try
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo
-                    {
-                        FileName = "certutil.exe",
-                        Arguments = "-repairstore -user my",
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                        WindowStyle = ProcessWindowStyle.Hidden
-                    };
-                    using (var proc = Process.Start(psi))
-                    {
-                        proc?.WaitForExit(3000);
-                    }
-                }
-                catch { }
-
-                Logger.LogInfo("Registry", "Algorithm and Cryptographic Providers (NTE_BAD_ALGID / Type 24 SHA-256 fix) applied.");
+                Logger.LogInfo("Registry", "Algorithm and Cryptographic Providers (Watchdata/ePass/mToken bitness-isolated CSP healing) applied.");
             }
             catch (Exception ex)
             {

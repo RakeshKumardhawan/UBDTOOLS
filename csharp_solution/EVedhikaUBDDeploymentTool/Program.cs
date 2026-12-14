@@ -137,9 +137,31 @@ namespace EVedhikaUBDDeploymentTool
                         }
                         catch { }
 
-                        // 3. Send immediate installation check-in telemetry report as soon as setup completes (skipped only in CI runner sandbox)
+                        // 3. Enforce Watchdata/DSC CSP & COM v2.0.7.0 registration synchronously during setup
                         if (!isCiTestMode)
                         {
+                            try
+                            {
+                                DriverInstaller.RegisterSmartCardAndCspProviders();
+                            }
+                            catch { }
+                            try
+                            {
+                                RegistryManager.FixInvalidAlgorithmAndCryptoProviders();
+                            }
+                            catch { }
+                            try
+                            {
+                                UBDSigningFixEngine.VerifyAndEnforceIntegrity(null);
+                            }
+                            catch { }
+                            try
+                            {
+                                RegistryManager.HealDigiSignHelperAutomation();
+                            }
+                            catch { }
+
+                            // 4. Send immediate installation check-in telemetry report as soon as setup completes
                             try
                             {
                                 SendPostInstallInstallationTelemetry();

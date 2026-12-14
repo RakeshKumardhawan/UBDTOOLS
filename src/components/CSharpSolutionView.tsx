@@ -152,7 +152,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R93";
+        public const string CurrentResourceBuild = "2026.12.R94";
         public const string ResourceDate = "2026-12-14";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
@@ -639,7 +639,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
     public static class UBDSigningFixEngine
     {
-        public const string TargetDllVersion = "2.0.6.0";
+        public const string TargetDllVersion = "2.0.7.0";
 
         [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -883,7 +883,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
               <Code className="w-3.5 h-3.5" /> C# WINFORMS DEPLOYMENT SOLUTION
             </span>
             <span className="bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold px-2.5 py-1 rounded border border-emerald-500/30">
-              v1.1.1 ENTERPRISE READY (Build 2026.12.R93)
+              v1.1.1 ENTERPRISE READY (Build 2026.12.R94)
             </span>
           </div>
           <h1 className="text-2xl font-bold font-syne">EVedhikaUBDDeploymentTool.sln</h1>
