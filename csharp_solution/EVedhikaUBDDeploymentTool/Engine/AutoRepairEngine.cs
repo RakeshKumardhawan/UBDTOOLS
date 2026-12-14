@@ -441,10 +441,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (logCallback != null) logCallback("[Audit Repair] Edge check/install notice: " + ex.Message);
             }
 
-            // 4d. Wake up sleeping USB DSC Token Drivers & SmartCard Services
+            // 4d. Wake up sleeping USB DSC Token Drivers & SmartCard Services (paused while PIN/CredUI dialog is active)
             try
             {
-                DriverInstaller.WakeUpAndKeepDriversAlive(logCallback);
+                if (!UBDSigningFixEngine.IsSecurityOrPinDialogVisible())
+                {
+                    DriverInstaller.WakeUpAndKeepDriversAlive(logCallback);
+                }
             }
             catch (Exception ex)
             {

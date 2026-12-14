@@ -198,36 +198,36 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
   const fillLatestR92Template = () => {
     setEditingPost(null);
     setTitle(
-      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R95): Step 9 హ్యాంగ్ ఫిక్స్, FIPS 140-3 & Watchdata PROXKey సపోర్ట్!'
+      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R96): Win7 "Looking for credential tiles..." హ్యాంగ్ ఫిక్స్ & FIPS 140-3 DSC సపోర్ట్!'
     );
     setCategory('Software Update');
     setImportance('High');
     setSendTelegram(true);
     setContent(
       [
-        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R95) కొత్త అప్‌డేట్ విడుదల చేయబడింది. కొన్ని కంప్యూటర్లలో Step 9 వద్ద ఆగిపోయే సమస్య మరియు అన్ని USB టోకెన్ల సైనింగ్ కోసం ఈ ప్రధాన మార్పులు చేయబడ్డాయి:',
+        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R96) కొత్త అప్‌డేట్ విడుదల చేయబడింది. Windows 7 లో "Select a Certificate -> Looking for credential tiles..." వద్ద ఆగిపోయే సమస్య మరియు అన్ని USB టోకెన్ల సైనింగ్ కోసం ఈ ప్రధాన మార్పులు చేయబడ్డాయి:',
         '',
-        '1. ⚡ Step 9/17 (NIC DigiSigner / ActiveX) ఫ్రీజ్ పర్మనెంట్ ఫిక్స్:',
-        'కొన్ని సిస్టమ్‌లలో RegAsm / regsvr32 / MSI లేదా COM చెక్ దగ్గర డిప్లాయ్‌మెంట్ Step 9 వద్ద ఆగిపోకుండా బౌండెడ్ టైమ్‌అవుట్లు మరియు STA COM వెరిఫికేషన్ జతచేయబడ్డాయి — ఇకపై 17/17 అడుగులు వేగంగా పూర్తవుతాయి.',
+        '1. 🔐 Windows 7 "Looking for credential tiles..." ఫ్రీజ్ పర్మనెంట్ ఫిక్స్:',
+        'UBD Submit నొక్కినప్పుడు Windows Security సర్టిఫికేట్ సెలెక్టర్ వద్ద ఆగిపోకుండా, డైరెక్ట్ వెండర్ CSP ప్రయారిటీ (SignatureDemoLib v2.0.8.0), Win7 BaseCSP బైపాస్ మరియు PIN డైలాగ్ ఉన్నప్పుడు బ్యాక్‌గ్రౌండ్ పోలింగ్ పాజ్ జతచేయబడ్డాయి.',
         '',
-        '2. 🔧 FIPS 140-2 & FIPS 140-3 + Watchdata PROXKey 0xC0000225 ఫిక్స్:',
-        'కొత్త Hardware CryptoAPI CSP & CNG KSP డైరెక్ట్ డిస్కవరీతో SHA-1, SHA-256 మరియు SHA-384 (FIPS 140-3) టోకెన్లు అన్నీ నేరుగా సైన్ అవుతాయి.',
+        '2. ⚡ Step 9/17 (NIC DigiSigner / ActiveX) ఫ్రీజ్ ఫిక్స్ & FIPS 140-3 DSC సపోర్ట్:',
+        'కొన్ని సిస్టమ్‌లలో RegAsm / regsvr32 / COM చెక్ దగ్గర ఆగిపోకుండా బౌండెడ్ టైమ్‌అవుట్లు మరియు SHA-1, SHA-256, SHA-384 టోకెన్లకు పూర్తి సైనింగ్ సపోర్ట్ ఇవ్వబడింది.',
         '',
         '3. 🌐 ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్ & మినీ ట్రాఫిక్ లైట్ HUD:',
         'యాప్ లోపలే "UBD Live Browser" ట్యాబ్ ద్వారా UBD పోర్టల్స్ IE5 Quirks Mode లో ఓపెన్ అవుతాయి మరియు పైన మినీ స్టేటస్ బార్ అందుబాటులో ఉంటుంది.',
         '',
         '4. 🔄 జీరో-క్లిక్ ఆటో స్టార్టప్ & OTA అప్‌డేట్:',
-        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R95 అప్‌డేట్ అవుతుంది.'
+        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R96 అప్‌డేట్ అవుతుంది.'
       ].join('\n')
     );
     setIncludePoll(true);
-    setPollQuestion('కొత్త 2026.12.R95 (Step 9 Hang Fix & FIPS 140-3 DSC Support) అప్‌డేట్ ఎలా పనిచేస్తోంది?');
+    setPollQuestion('కొత్త 2026.12.R96 (Win7 Certificate Freeze Fix & FIPS 140-3 DSC Support) అప్‌డేట్ ఎలా పనిచేస్తోంది?');
     setPollOptions([
-      'సూపర్! 17/17 అడుగులు వేగంగా పూర్తయ్యాయి',
-      'బాగుంది - DSC టోకెన్ సరిగా సైన్ అవుతోంది',
+      'సూపర్! Win7 లో హ్యాంగ్ లేకుండా సైన్ అవుతోంది',
+      'బాగుంది - 17/17 అడుగులు వేగంగా పూర్తయ్యాయి',
       'ఇంకా సహాయం కావాలి (Support Chat)'
     ]);
-    showInfo('v1.1.1 (Build 2026.12.R95) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
+    showInfo('v1.1.1 (Build 2026.12.R96) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
   };
 
   const startEditPost = (post: AdminPostItem) => {

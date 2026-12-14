@@ -152,7 +152,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R95";
+        public const string CurrentResourceBuild = "2026.12.R96";
         public const string ResourceDate = "2026-12-14";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
@@ -639,7 +639,58 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
     public static class UBDSigningFixEngine
     {
-        public const string TargetDllVersion = "2.0.7.0";
+        public const string TargetDllVersion = "2.0.8.0";
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+        /// <summary>
+        /// Returns true if a Windows Security / Select a Certificate / USB DSC PIN dialog is currently open on screen,
+        /// so background polling & Guardian threads pause SmartCard/CertStore mutations and avoid Win7 CredUI hangs.
+        /// </summary>
+        public static bool IsSecurityOrPinDialogVisible()
+        {
+            try
+            {
+                bool found = false;
+                EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+                {
+                    if (!IsWindowVisible(hWnd)) return true;
+                    var sb = new System.Text.StringBuilder(256);
+                    GetWindowText(hWnd, sb, sb.Capacity);
+                    string title = sb.ToString();
+                    if (string.IsNullOrEmpty(title)) return true;
+
+                    if (title.IndexOf("Windows Security", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Select a Certificate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Confirm PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Enter PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("User PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Verify PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Smart Card", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        found = true;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+                return found;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -679,58 +730,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (ok) return keySpec;
                 return keySpec;
             }
-            catch
-            {
-                return 0;
-            }
-            finally
-            {
-                if (mustFree && hKey != IntPtr.Zero)
-                {
-                    try
-                    {
-                        if (keySpec == 0xFFFFFFFFu) NCryptFreeObject(hKey);
-                        else CryptReleaseContext(hKey, 0);
-                    }
-                    catch { }
-                }
-            }
-        }
-
-        private static string DetectSmartCardReaderName()
-        {
-            IntPtr hCtx = IntPtr.Zero;
-            try
-            {
-                int rc = SCardEstablishContext(0, IntPtr.Zero, IntPtr.Zero, out hCtx);
-                if (rc != 0)
-                {
-                    rc = SCardEstablishContext(2, IntPtr.Zero, IntPtr.Zero, out hCtx);
-                }
-                if (rc != 0 || hCtx == IntPtr.Zero) return "";
-
-                char[] buffer = new char[4096];
-                int len = buffer.Length;
-                rc = SCardListReaders(hCtx, null, buffer, ref len);
-                if (rc == 0 && len > 0)
-                {
-                    string raw = new string(buffer, 0, Math.Min(len, buffer.Length));
-                    string[] parts = raw.Split(new char[] { '\\0' }, StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length > 0) return string.Join(", ", parts);
-                }
-            }
-            catch { }
-            finally
-            {
-                if (hCtx != IntPtr.Zero)
-                {
-                    try { SCardReleaseContext(hCtx); } catch { }
-                }
-            }
-            return "";
-        }
-
-        public static KeyAdaptiveProfile DetectActiveKeyProfile()`,
+            catch`,
     'DiagnosticsEngine.cs': `using System;
 using System.IO;
 using System.Management;
@@ -883,7 +883,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
               <Code className="w-3.5 h-3.5" /> C# WINFORMS DEPLOYMENT SOLUTION
             </span>
             <span className="bg-emerald-500/20 text-emerald-300 text-xs font-mono font-bold px-2.5 py-1 rounded border border-emerald-500/30">
-              v1.1.1 ENTERPRISE READY (Build 2026.12.R95)
+              v1.1.1 ENTERPRISE READY (Build 2026.12.R96)
             </span>
           </div>
           <h1 className="text-2xl font-bold font-syne">EVedhikaUBDDeploymentTool.sln</h1>

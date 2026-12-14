@@ -9,6 +9,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 {
     public class DriverInstaller
     {
+        private static DateTime _lastMachineKeysAclUtc = DateTime.MinValue;
         public static string GetInstallersFolderPath()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -500,36 +501,55 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
-                // 1. Ensure SmartCard Services (SCardSvr, CertPropSvc, ScDeviceEnum) are auto-started
-                try
-                {
-                    using (var p1 = Process.Start(new ProcessStartInfo { FileName = "sc", Arguments = "config SCardSvr start= auto", CreateNoWindow = true, UseShellExecute = false })) { p1?.WaitForExit(2000); }
-                    using (var p2 = Process.Start(new ProcessStartInfo { FileName = "net", Arguments = "start SCardSvr", CreateNoWindow = true, UseShellExecute = false })) { p2?.WaitForExit(2000); }
-                    
-                    using (var p3 = Process.Start(new ProcessStartInfo { FileName = "sc", Arguments = "config CertPropSvc start= auto", CreateNoWindow = true, UseShellExecute = false })) { p3?.WaitForExit(2000); }
-                    using (var p4 = Process.Start(new ProcessStartInfo { FileName = "net", Arguments = "start CertPropSvc", CreateNoWindow = true, UseShellExecute = false })) { p4?.WaitForExit(2000); }
+                // 1. Ensure SmartCard Services (SCardSvr, CertPropSvc, and ScDeviceEnum on Win8+) are auto-started ONLY if not already Running
+                bool supportsScDeviceEnum = (Environment.OSVersion.Version.Major > 6) || (Environment.OSVersion.Version.Major == 6 && Environment.OSVersion.Version.Minor >= 2);
+                string[] startupSvcs = supportsScDeviceEnum
+                    ? new string[] { "SCardSvr", "CertPropSvc", "ScDeviceEnum" }
+                    : new string[] { "SCardSvr", "CertPropSvc" };
 
-                    using (var p5 = Process.Start(new ProcessStartInfo { FileName = "sc", Arguments = "config ScDeviceEnum start= auto", CreateNoWindow = true, UseShellExecute = false })) { p5?.WaitForExit(2000); }
-                    using (var p6 = Process.Start(new ProcessStartInfo { FileName = "net", Arguments = "start ScDeviceEnum", CreateNoWindow = true, UseShellExecute = false })) { p6?.WaitForExit(2000); }
-                }
-                catch { }
-
-                // 2. Fix MachineKeys permissions to prevent NTE_FAIL (-2146893792 / 0x80090020) in CryptoAPI FetchCertDetails()
-                try
+                foreach (string svc in startupSvcs)
                 {
-                    string progData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-                    string machineKeys = Path.Combine(progData, @"Microsoft\Crypto\RSA\MachineKeys");
-                    if (Directory.Exists(machineKeys))
+                    try
                     {
-                        using (var pAcl = Process.Start(new ProcessStartInfo { 
-                            FileName = "icacls", 
-                            Arguments = $"\"{machineKeys}\" /grant \"*S-1-1-0:(OI)(CI)F\" /grant \"*S-1-5-32-545:(OI)(CI)F\" /t /c /q", 
-                            CreateNoWindow = true, 
-                            UseShellExecute = false 
-                        })) { pAcl?.WaitForExit(2500); }
+                        bool isRunning = false;
+                        try
+                        {
+                            using (var sc = new System.ServiceProcess.ServiceController(svc))
+                            {
+                                isRunning = (sc.Status == System.ServiceProcess.ServiceControllerStatus.Running);
+                            }
+                        }
+                        catch { continue; }
+
+                        if (!isRunning)
+                        {
+                            using (var p1 = Process.Start(new ProcessStartInfo { FileName = "sc", Arguments = $"config {svc} start= auto", CreateNoWindow = true, UseShellExecute = false })) { p1?.WaitForExit(2000); }
+                            using (var p2 = Process.Start(new ProcessStartInfo { FileName = "net", Arguments = $"start {svc}", CreateNoWindow = true, UseShellExecute = false })) { p2?.WaitForExit(2000); }
+                        }
                     }
+                    catch { }
                 }
-                catch { }
+
+                // 2. Fix MachineKeys permissions (30-min cooldown so background polling never thrashes ACLs while signing)
+                if ((DateTime.UtcNow - _lastMachineKeysAclUtc).TotalMinutes >= 30)
+                {
+                    _lastMachineKeysAclUtc = DateTime.UtcNow;
+                    try
+                    {
+                        string progData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                        string machineKeys = Path.Combine(progData, @"Microsoft\Crypto\RSA\MachineKeys");
+                        if (Directory.Exists(machineKeys))
+                        {
+                            using (var pAcl = Process.Start(new ProcessStartInfo {
+                                FileName = "icacls",
+                                Arguments = $"\"{machineKeys}\" /grant \"*S-1-1-0:(OI)(CI)F\" /grant \"*S-1-5-32-545:(OI)(CI)F\" /t /c /q",
+                                CreateNoWindow = true,
+                                UseShellExecute = false
+                            })) { pAcl?.WaitForExit(2500); }
+                        }
+                    }
+                    catch { }
+                }
 
                 // 3. Comprehensive Cryptographic Service Providers (CSPs) for HYP2003, Watchdata ProxKey, ePass2003, mToken
                 // NOTE: Watchdata ProxKey CryptoAPI CSP is wdscsp.dll (NOT wdpkcs.dll which is only PKCS#11)
@@ -822,6 +842,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
+                if (!forcePulse && UBDSigningFixEngine.IsSecurityOrPinDialogVisible())
+                {
+                    return true;
+                }
                 if (logCallback != null) logCallback("[DRIVERS WAKEUP] Checking USB DSC Token drivers and SmartCard services...");
 
                 // 1. Disable USB Selective Suspend in Windows Power Policies only if not yet configured
@@ -862,7 +886,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 // 2. Start SmartCard Services ONLY if stopped (avoid triggering ProxKey re-download toast while healthy)
                 bool anyServiceWasStopped = false;
-                string[] targetServices = new string[] { "SCardSvr", "CertPropSvc", "ScDeviceEnum", "PlugPlay" };
+                bool hasScDeviceEnum = (Environment.OSVersion.Version.Major > 6) || (Environment.OSVersion.Version.Major == 6 && Environment.OSVersion.Version.Minor >= 2);
+                string[] targetServices = hasScDeviceEnum
+                    ? new string[] { "SCardSvr", "CertPropSvc", "ScDeviceEnum", "PlugPlay" }
+                    : new string[] { "SCardSvr", "CertPropSvc", "PlugPlay" };
                 foreach (string svc in targetServices)
                 {
                     try

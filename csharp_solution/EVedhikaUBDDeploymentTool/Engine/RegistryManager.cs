@@ -759,7 +759,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     StampSafeForScriptingCategories(nativeClsids);
                 }
 
-                // Enforce latest SignatureDemoLib.dll v2.0.7.0 only when not already verified by caller (prevents duplicate RegAsm runs in Step 9)
+                // Enforce latest SignatureDemoLib.dll v2.0.8.0 only when not already verified by caller (prevents duplicate RegAsm runs in Step 9)
                 if (!skipSigningEngineVerify)
                 {
                     UBDSigningFixEngine.VerifyAndEnforceIntegrity();
@@ -1032,6 +1032,40 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     {
                         k2?.SetValue("iexplore.exe", 1, RegistryValueKind.DWord);
                         k2?.SetValue("msedge.exe", 1, RegistryValueKind.DWord);
+                    }
+                }
+                catch { }
+
+                // 4. Remove GPO client-cert overrides that bypass IE Zone 1A04=0 & prevent Win7 CredUI 'Looking for credential tiles...' loops
+                foreach (var polRoot in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                {
+                    try
+                    {
+                        using (var pol = polRoot.OpenSubKey(@"Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings", true))
+                        {
+                            pol?.DeleteValue("Security_HKLM_only", false);
+                            pol?.DeleteValue("Security_options", false);
+                        }
+                        for (int z = 0; z <= 3; z++)
+                        {
+                            using (var polZ = polRoot.OpenSubKey($@"Software\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\{z}", true))
+                            {
+                                polZ?.SetValue("1A04", 0, RegistryValueKind.DWord);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                // 5. Ensure Winlogon ScRemoveOption = 0 (never lock workstation on smartcard reader re-enumeration)
+                try
+                {
+                    using (var wl = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", true))
+                    {
+                        if (wl != null && wl.GetValue("ScRemoveOption") != null)
+                        {
+                            wl.SetValue("ScRemoveOption", "0", RegistryValueKind.String);
+                        }
                     }
                 }
                 catch { }
@@ -1372,6 +1406,57 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                     try { baseKey.DeleteSubKeyTree(aesSubPath, false); } catch { }
                                 }
                             }
+
+                            // Heal Calais\SmartCards entries pointing to Microsoft Base Smart Card CSP when matching vendor CSP is installed (prevents Win7 CredUI 'Looking for credential tiles...' freeze)
+                            try
+                            {
+                                using (var scRoot = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography\Calais\SmartCards", true))
+                                {
+                                    if (scRoot != null)
+                                    {
+                                        string activeWdCsp = null;
+                                        foreach (string wdCand in new[] { "Watchdata PROXKey CSP India V1.0", "Watchdata PROXKey CSP India V2.0", "Watchdata PROXKey CSP India V3.0", "Watchdata ProxKey CSP" })
+                                        {
+                                            using (var pk = baseKey.OpenSubKey($@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{wdCand}"))
+                                            {
+                                                if (pk != null && !string.IsNullOrWhiteSpace(pk.GetValue("Image Path")?.ToString())) { activeWdCsp = wdCand; break; }
+                                            }
+                                        }
+                                        string activeHypCsp = null;
+                                        foreach (string hyCand in new[] { "HyperPKI Crypto Service Provider", "HYP2003 Crypto Service Provider", "EnterSafe ePass2003 CSP v1.0", "ePass2003 Crypto Service Provider" })
+                                        {
+                                            using (var hk = baseKey.OpenSubKey($@"SOFTWARE\Microsoft\Cryptography\Defaults\Provider\{hyCand}"))
+                                            {
+                                                if (hk != null && !string.IsNullOrWhiteSpace(hk.GetValue("Image Path")?.ToString())) { activeHypCsp = hyCand; break; }
+                                            }
+                                        }
+
+                                        foreach (string cardName in scRoot.GetSubKeyNames())
+                                        {
+                                            try
+                                            {
+                                                string up = cardName.ToUpperInvariant();
+                                                string preferred = null;
+                                                if (up.Contains("WATCHDATA") || up.Contains("PROXKEY") || up.Contains("WD ")) preferred = activeWdCsp;
+                                                else if (up.Contains("EPASS") || up.Contains("HYPER") || up.Contains("HYP2003") || up.Contains("FEITIAN") || up.Contains("VERASYS")) preferred = activeHypCsp;
+                                                if (string.IsNullOrEmpty(preferred)) continue;
+
+                                                using (var cardKey = scRoot.OpenSubKey(cardName, true))
+                                                {
+                                                    if (cardKey == null) continue;
+                                                    string curProv = cardKey.GetValue("Crypto Provider") as string ?? "";
+                                                    if (string.IsNullOrWhiteSpace(curProv) || curProv.IndexOf("Microsoft Base Smart Card", StringComparison.OrdinalIgnoreCase) >= 0)
+                                                    {
+                                                        cardKey.SetValue("Crypto Provider", preferred, RegistryValueKind.String);
+                                                    }
+                                                }
+                                            }
+                                            catch { }
+                                        }
+                                    }
+                                }
+                            }
+                            catch { }
                         }
                     }
                     catch { }
@@ -1699,6 +1784,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 z0.SetValue("1200", 0, RegistryValueKind.DWord);
                                 z0.SetValue("1201", 0, RegistryValueKind.DWord);
                                 z0.SetValue("1400", 0, RegistryValueKind.DWord);
+                                z0.SetValue("1A04", 0, RegistryValueKind.DWord);
                                 z0.SetValue("2001", 0, RegistryValueKind.DWord);
                                 z0.SetValue("2004", 0, RegistryValueKind.DWord);
                             }

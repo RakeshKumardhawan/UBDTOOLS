@@ -4645,18 +4645,27 @@ namespace EVedhikaUBDDeploymentTool
             }
         }
 
+        private DateTime _lastDscReadinessUtc = DateTime.MinValue;
+
         private void PollUsbDscTokenStatus()
         {
             ThreadPool.QueueUserWorkItem(delegate
             {
+                bool dialogOpen = UBDSigningFixEngine.IsSecurityOrPinDialogVisible();
                 string currentDsc = SystemInfoHelper.CheckDscStatus();
                 bool isDetected = !string.IsNullOrEmpty(currentDsc) && currentDsc != "No Token Detected";
-                if (isDetected)
+                if (isDetected || dialogOpen)
                 {
                     BringHiddenDscPinDialogToFront();
                 }
-                if (isDetected && currentDsc != lastDscDetectedStatus)
+                // Never run SmartCard / X509Store mutations while Windows Security / Select a Certificate / PIN UI is active
+                if (dialogOpen)
                 {
+                    return;
+                }
+                if (isDetected && currentDsc != lastDscDetectedStatus && (DateTime.UtcNow - _lastDscReadinessUtc).TotalSeconds >= 60)
+                {
+                    _lastDscReadinessUtc = DateTime.UtcNow;
                     lastDscDetectedStatus = currentDsc;
                     VerifyAndEnforceDscReadiness();
                 }
@@ -4751,7 +4760,7 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 catch { }
 
-                // 2. Purge ghost/encryption certificates, apply Key-Adaptive settings & Verify SignatureDemoLib.dll v2.0.7.0 silently
+                // 2. Purge ghost/encryption certificates, apply Key-Adaptive settings & Verify SignatureDemoLib.dll v2.0.8.0 silently
                 UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => LogMessage("DSC-READINESS", msg));
                 UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => LogMessage("DSC-READINESS", msg));
                 var keyProfile = UBDSigningFixEngine.DetectActiveKeyProfile();
@@ -5581,7 +5590,7 @@ namespace EVedhikaUBDDeploymentTool
             }
             catch { }
 
-            // Silently verify SignatureDemoLib v2.0.7.0 integrity + pre-clean stale/ghost certificates without blocking the operator
+            // Silently verify SignatureDemoLib v2.0.8.0 integrity + pre-clean stale/ghost certificates without blocking the operator
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try

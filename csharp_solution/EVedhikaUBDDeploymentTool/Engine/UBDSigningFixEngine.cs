@@ -26,7 +26,58 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
     public static class UBDSigningFixEngine
     {
-        public const string TargetDllVersion = "2.0.7.0";
+        public const string TargetDllVersion = "2.0.8.0";
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+        /// <summary>
+        /// Returns true if a Windows Security / Select a Certificate / USB DSC PIN dialog is currently open on screen,
+        /// so background polling & Guardian threads pause SmartCard/CertStore mutations and avoid Win7 CredUI hangs.
+        /// </summary>
+        public static bool IsSecurityOrPinDialogVisible()
+        {
+            try
+            {
+                bool found = false;
+                EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+                {
+                    if (!IsWindowVisible(hWnd)) return true;
+                    var sb = new System.Text.StringBuilder(256);
+                    GetWindowText(hWnd, sb, sb.Capacity);
+                    string title = sb.ToString();
+                    if (string.IsNullOrEmpty(title)) return true;
+
+                    if (title.IndexOf("Windows Security", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Select a Certificate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Confirm PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Enter PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("User PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Verify PIN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        title.IndexOf("Smart Card", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        found = true;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+                return found;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -905,14 +956,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 logCallback?.Invoke("[INTEGRITY-CHECK] Verifying Sealed UBD Digital Signing Engine & Ghost-Cert Guard...");
 
-                if (!fileVer.StartsWith("2.0.7") && !productVer.StartsWith("2.0.7"))
+                if (!fileVer.StartsWith("2.0.8") && !productVer.StartsWith("2.0.8"))
                 {
                     logCallback?.Invoke("[SECURITY ALERT] Outdated or modified UBD signing component detected. Restoring clean E-Vedhika Signing Engine...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
 
-                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.7.0 vault
+                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.8.0 vault
                 string expectedUri = "file:///" + dllPath.Replace("\\", "/");
                 try
                 {
@@ -1026,8 +1077,8 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-[assembly: AssemblyVersion(""2.0.7.0"")]
-[assembly: AssemblyFileVersion(""2.0.7.0"")]
+[assembly: AssemblyVersion(""2.0.8.0"")]
+[assembly: AssemblyFileVersion(""2.0.8.0"")]
 [assembly: ComVisible(true)]
 [assembly: SuppressIldasm()]
 [assembly: Obfuscation(Feature = ""all"", Exclude = false, StripAfterObfuscation = true)]
@@ -1079,6 +1130,8 @@ namespace SignatureDemoLib
         private const uint PROV_RSA_FULL = 1;
         private const uint PROV_RSA_AES = 24;
         private const uint CRYPT_VERIFYCONTEXT = 0xF0000000;
+        private const uint CRYPT_SILENT = 0x00000040;
+        private const uint NCRYPT_SILENT_FLAG = 0x00000040;
         private const uint PP_ENUMCONTAINERS = 2;
         private const uint CRYPT_FIRST = 1;
         private const uint CRYPT_NEXT = 2;
@@ -1634,6 +1687,46 @@ namespace SignatureDemoLib
             }
             catch { }
             return true;
+        }
+
+        private static bool IsMicrosoftSmartCardProvider(string provName)
+        {
+            if (string.IsNullOrEmpty(provName)) return true;
+            string u = provName.ToUpperInvariant();
+            return u.IndexOf(""MICROSOFT BASE SMART CARD"", StringComparison.OrdinalIgnoreCase) >= 0
+                || u.IndexOf(""MICROSOFT SMART CARD KEY STORAGE"", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool TryAcquireSilentHardwareCheck(X509Certificate2 c, out int errCode)
+        {
+            errCode = 0;
+            if (c == null || c.Handle == IntPtr.Zero) return false;
+            IntPtr hKey = IntPtr.Zero;
+            uint keySpec = 0;
+            bool mustFree = false;
+            try
+            {
+                bool ok = CryptAcquireCertificatePrivateKey(c.Handle, CRYPT_ACQUIRE_SILENT_FLAG | CRYPT_ACQUIRE_ALLOW_NCRYPT_KEY_FLAG, IntPtr.Zero, out hKey, out keySpec, out mustFree);
+                if (ok) return true;
+                errCode = Marshal.GetLastWin32Error();
+                return errCode == unchecked((int)0x80090022); // NTE_SILENT_CONTEXT = token reachable, PIN UI needed
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (mustFree && hKey != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (keySpec == CERT_NCRYPT_KEY_SPEC) NCryptFreeObject(hKey);
+                        else CryptReleaseContext(hKey, 0);
+                    }
+                    catch { }
+                }
+            }
         }
 
         private static bool PreWarmInteractiveKeyHandle(X509Certificate2 c)
@@ -2376,7 +2469,7 @@ namespace SignatureDemoLib
             }
         }
 
-        private byte[] TryDiscoverHardwareAndSign(byte[] contentBytes, X509Certificate2 activeCert, out X509Certificate2 usedCert, List<string> diagNotes, out bool userCancelled)
+        private byte[] TryDiscoverHardwareAndSign(byte[] contentBytes, X509Certificate2 activeCert, out X509Certificate2 usedCert, List<string> diagNotes, out bool userCancelled, bool vendorOnly)
         {
             usedCert = activeCert;
             userCancelled = false;
@@ -2460,7 +2553,7 @@ namespace SignatureDemoLib
                 }
             };
 
-            if (hasOrig && !string.IsNullOrEmpty(origProv))
+            if (hasOrig && !string.IsNullOrEmpty(origProv) && (!vendorOnly || !IsMicrosoftSmartCardProvider(origProv)))
             {
                 if (origType != 0) addCsp(origProv, origType);
                 addCsp(origProv, PROV_RSA_FULL);
@@ -2495,13 +2588,17 @@ namespace SignatureDemoLib
                 ""Longmai mToken CryptoIDA CSP v1.0"",
                 ""Longmai mToken CSP"",
                 ""mToken CryptoAPI Service Provider"",
-                ""mToken Crypto Service Provider"",
-                ""Microsoft Base Smart Card Crypto Provider""
+                ""mToken Crypto Service Provider""
             };
             foreach (string kc in knownTokenCsps)
             {
                 addCsp(kc, PROV_RSA_FULL);
                 addCsp(kc, PROV_RSA_AES);
+            }
+            if (!vendorOnly && Environment.OSVersion.Version.Major >= 10)
+            {
+                addCsp(""Microsoft Base Smart Card Crypto Provider"", PROV_RSA_FULL);
+                addCsp(""Microsoft Base Smart Card Crypto Provider"", PROV_RSA_AES);
             }
 
             try
@@ -2517,8 +2614,9 @@ namespace SignatureDemoLib
                     byte[] nameBuf = new byte[cbName + 4];
                     if (!CryptEnumProviders(idx, IntPtr.Zero, 0, out pt, nameBuf, ref cbName)) break;
                     string pName = Encoding.Unicode.GetString(nameBuf, 0, (int)cbName).TrimEnd('\0');
-                    if (!IsSoftwareOnlyMicrosoftCsp(pName))
+                    if (!IsSoftwareOnlyMicrosoftCsp(pName) && (!vendorOnly || !IsMicrosoftSmartCardProvider(pName)))
                     {
+                        if (Environment.OSVersion.Version.Major < 10 && IsMicrosoftSmartCardProvider(pName)) continue;
                         addCsp(pName, pt);
                         if (pt != PROV_RSA_FULL) addCsp(pName, PROV_RSA_FULL);
                     }
@@ -2575,21 +2673,35 @@ namespace SignatureDemoLib
                     CryptReleaseContext(hEnumProv, 0);
                     hEnumProv = IntPtr.Zero;
 
+                    bool isMsBaseCsp = IsMicrosoftSmartCardProvider(csp.ProvName);
                     foreach (string cname in containers)
                     {
                         IntPtr hKeyProv = IntPtr.Zero;
                         try
                         {
                             string acquireName = string.IsNullOrEmpty(cname) ? null : cname;
-                            if (!CryptAcquireContext(out hKeyProv, acquireName, csp.ProvName, csp.ProvType, 0) || hKeyProv == IntPtr.Zero)
+                            // Acquire with CRYPT_SILENT first so Windows 7 CredUI ("Looking for credential tiles...") NEVER triggers during key modulus matching!
+                            bool acquiredSilent = CryptAcquireContext(out hKeyProv, acquireName, csp.ProvName, csp.ProvType, CRYPT_SILENT) && hKeyProv != IntPtr.Zero;
+                            if (!acquiredSilent)
                             {
-                                int acqErr = Marshal.GetLastWin32Error();
-                                if (acqErr == unchecked((int)0x8010006E) || acqErr == unchecked((int)0x800704C7) || acqErr == 1223)
+                                int silErr = Marshal.GetLastWin32Error();
+                                if (silErr == unchecked((int)0x8010006E) || silErr == unchecked((int)0x800704C7) || silErr == 1223)
                                 {
                                     userCancelled = true;
                                     return null;
                                 }
-                                continue;
+                                // Only allow interactive container open for dedicated vendor CSPs (never blindly for BaseCSP on Win7!)
+                                if (isMsBaseCsp) continue;
+                                if (!CryptAcquireContext(out hKeyProv, acquireName, csp.ProvName, csp.ProvType, 0) || hKeyProv == IntPtr.Zero)
+                                {
+                                    int acqErr = Marshal.GetLastWin32Error();
+                                    if (acqErr == unchecked((int)0x8010006E) || acqErr == unchecked((int)0x800704C7) || acqErr == 1223)
+                                    {
+                                        userCancelled = true;
+                                        return null;
+                                    }
+                                    continue;
+                                }
                             }
 
                             uint[] keySpecs = new uint[] { AT_KEYEXCHANGE, AT_SIGNATURE };
@@ -2624,9 +2736,30 @@ namespace SignatureDemoLib
                                     }
                                     if (userCancelled) return null;
 
+                                    // If hKeyProv was opened with CRYPT_SILENT and signing required PIN UI (NTE_SILENT_CONTEXT), retry THIS matched vendor handle interactively!
+                                    if (acquiredSilent && !isMsBaseCsp)
+                                    {
+                                        CryptReleaseContext(hKeyProv, 0);
+                                        hKeyProv = IntPtr.Zero;
+                                        if (CryptAcquireContext(out hKeyProv, acquireName, csp.ProvName, csp.ProvType, 0) && hKeyProv != IntPtr.Zero)
+                                        {
+                                            directCms = TryDirectCapiSign(hKeyProv, ks, contentBytes, activeCert, diagNotes, out userCancelled);
+                                            if (directCms != null)
+                                            {
+                                                PersistWorkingProvInfoToStore(activeCert.Thumbprint, cname, csp.ProvName, csp.ProvType, ks);
+                                                usedCert = activeCert;
+                                                return directCms;
+                                            }
+                                            if (userCancelled) return null;
+                                        }
+                                    }
+
                                     // Release hKeyProv before trying cloned-cert CryptSignMessage so single-session tokens don't contend
-                                    CryptReleaseContext(hKeyProv, 0);
-                                    hKeyProv = IntPtr.Zero;
+                                    if (hKeyProv != IntPtr.Zero)
+                                    {
+                                        CryptReleaseContext(hKeyProv, 0);
+                                        hKeyProv = IntPtr.Zero;
+                                    }
 
                                     // Method B: Clone cert context, rebind CERT_KEY_PROV_INFO, run full CryptSignMessage + SignedCms tiers
                                     X509Certificate2 clone = null;
@@ -2677,7 +2810,8 @@ namespace SignatureDemoLib
             }
             diagNotes.Add(""ActiveCSPs="" + activeCspFound);
 
-            // Step 3: Probe CNG Storage Providers (KSPs) such as Microsoft Smart Card Key Storage Provider
+            // Step 3: Probe CNG Storage Providers (KSPs) only in full discovery pass (and safely silent-open keys first on Win7)
+            if (vendorOnly) return null;
             try
             {
                 List<string> kspNames = new List<string>();
@@ -2722,10 +2856,11 @@ namespace SignatureDemoLib
                         IntPtr pEnumState = IntPtr.Zero;
                         try
                         {
+                            uint enumFlags = (Environment.OSVersion.Version.Major < 10) ? NCRYPT_SILENT_FLAG : 0;
                             for (int ki = 0; ki < 32; ki++)
                             {
                                 IntPtr pKeyName = IntPtr.Zero;
-                                int rcEnum = NCryptEnumKeys(hKsp, null, out pKeyName, ref pEnumState, 0);
+                                int rcEnum = NCryptEnumKeys(hKsp, null, out pKeyName, ref pEnumState, enumFlags);
                                 if (rcEnum != 0 || pKeyName == IntPtr.Zero) break;
                                 string kName = """";
                                 uint kLegacySpec = 0;
@@ -2741,7 +2876,11 @@ namespace SignatureDemoLib
                                 IntPtr hNKey = IntPtr.Zero;
                                 try
                                 {
-                                    if (NCryptOpenKey(hKsp, out hNKey, kName, kLegacySpec, 0) != 0 || hNKey == IntPtr.Zero) continue;
+                                    if (NCryptOpenKey(hKsp, out hNKey, kName, kLegacySpec, NCRYPT_SILENT_FLAG) != 0 || hNKey == IntPtr.Zero)
+                                    {
+                                        if (Environment.OSVersion.Version.Major < 10) continue;
+                                        if (NCryptOpenKey(hKsp, out hNKey, kName, kLegacySpec, 0) != 0 || hNKey == IntPtr.Zero) continue;
+                                    }
                                     uint cbBlob = 0;
                                     NCryptExportKey(hNKey, IntPtr.Zero, ""RSAPUBLICBLOB"", IntPtr.Zero, null, 0, out cbBlob, 0);
                                     if (cbBlob < 88 || cbBlob > 16384) continue;
@@ -2984,6 +3123,33 @@ namespace SignatureDemoLib
 
             if (activeCert != null)
             {
+                // Pre-empt Windows 7 CredUI ("Select a Certificate -> Looking for credential tiles...") hang:
+                // If activeCert currently points to Microsoft Base Smart Card / KSP (or empty) OR fails silent handle acquisition,
+                // probe dedicated vendor CSPs silently via RSA modulus matching FIRST before ANY interactive Win7 BaseCSP call!
+                string preCont, preProv;
+                uint preType, preSpec, preFlags;
+                TryReadCertKeyProvInfo(activeCert.Handle, out preCont, out preProv, out preType, out preSpec, out preFlags);
+                int silentErr;
+                bool silentOk = TryAcquireSilentHardwareCheck(activeCert, out silentErr);
+                bool preferVendorFirst = !allowGracefulEmpty && (IsMicrosoftSmartCardProvider(preProv) || !silentOk);
+
+                if (preferVendorFirst)
+                {
+                    X509Certificate2 vUsed;
+                    bool vCancel;
+                    byte[] vSigned = TryDiscoverHardwareAndSign(contentBytes, activeCert, out vUsed, diagNotes, out vCancel, true);
+                    if (vSigned != null)
+                    {
+                        usedCert = vUsed ?? activeCert;
+                        cert = usedCert;
+                        return vSigned;
+                    }
+                    if (vCancel)
+                    {
+                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."");
+                    }
+                }
+
                 byte[] signedOk = TrySignAllTiersForCert(contentBytes, activeCert, out usedCert, out lastError, out userCancelled, diagNotes);
                 if (signedOk != null) return signedOk;
                 if (userCancelled)
@@ -3021,45 +3187,45 @@ namespace SignatureDemoLib
                 }
 
                 // Recover from STATUS_NOT_FOUND (0xC0000225) / broken KSP-CSP key bindings:
-                // 1) Interactive pre-warm & direct acquired key CMS signing
-                // 2) Hardware CryptoAPI CSP + CNG KSP enumeration & public-key modulus matching + direct CMS signing
-                // 3) Targeted certutil -repairstore + fresh reload
                 if (!allowGracefulEmpty && IsRecoverableKeyOrProviderError(lastError))
                 {
-                    if (PreWarmInteractiveKeyHandle(activeCert))
+                    if (!IsMicrosoftSmartCardProvider(preProv) || Environment.OSVersion.Version.Major >= 10)
                     {
-                        Exception warmErr;
-                        bool warmCancel;
-                        X509Certificate2 warmUsed;
-                        byte[] warmSigned = TrySignAllTiersForCert(contentBytes, activeCert, out warmUsed, out warmErr, out warmCancel, diagNotes);
-                        if (warmSigned != null)
+                        if (PreWarmInteractiveKeyHandle(activeCert))
                         {
-                            usedCert = warmUsed ?? activeCert;
-                            cert = usedCert;
-                            return warmSigned;
+                            Exception warmErr;
+                            bool warmCancel;
+                            X509Certificate2 warmUsed;
+                            byte[] warmSigned = TrySignAllTiersForCert(contentBytes, activeCert, out warmUsed, out warmErr, out warmCancel, diagNotes);
+                            if (warmSigned != null)
+                            {
+                                usedCert = warmUsed ?? activeCert;
+                                cert = usedCert;
+                                return warmSigned;
+                            }
+                            if (warmCancel)
+                            {
+                                throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", warmErr);
+                            }
                         }
-                        if (warmCancel)
-                        {
-                            throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", warmErr);
-                        }
-                    }
 
-                    bool directCancel;
-                    byte[] directAcquiredCms = TrySignViaAcquiredCertKeyDirect(activeCert, contentBytes, diagNotes, out directCancel);
-                    if (directAcquiredCms != null)
-                    {
-                        usedCert = activeCert;
-                        cert = activeCert;
-                        return directAcquiredCms;
-                    }
-                    if (directCancel)
-                    {
-                        throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", lastError);
+                        bool directCancel;
+                        byte[] directAcquiredCms = TrySignViaAcquiredCertKeyDirect(activeCert, contentBytes, diagNotes, out directCancel);
+                        if (directAcquiredCms != null)
+                        {
+                            usedCert = activeCert;
+                            cert = activeCert;
+                            return directAcquiredCms;
+                        }
+                        if (directCancel)
+                        {
+                            throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", lastError);
+                        }
                     }
 
                     X509Certificate2 discoveredUsed;
                     bool discCancel;
-                    byte[] discSigned = TryDiscoverHardwareAndSign(contentBytes, activeCert, out discoveredUsed, diagNotes, out discCancel);
+                    byte[] discSigned = TryDiscoverHardwareAndSign(contentBytes, activeCert, out discoveredUsed, diagNotes, out discCancel, false);
                     if (discSigned != null)
                     {
                         usedCert = discoveredUsed ?? activeCert;
@@ -3078,6 +3244,20 @@ namespace SignatureDemoLib
                         foreach (X509Certificate2 fc in freshCerts)
                         {
                             if (fc == null) continue;
+                            X509Certificate2 fcDiscUsed;
+                            bool fcDiscCancel;
+                            byte[] fcDiscSigned = TryDiscoverHardwareAndSign(contentBytes, fc, out fcDiscUsed, diagNotes, out fcDiscCancel, true);
+                            if (fcDiscSigned != null)
+                            {
+                                usedCert = fcDiscUsed ?? fc;
+                                cert = usedCert;
+                                return fcDiscSigned;
+                            }
+                            if (fcDiscCancel)
+                            {
+                                throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."");
+                            }
+
                             Exception fcErr;
                             bool fcCancel;
                             X509Certificate2 fcUsed;
@@ -3089,20 +3269,6 @@ namespace SignatureDemoLib
                                 return fcSigned;
                             }
                             if (fcCancel)
-                            {
-                                throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", fcErr);
-                            }
-
-                            X509Certificate2 fcDiscUsed;
-                            bool fcDiscCancel;
-                            byte[] fcDiscSigned = TryDiscoverHardwareAndSign(contentBytes, fc, out fcDiscUsed, diagNotes, out fcDiscCancel);
-                            if (fcDiscSigned != null)
-                            {
-                                usedCert = fcDiscUsed ?? fc;
-                                cert = usedCert;
-                                return fcDiscSigned;
-                            }
-                            if (fcDiscCancel)
                             {
                                 throw new CryptographicException(""USB DSC Token PIN entry was cancelled by the user."", fcErr);
                             }
@@ -3590,6 +3756,7 @@ namespace SignatureDemoLib
                 try
                 {
                     int liveSigningCount = 0;
+                    int unpluggedCount = 0;
                     foreach (X509Certificate2 c in roStore.Certificates)
                     {
                         if (!c.HasPrivateKey || IsInternalNonDscCert(c)) continue;
@@ -3604,7 +3771,9 @@ namespace SignatureDemoLib
                             continue;
                         }
                         if (IsLiveHardwareKeyPresent(c)) liveSigningCount++;
+                        else unpluggedCount++;
                     }
+                    if (liveSigningCount > 0 && unpluggedCount > 0) needsCleanup = true;
                     if (!needsCleanup && liveSigningCount > 0) return;
                 }
                 finally { roStore.Close(); }
@@ -3628,13 +3797,13 @@ namespace SignatureDemoLib
                             continue;
                         }
                         if (isLive && c.NotAfter >= DateTime.Now) liveSigningCount++;
-                        else if (!isLive && c.NotAfter < DateTime.Now) toRemove.Add(c);
+                        else if (!isLive) toRemove.Add(c);
                     }
                     foreach (X509Certificate2 rem in toRemove)
                     {
                         try
                         {
-                            if (!IsSigningCertificate(rem) || (rem.NotAfter < DateTime.Now && liveSigningCount > 0))
+                            if (!IsSigningCertificate(rem) || liveSigningCount > 0 || rem.NotAfter < DateTime.Now)
                             {
                                 store.Remove(rem);
                             }
