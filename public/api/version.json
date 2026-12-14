@@ -11,7 +11,7 @@
   "updateRequired": false,
   "silent": true,
   "downloadSize": "136.1 MB",
-  "sha256": "28088ed151b088e9af58df050b724db2bb66ac5cdb6088d2005510a62d5d0e2a",
+  "sha256": "88edb8091d90639f4d2946dc24ba24cfa0eec425d9dc19b19bb20716fe1585f6",
   "publisherThumbprint": "B7A896EDE68EC5244EB7BA5178B1BA5872D338A8",
   "releaseNotes": "NEW FEATURES:\n- Built-in UBD Live Browser tab (32-bit IE5 Mode - No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika with ActiveX & USB DSC Token support\n- Compact Mini Traffic Light HUD: Always-on-top SYS / DSC / UBD status lights with 1-Click DSC Fix\n- Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian\n\nBUG FIXES:\n- Fixed recurring Watchdata PROXKey USB DSC error -1073741275 (0xC0000225 / STATUS_NOT_FOUND) via SignatureDemoLib v2.0.7.0 hardware CryptoAPI CSP & CNG KSP discovery, RSA modulus matching, cloned-certificate rebinding, and direct hardware PKCS#7/CMS signing fallback\n- Cleaned broken Watchdata PROXKey CSP & synthetic AES/WOW6432Node registry entries and enforced synchronous COM v2.0.7.0 repair during setup & browser startup\n- Prevented background ProxKey 'Downloading certificate' lockouts during active UBD signing",
   "publisher": "E-Vedhika Team",
