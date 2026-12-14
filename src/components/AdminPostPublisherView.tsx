@@ -198,39 +198,36 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
   const fillLatestR92Template = () => {
     setEditingPost(null);
     setTitle(
-      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R94): Watchdata PROXKey 0xC0000225 పర్మనెంట్ ఫిక్స్, ఇన్‌-యాప్ UBD బ్రౌజర్ & మినీ HUD!'
+      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R95): Step 9 హ్యాంగ్ ఫిక్స్, FIPS 140-3 & Watchdata PROXKey సపోర్ట్!'
     );
     setCategory('Software Update');
     setImportance('High');
     setSendTelegram(true);
     setContent(
       [
-        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R94) కొత్త అప్‌డేట్ విడుదల చేయబడింది. Watchdata PROXKey సహా అన్ని USB టోకెన్లలో సైనింగ్ ఎర్రర్స్ రాకుండా ఈ క్రింది ప్రధాన మార్పులు చేయబడ్డాయి:',
+        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R95) కొత్త అప్‌డేట్ విడుదల చేయబడింది. కొన్ని కంప్యూటర్లలో Step 9 వద్ద ఆగిపోయే సమస్య మరియు అన్ని USB టోకెన్ల సైనింగ్ కోసం ఈ ప్రధాన మార్పులు చేయబడ్డాయి:',
         '',
-        '1. 🔧 USB DSC సైనింగ్ -1073741275 (0xC0000225) ఎర్రర్ పర్మనెంట్ ఫిక్స్ (v2.0.7.0):',
-        'కొత్త Hardware CryptoAPI CSP & CNG KSP డైరెక్ట్ డిస్కవరీ, RSA మాడ్యులస్ మ్యాచింగ్, క్లోన్డ్-సర్టిఫికెట్ రీబైండింగ్ మరియు డైరెక్ట్ హార్డ్‌వేర్ PKCS#7/CMS సైనింగ్ ఫోల్‌బ్యాక్ జతచేయబడ్డాయి — కాబట్టి Windows Certificate Store లో ప్రొవైడర్ లోపం ఉన్నా నేరుగా USB టోకెన్ తో సైన్ అవుతుంది.',
+        '1. ⚡ Step 9/17 (NIC DigiSigner / ActiveX) ఫ్రీజ్ పర్మనెంట్ ఫిక్స్:',
+        'కొన్ని సిస్టమ్‌లలో RegAsm / regsvr32 / MSI లేదా COM చెక్ దగ్గర డిప్లాయ్‌మెంట్ Step 9 వద్ద ఆగిపోకుండా బౌండెడ్ టైమ్‌అవుట్లు మరియు STA COM వెరిఫికేషన్ జతచేయబడ్డాయి — ఇకపై 17/17 అడుగులు వేగంగా పూర్తవుతాయి.',
         '',
-        '2. 🌐 ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్ (No Edge Switch):',
-        'వేరే Microsoft Edge బ్రౌజర్‌కు వెళ్లకుండానే నేరుగా E-Vedhika యాప్ లోపల ఉన్న "UBD Live Browser" ట్యాబ్‌లోనే Telangana & AP UBD పోర్టల్స్ (IE5 Quirks Mode & ActiveX సపోర్ట్‌తో) ఓపెన్ అవుతాయి.',
+        '2. 🔧 FIPS 140-2 & FIPS 140-3 + Watchdata PROXKey 0xC0000225 ఫిక్స్:',
+        'కొత్త Hardware CryptoAPI CSP & CNG KSP డైరెక్ట్ డిస్కవరీతో SHA-1, SHA-256 మరియు SHA-384 (FIPS 140-3) టోకెన్లు అన్నీ నేరుగా సైన్ అవుతాయి.',
         '',
-        '3. 🚦 మినీ ట్రాఫిక్ లైట్ HUD (Always-on-Top Mini Bar):',
-        'స్క్రీన్ పైభాగంలో చిన్న ఫ్లోటింగ్ బార్ (SYS | DSC | UBD) ఉంటుంది. దీని నుండే ఒక్క క్లిక్‌తో 1-Click Fix లేదా UBD పోర్టల్‌ను వెంటనే ఓపెన్ చేయవచ్చు.',
+        '3. 🌐 ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్ & మినీ ట్రాఫిక్ లైట్ HUD:',
+        'యాప్ లోపలే "UBD Live Browser" ట్యాబ్ ద్వారా UBD పోర్టల్స్ IE5 Quirks Mode లో ఓపెన్ అవుతాయి మరియు పైన మినీ స్టేటస్ బార్ అందుబాటులో ఉంటుంది.',
         '',
-        '4. 🔐 ఆటోమేటిక్ Windows PIN ప్రాంప్ట్ ఫ్రంట్-బ్రింగర్ & ProxKey గార్డ్:',
-        'UBD లో టోకెన్ రీడ్/సైన్ చేసేటప్పుడు Windows Security PIN బాక్స్ ఆటోమేటిక్‌గా స్క్రీన్ ముందుకు వస్తుంది మరియు పాత (AES)/WOW6432Node CSP ఎంట్రీలు శుభ్రం చేయబడతాయి.',
-        '',
-        '5. ⚡ జీరో-క్లిక్ ఆటో స్టార్టప్ & OTA అప్‌డేట్:',
-        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R94 అప్‌డేట్ అవుతుంది.'
+        '4. 🔄 జీరో-క్లిక్ ఆటో స్టార్టప్ & OTA అప్‌డేట్:',
+        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R95 అప్‌డేట్ అవుతుంది.'
       ].join('\n')
     );
     setIncludePoll(true);
-    setPollQuestion('కొత్త 2026.12.R94 (Watchdata 0xC0000225 Fix & In-App UBD Browser) అప్‌డేట్ మీకు ఎలా ఉపయోగపడుతోంది?');
+    setPollQuestion('కొత్త 2026.12.R95 (Step 9 Hang Fix & FIPS 140-3 DSC Support) అప్‌డేట్ ఎలా పనిచేస్తోంది?');
     setPollOptions([
-      'సూపర్! చాలా ఈజీగా & ఫాస్ట్‌గా సైన్ అవుతోంది',
-      'బాగుంది - DSC టోకెన్ సరిగా పని చేస్తోంది',
+      'సూపర్! 17/17 అడుగులు వేగంగా పూర్తయ్యాయి',
+      'బాగుంది - DSC టోకెన్ సరిగా సైన్ అవుతోంది',
       'ఇంకా సహాయం కావాలి (Support Chat)'
     ]);
-    showInfo('v1.1.1 (Build 2026.12.R94) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
+    showInfo('v1.1.1 (Build 2026.12.R95) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
   };
 
   const startEditPost = (post: AdminPostItem) => {

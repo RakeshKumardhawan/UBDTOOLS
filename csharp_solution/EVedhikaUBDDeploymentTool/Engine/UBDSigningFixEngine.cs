@@ -260,6 +260,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
         private static string _lastAppliedKeyFingerprint = "";
         private static DateTime _lastFullKeyApplyUtc = DateTime.MinValue;
         private static DateTime _lastDeepDllPurgeUtc = DateTime.MinValue;
+        private static DateTime _lastTokenSyncUtc = DateTime.MinValue;
+        private static string _lastActiveLiveSerial = "";
 
         public static KeyAdaptiveProfile ApplyKeySpecificSettings(Action<string> logCallback = null, bool runUsbWakeup = false, bool forceFullApply = false)
         {
@@ -460,10 +462,15 @@ namespace EVedhikaUBDDeploymentTool.Engine
         /// </summary>
         public static string PurgeGhostTokenCertificatesAndSyncLiveToken(Action<string> logCallback = null)
         {
+            if ((DateTime.UtcNow - _lastTokenSyncUtc).TotalSeconds < 15 && logCallback == null)
+            {
+                return _lastActiveLiveSerial;
+            }
             string activeLiveSerial = "";
             try
             {
                 // Ensure SmartCard & Certificate Propagation services are running before inspecting store
+                bool readerAttached = !string.IsNullOrEmpty(DetectSmartCardReaderName());
 
                 string[] services = new string[] { "SCardSvr", "CertPropSvc" };
                 foreach (string svcName in services)
@@ -475,15 +482,16 @@ namespace EVedhikaUBDDeploymentTool.Engine
                             if (sc.Status != System.ServiceProcess.ServiceControllerStatus.Running)
                             {
                                 sc.Start();
-                                sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(4));
+                                sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(3));
                             }
                         }
                     }
                     catch { }
                 }
 
-                // WatchData / USB Token Loading Wait Guard: retry up to 3 times (1.2s each) if token cert is still downloading into Windows store
-                for (int attempt = 1; attempt <= 3; attempt++)
+                // WatchData / USB Token Loading Wait Guard: only retry-wait when an actual SmartCard reader is plugged in
+                int maxAttempts = readerAttached ? 3 : 1;
+                for (int attempt = 1; attempt <= maxAttempts; attempt++)
                 {
                     var store = new System.Security.Cryptography.X509Certificates.X509Store(
                         System.Security.Cryptography.X509Certificates.StoreName.My,
@@ -549,7 +557,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         store.Close();
                     }
 
-                    if (string.IsNullOrEmpty(activeLiveSerial) && attempt < 3)
+                    if (string.IsNullOrEmpty(activeLiveSerial) && attempt < maxAttempts)
                     {
                         System.Threading.Thread.Sleep(1200); // Wait for token certificate download / CSP propagation
                     }
@@ -559,6 +567,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
             {
                 logCallback?.Invoke($"[TOKEN-SYNC NOTICE] {ex.Message}");
             }
+            _lastActiveLiveSerial = activeLiveSerial;
+            _lastTokenSyncUtc = DateTime.UtcNow;
             return activeLiveSerial;
         }
 
@@ -778,8 +788,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     catch { }
                 }
 
-                // Deep recursive scan across ProgramFiles / AppData only during full deployment or once every 6 hours (prevents HDD spikes)
-                bool shouldRunDeep = deepScan || (DateTime.UtcNow - _lastDeepDllPurgeUtc).TotalHours >= 6;
+                // Deep recursive scan across ProgramFiles / AppData only during explicit deepScan (ApplyUniversalTokenFix) and at most once per 6 hours
+                bool shouldRunDeep = deepScan && (DateTime.UtcNow - _lastDeepDllPurgeUtc).TotalHours >= 6;
                 if (shouldRunDeep)
                 {
                     _lastDeepDllPurgeUtc = DateTime.UtcNow;
@@ -1075,6 +1085,7 @@ namespace SignatureDemoLib
         private const uint PUBLICKEYBLOB = 6;
         private const uint CALG_SHA1 = 0x00008004;
         private const uint CALG_SHA_256 = 0x0000800C;
+        private const uint CALG_SHA_384 = 0x0000800D;
         private const uint HP_HASHVAL = 0x0002;
         private const uint NCRYPT_PAD_PKCS1_FLAG = 0x00000002;
 
@@ -2059,7 +2070,14 @@ namespace SignatureDemoLib
         private static void PrepareSignedAttributes(byte[] contentBytes, string digestOid, out byte[] signedAttrsBody, out byte[] signedAttrsSetDer, out byte[] digestOfSignedAttrs)
         {
             byte[] msgDigest;
-            if (digestOid == OID_SHA256)
+            if (digestOid == OID_SHA384)
+            {
+                using (SHA384CryptoServiceProvider sha384 = new SHA384CryptoServiceProvider())
+                {
+                    msgDigest = sha384.ComputeHash(contentBytes);
+                }
+            }
+            else if (digestOid == OID_SHA256)
             {
                 using (SHA256CryptoServiceProvider sha256 = new SHA256CryptoServiceProvider())
                 {
@@ -2087,7 +2105,14 @@ namespace SignatureDemoLib
                 signedAttrsBody = ConcatBytes(attrMsgDigest, attrContentType);
 
             signedAttrsSetDer = DerTlv(0x31, signedAttrsBody);
-            if (digestOid == OID_SHA256)
+            if (digestOid == OID_SHA384)
+            {
+                using (SHA384CryptoServiceProvider sha384 = new SHA384CryptoServiceProvider())
+                {
+                    digestOfSignedAttrs = sha384.ComputeHash(signedAttrsSetDer);
+                }
+            }
+            else if (digestOid == OID_SHA256)
             {
                 using (SHA256CryptoServiceProvider sha256 = new SHA256CryptoServiceProvider())
                 {
@@ -2112,8 +2137,17 @@ namespace SignatureDemoLib
                 ? new uint[] { keySpec, (keySpec == AT_KEYEXCHANGE ? AT_SIGNATURE : AT_KEYEXCHANGE) }
                 : new uint[] { AT_KEYEXCHANGE, AT_SIGNATURE };
 
-            string[] oids = new string[] { OID_SHA256, OID_SHA1 };
-            uint[] calgs = new uint[] { CALG_SHA_256, CALG_SHA1 };
+            int keyBits = 2048;
+            try { if (signingCert != null && signingCert.PublicKey != null && signingCert.PublicKey.Key != null) keyBits = signingCert.PublicKey.Key.KeySize; } catch { }
+            string certSigAlg = (signingCert != null && signingCert.SignatureAlgorithm != null) ? (signingCert.SignatureAlgorithm.FriendlyName ?? """").ToUpperInvariant() : """";
+            bool preferSha384 = keyBits >= 3072 || certSigAlg.Contains(""384"");
+
+            string[] oids = preferSha384
+                ? new string[] { OID_SHA384, OID_SHA256, OID_SHA1 }
+                : new string[] { OID_SHA256, OID_SHA1, OID_SHA384 };
+            uint[] calgs = preferSha384
+                ? new uint[] { CALG_SHA_384, CALG_SHA_256, CALG_SHA1 }
+                : new uint[] { CALG_SHA_256, CALG_SHA1, CALG_SHA_384 };
 
             for (int oi = 0; oi < oids.Length; oi++)
             {
@@ -2207,8 +2241,17 @@ namespace SignatureDemoLib
             userCancelled = false;
             if (hNKey == IntPtr.Zero) return null;
 
-            string[] oids = new string[] { OID_SHA256, OID_SHA1 };
-            string[] cngAlgs = new string[] { ""SHA256"", ""SHA1"" };
+            int keyBits = 2048;
+            try { if (signingCert != null && signingCert.PublicKey != null && signingCert.PublicKey.Key != null) keyBits = signingCert.PublicKey.Key.KeySize; } catch { }
+            string certSigAlg = (signingCert != null && signingCert.SignatureAlgorithm != null) ? (signingCert.SignatureAlgorithm.FriendlyName ?? """").ToUpperInvariant() : """";
+            bool preferSha384 = keyBits >= 3072 || certSigAlg.Contains(""384"");
+
+            string[] oids = preferSha384
+                ? new string[] { OID_SHA384, OID_SHA256, OID_SHA1 }
+                : new string[] { OID_SHA256, OID_SHA1, OID_SHA384 };
+            string[] cngAlgs = preferSha384
+                ? new string[] { ""SHA384"", ""SHA256"", ""SHA1"" }
+                : new string[] { ""SHA256"", ""SHA1"", ""SHA384"" };
 
             for (int oi = 0; oi < oids.Length; oi++)
             {
@@ -2432,6 +2475,7 @@ namespace SignatureDemoLib
                 ""Watchdata ProxKey CSP"",
                 ""Watchdata India CSP v1.0"",
                 ""Watchdata Cryptographic Provider v3.0"",
+                ""Watchdata Brazil CSP v1.0"",
                 ""WD ProxKey CSP"",
                 ""Watchdata CSP"",
                 ""PROXKey CSP"",
@@ -2440,9 +2484,16 @@ namespace SignatureDemoLib
                 ""EnterSafe ePass2003 CSP v1.0"",
                 ""EnterSafe ePass2003 CSP v2.0"",
                 ""EnterSafe ePass2003 CSP v3.0"",
+                ""EnterSafe ePass2003 FIPS CSP v1.0"",
+                ""EnterSafe FIPS CSP v1.0"",
+                ""Feitian ePassNG RSA Cryptographic Service Provider"",
                 ""ePass2003 Crypto Service Provider"",
                 ""HYP2003 Crypto Service Provider"",
+                ""eToken Base Cryptographic Provider"",
+                ""SafeSign Standard Cryptographic Service Provider"",
                 ""Verasys CA Crypto Service Provider"",
+                ""Longmai mToken CryptoIDA CSP v1.0"",
+                ""Longmai mToken CSP"",
                 ""mToken CryptoAPI Service Provider"",
                 ""mToken Crypto Service Provider"",
                 ""Microsoft Base Smart Card Crypto Provider""
@@ -4091,18 +4142,25 @@ namespace SignatureDemoLib
             }
         }
 
-        private static void RunHiddenProcess(string exePath, string args)
+        private static void RunHiddenProcess(string exePath, string args, int timeoutMs = 12000)
         {
-            ProcessStartInfo psi = new ProcessStartInfo(exePath, args)
+            try
             {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-            using (Process p = Process.Start(psi))
-            {
-                if (p != null) p.WaitForExit();
+                ProcessStartInfo psi = new ProcessStartInfo(exePath, args)
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    if (p != null && !p.WaitForExit(timeoutMs))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
+                }
             }
+            catch { }
         }
     }
 }

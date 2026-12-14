@@ -589,7 +589,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             return dict;
         }
 
-        public static void HealDigiSignHelperAutomation()
+        public static void HealDigiSignHelperAutomation(bool skipSigningEngineVerify = false)
         {
             try
             {
@@ -759,11 +759,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     StampSafeForScriptingCategories(nativeClsids);
                 }
 
-                // Always enforce latest SignatureDemoLib.dll v2.0.3.0 on disk BEFORE COM registration (prevents Fusion version mismatch [object Error])
-                UBDSigningFixEngine.VerifyAndEnforceIntegrity();
-                if (File.Exists(@"C:\enterprise_compat\SignatureDemoLib.dll"))
+                // Enforce latest SignatureDemoLib.dll v2.0.7.0 only when not already verified by caller (prevents duplicate RegAsm runs in Step 9)
+                if (!skipSigningEngineVerify)
                 {
-                    UBDSigningFixEngine.RegisterCompiledAssemblyForCom(@"C:\enterprise_compat\SignatureDemoLib.dll");
+                    UBDSigningFixEngine.VerifyAndEnforceIntegrity();
                 }
                 StampSafeForScriptingCategories(new string[] { "{1FC6E67B-8F52-4F80-8321-FCF7CE940052}" });
 
@@ -885,7 +884,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     WindowStyle = ProcessWindowStyle.Hidden
                 }))
                 {
-                    p?.WaitForExit(5000);
+                    if (p != null && !p.WaitForExit(5000))
+                    {
+                        try { p.Kill(); } catch { }
+                    }
                 }
             }
             catch { }

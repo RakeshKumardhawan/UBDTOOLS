@@ -1870,7 +1870,7 @@ namespace EVedhikaUBDDeploymentTool
                     
                     // CRITICAL: Register DigiSignHelper ActiveX BEFORE starting service
                     LogMessage("DRIVERS", "Registering DigiSignHelper ActiveX component...");
-                    bool activeXRegistered = DriverInstaller.RegisterActiveXComponents();
+                    bool activeXRegistered = DriverInstaller.RegisterActiveXComponents(true);
                     
                     if (activeXRegistered)
                     {
@@ -1878,40 +1878,58 @@ namespace EVedhikaUBDDeploymentTool
                     }
                     else
                     {
-                        LogMessage("WARN", "[WARNING] DigiSignHelper registration failed. Retrying with admin elevation...");
-                        
-                        // Retry once with elevated regsvr32
+                        LogMessage("WARN", "[WARNING] DigiSignHelper registration failed. Retrying native COM registration...");
                         try
                         {
                             string dllPath = DriverInstaller.FindDigiSignHelperPath();
                             if (!string.IsNullOrEmpty(dllPath))
                             {
                                 RunSafeProcess("regsvr32", $"/s \"{dllPath}\"", 8000);
-                                System.Threading.Thread.Sleep(2000);
-                                activeXRegistered = DriverInstaller.RegisterActiveXComponents();
                             }
                         }
                         catch { }
                     }
 
-                    // Now install DigiSigner service
+                    // Ensure DigiSigner MSI service is present without repeating slow MSI loops
                     if (DriverInstaller.IsDigiSignerInstalled())
                     {
                         LogMessage("DRIVERS", "[VERIFIED] NIC DigiSigner Service is active.");
                     }
                     else
                     {
-                        LogMessage("DRIVERS", "Installing NIC DigiSigner MSI...");
+                        LogMessage("DRIVERS", "Checking NIC DigiSigner MSI package...");
                         DriverInstaller.InstallNICDigiSignerMsiSilent();
                     }
 
-                    // Heal DigiSignHelper automation registry keys (safely preserving CAPICOM & .NET COM)
-                    RegistryManager.HealDigiSignHelperAutomation();
-                    UBDSigningFixEngine.VerifyAndEnforceIntegrity(delegate(string msg) {
-                        SafeInvoke(delegate() { LogMessage("UBD-FIX", msg); });
+                    // Bounded watchdog (25s) ensures slow SmartCard CSPs or AV locks never freeze Step 9 forever
+                    bool step9EngineCompleted = false;
+                    var verifyWorker = new Thread(() =>
+                    {
+                        try
+                        {
+                            RegistryManager.HealDigiSignHelperAutomation(true);
+                            UBDSigningFixEngine.VerifyAndEnforceIntegrity(delegate(string msg) {
+                                LogMessage("UBD-FIX", msg);
+                            });
+                            step9EngineCompleted = true;
+                        }
+                        catch (Exception exStep9)
+                        {
+                            LogMessage("WARN", "[Step 9] Signing engine notice: " + exStep9.Message);
+                        }
                     });
+                    verifyWorker.IsBackground = true;
+                    verifyWorker.Start();
+                    if (!verifyWorker.Join(25000))
+                    {
+                        LogMessage("WARN", "[Step 9] Signing engine integrity check exceeded 25s timeout; continuing to next verification step.");
+                    }
+                    else if (!step9EngineCompleted)
+                    {
+                        LogMessage("WARN", "[Step 9] Signing engine integrity check completed with notices.");
+                    }
                     
-                    // Verify by attempting to create COM object
+                    // Verify by attempting to create COM object inside bounded STA worker
                     bool comOk = DriverInstaller.VerifyDigiSignHelperCom();
                     if (comOk)
                     {
@@ -1924,9 +1942,7 @@ namespace EVedhikaUBDDeploymentTool
                     break;
                 case 10:
                     LogMessage("NETWORK", "Configuring Local Loopback & Port 8080 Firewall Rule...");
-                    RegistryManager.HealDigiSignHelperAutomation();
-                    DriverInstaller.RegisterActiveXComponents();
-                    RunSafeProcess("netsh", "advfirewall firewall add rule name=\"NIC DigiSigner 8080\" dir=in action=allow protocol=TCP localport=8080", 2000);
+                    RunSafeProcess("netsh", "advfirewall firewall add rule name=\"NIC DigiSigner 8080\" dir=in action=allow protocol=TCP localport=8080", 2500);
                     break;
                 case 11:
                     LogMessage("SECURITY", "Importing Root & Intermediate Security Certificates...");
@@ -2042,7 +2058,7 @@ namespace EVedhikaUBDDeploymentTool
                 case 16:
                     LogMessage("UBD-FIX", "Applying Universal SHA256 Digital Signature Library Fix...");
                     UBDSigningFixEngine.ApplyUniversalTokenFix(delegate(string msg) { 
-                        SafeInvoke(delegate() { LogMessage("UBD-FIX", msg); }); 
+                        LogMessage("UBD-FIX", msg); 
                     });
                     break;
                 case 17:
@@ -2403,9 +2419,9 @@ namespace EVedhikaUBDDeploymentTool
                     WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
                 }))
                 {
-                    if (p != null)
+                    if (p != null && !p.WaitForExit(timeoutMs))
                     {
-                        p.WaitForExit(timeoutMs);
+                        try { p.Kill(); } catch { }
                     }
                 }
             }

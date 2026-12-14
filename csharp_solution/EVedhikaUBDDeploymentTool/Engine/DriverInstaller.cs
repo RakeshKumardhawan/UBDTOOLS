@@ -230,6 +230,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 };
 
                 string foundPath = null;
+                var registeredPaths = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var dir in searchPaths)
                 {
                     if (!Directory.Exists(dir)) continue;
@@ -238,14 +239,18 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         string fullPath = Path.Combine(dir, file);
                         if (File.Exists(fullPath))
                         {
+                            string canonical = Path.GetFullPath(fullPath);
                             // If we found a DigiSignHelper variant, store it as primary
-                            if (file.IndexOf("DigiSign", StringComparison.OrdinalIgnoreCase) >= 0)
+                            if (file.IndexOf("DigiSign", StringComparison.OrdinalIgnoreCase) >= 0 && foundPath == null)
                             {
-                                foundPath = fullPath;
+                                foundPath = canonical;
                             }
-                            
-                            // Register native COM DLL immediately while we are here
-                            RegisterDllWithBothArchitectures(fullPath);
+
+                            if (registeredPaths.Add(canonical))
+                            {
+                                // Register native COM DLL immediately while we are here
+                                RegisterDllWithBothArchitectures(canonical);
+                            }
                         }
                     }
                 }
@@ -289,8 +294,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     TryInstallDigiSignerFromMsi();
                 }
 
-                // Call the registry healer to inject safe ProgID, CAPICOM categories & Windows 7 Zone/TLS entries
-                RegistryManager.HealDigiSignHelperAutomation();
+                // Call the registry healer to inject safe ProgID, CAPICOM categories & Windows 7 Zone/TLS entries (skip duplicate verify since we just ran it above)
+                RegistryManager.HealDigiSignHelperAutomation(true);
 
                 return true;
             }
@@ -346,7 +351,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     if (p != null)
                     {
-                        p.WaitForExit(8000);
+                        if (!p.WaitForExit(8000))
+                        {
+                            try { p.Kill(); } catch { }
+                            Logger.LogWarn("ActiveX", $"regsvr32 timed out for {Path.GetFileName(dllPath)} (terminated cleanly).");
+                            return false;
+                        }
                         return p.ExitCode == 0;
                     }
                 }
@@ -699,14 +709,23 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                                             foreach (var root in searchRoots)
                                                             {
                                                                 if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
-                                                                string[] foundIniFiles = Directory.GetFiles(root, "watchsafe.ini", SearchOption.AllDirectories);
-                                                                string foundIni = (foundIniFiles != null && foundIniFiles.Length > 0) ? foundIniFiles[0] : null;
-                                                                if (!string.IsNullOrEmpty(foundIni) && File.Exists(foundIni))
+                                                                string[] watchdataSubDirs = {
+                                                                    Path.Combine(root, "Watchdata"),
+                                                                    Path.Combine(root, "WD_PROXKey")
+                                                                };
+                                                                foreach (var wdSub in watchdataSubDirs)
                                                                 {
-                                                                    File.Copy(foundIni, iniPath, true);
-                                                                    copied = true;
-                                                                    break;
+                                                                    if (!Directory.Exists(wdSub)) continue;
+                                                                    string[] foundIniFiles = Directory.GetFiles(wdSub, "watchsafe.ini", SearchOption.AllDirectories);
+                                                                    string foundIni = (foundIniFiles != null && foundIniFiles.Length > 0) ? foundIniFiles[0] : null;
+                                                                    if (!string.IsNullOrEmpty(foundIni) && File.Exists(foundIni))
+                                                                    {
+                                                                        File.Copy(foundIni, iniPath, true);
+                                                                        copied = true;
+                                                                        break;
+                                                                    }
                                                                 }
+                                                                if (copied) break;
                                                             }
                                                         }
                                                         catch { }
@@ -1054,7 +1073,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 using (Process proc = Process.Start(psi))
                 {
-                    proc.WaitForExit(45000); // 45 sec timeout
+                    if (proc == null) return false;
+                    if (!proc.WaitForExit(25000)) // 25 sec bounded timeout
+                    {
+                        try { proc.Kill(); } catch { }
+                        return false;
+                    }
                     return proc.ExitCode == 0 || proc.ExitCode == 3010; // 0 = success, 3010 = reboot required
                 }
             }
@@ -1181,7 +1205,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 using (Process proc = Process.Start(psi))
                 {
-                    proc.WaitForExit(30000); // 30 second timeout
+                    if (proc == null) return false;
+                    if (!proc.WaitForExit(30000)) // 30 second timeout
+                    {
+                        try { proc.Kill(); } catch { }
+                        return false;
+                    }
                     return proc.ExitCode == 0 || proc.ExitCode == 3010;
                 }
             }
@@ -1254,13 +1283,29 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     Type type = Type.GetTypeFromProgID(progId);
                     if (type == null) continue;
 
-                    object instance = Activator.CreateInstance(type);
-                    if (instance != null)
+                    bool verified = false;
+                    var staThread = new System.Threading.Thread(() =>
                     {
-                        if (System.Runtime.InteropServices.Marshal.IsComObject(instance))
+                        try
                         {
-                            System.Runtime.InteropServices.Marshal.ReleaseComObject(instance);
+                            object instance = Activator.CreateInstance(type);
+                            if (instance != null)
+                            {
+                                if (System.Runtime.InteropServices.Marshal.IsComObject(instance))
+                                {
+                                    System.Runtime.InteropServices.Marshal.ReleaseComObject(instance);
+                                }
+                                verified = true;
+                            }
                         }
+                        catch { }
+                    });
+                    staThread.IsBackground = true;
+                    staThread.SetApartmentState(System.Threading.ApartmentState.STA);
+                    staThread.Start();
+
+                    if (staThread.Join(4000) && verified)
+                    {
                         return true;
                     }
                 }
