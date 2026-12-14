@@ -2,7 +2,6 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
@@ -12,8 +11,7 @@ import { buildDateWiseInstallSummary, extractRecordInstallDateYmd } from './src/
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const currentDir = typeof __dirname !== 'undefined' ? __dirname : process.cwd();
 
 async function startServer() {
   const app = express();
@@ -1431,7 +1429,7 @@ async function startServer() {
   // UNINSTALLATION TRACKING & LIVE WHATSAPP REPORTING ENGINE
   // =========================================================================
   const UNINSTALLATION_FILE_PATH = path.join(process.cwd(), 'uninstallation_logs.json');
-  const uninstallationLogsStore: any[] = [];
+  let uninstallationLogsStore: any[] = [];
 
   const saveUninstallationLogs = () => {
     try {
@@ -4487,6 +4485,28 @@ async function startServer() {
       logs: uninstallationLogsStore,
       uninstalledPcs: uninstallationLogsStore
     });
+  });
+
+  app.post(['/api/uninstall-report/delete', '/api/telemetry/uninstall/delete'], (req, res) => {
+    try {
+      const body = req.body || {};
+      const targetId = String(body.reportId || body.id || body.pcId || '').trim();
+      if (!targetId) {
+        return res.status(400).json({ success: false, error: 'reportId or pcId is required' });
+      }
+      const initialLen = uninstallationLogsStore.length;
+      uninstallationLogsStore = uninstallationLogsStore.filter((item) => {
+        const iId = String(item.id || '').trim();
+        const iPcId = String(item.pcId || '').trim();
+        const iName = String(item.pcName || '').trim();
+        return !(iId === targetId || iPcId === targetId || iName.toUpperCase() === targetId.toUpperCase());
+      });
+      saveUninstallationLogs();
+      const removedCount = initialLen - uninstallationLogsStore.length;
+      return res.json({ success: true, removedCount, remainingCount: uninstallationLogsStore.length });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   // =========================================================================

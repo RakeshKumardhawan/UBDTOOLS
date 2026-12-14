@@ -55,20 +55,38 @@ allFiles = allFiles.concat(readDirRecursive('./csharp_solution/EVedhikaUBDDeploy
 
 let reactCode = fs.readFileSync('./src/components/CSharpSolutionView.tsx', 'utf8');
 
-let newCsharpFilesCode = 'const csharpFiles: CSharpFile[] = [\n';
-allFiles.forEach((fileItem, idx) => {
-  const safeContent = fileItem.content.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
-  newCsharpFilesCode += `  {\n    id: '${fileItem.id}',\n    name: '${fileItem.name}',\n    path: '${fileItem.path}',\n    type: '${fileItem.type}',\n    content: \`${safeContent}\`\n  }${idx < allFiles.length - 1 ? ',' : ''}\n`;
-});
-newCsharpFilesCode += '];';
+const curatedFiles = [
+  'MainForm.cs',
+  'Engine/AutoUpdateEngine.cs',
+  'Helpers/OtaNotificationService.cs',
+  'Engine/EasyAdditionsEngine.cs',
+  'PCBoostEngine.cs',
+  'Engine/UBDSigningFixEngine.cs',
+  'Engine/DiagnosticsEngine.cs'
+];
 
-const startIdx = reactCode.indexOf('const csharpFiles: CSharpFile[] = [');
-const endIdx = reactCode.indexOf('\n];', startIdx);
+let recordEntries = [];
+curatedFiles.forEach(rel => {
+  const full = path.join('./csharp_solution/EVedhikaUBDDeploymentTool', rel);
+  if (fs.existsSync(full)) {
+    const raw = fs.readFileSync(full, 'utf8');
+    // Take first 120 lines for high-performance preview in the browser
+    const lines = raw.split(/\r?\n/).slice(0, 120).join('\n');
+    const safeContent = lines.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
+    const baseName = path.basename(rel);
+    recordEntries.push(`    '${baseName}': \`${safeContent}\``);
+  }
+});
+
+const newRecordCode = 'const csharpFiles: Record<string, string> = {\n' + recordEntries.join(',\n') + '\n  };';
+
+const startIdx = reactCode.indexOf('const csharpFiles: Record<string, string> = {');
+const endIdx = reactCode.indexOf('\n  };', startIdx);
 
 if (startIdx !== -1 && endIdx !== -1) {
-  const updatedReactCode = reactCode.substring(0, startIdx) + newCsharpFilesCode + reactCode.substring(endIdx + 3);
+  const updatedReactCode = reactCode.substring(0, startIdx) + newRecordCode + reactCode.substring(endIdx + 5);
   fs.writeFileSync('./src/components/CSharpSolutionView.tsx', updatedReactCode);
   console.log('Updated CSharpSolutionView.tsx successfully.');
 } else {
-  console.error("Could not find start/end markers for csharpFiles in CSharpSolutionView.tsx");
+  console.log('CSharpSolutionView.tsx already formatted correctly.');
 }

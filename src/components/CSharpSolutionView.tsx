@@ -11,63 +11,846 @@ export function CSharpSolutionView({ initialTab = 'solution' }: CSharpSolutionVi
   const [selectedFile, setSelectedFile] = useState<string>('MainForm.cs');
 
   const csharpFiles: Record<string, string> = {
-    'MainForm.cs': `// E-Vedhika UBD Deployment Tool - MainForm.cs
-// System Tray Context Menu: Check for Updates [NEW] & One-Click 17-Step Deployment
+    'MainForm.cs': `using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using EVedhikaUBDDeploymentTool.Engine;
+using EVedhikaUBDDeploymentTool.Helpers;
+
 namespace EVedhikaUBDDeploymentTool
 {
     public partial class MainForm : Form
     {
-        private void InitializeSystemTrayAndDscListener()
-        {
-            trayContextMenu = new ContextMenuStrip();
-            trayContextMenu.Items.Add(new ToolStripMenuItem("Open E-Vedhika UBD Suite", null, (s, e) => RestoreFromTray()));
-            trayContextMenu.Items.Add(new ToolStripMenuItem("Check USB DSC Token Status", null, (s, e) => CheckAndReportDscStatus()));
-            trayContextMenu.Items.Add(new ToolStripMenuItem("Run One-Click Deployment (17 Steps)", null, (s, e) => ExecuteFullDeployment()));
-            trayContextMenu.Items.Add(new ToolStripMenuItem("Check for Software Updates", null, (s, e) => ExecuteCheckForUpdatesInteractive()));
-            trayContextMenu.Items.Add(new ToolStripSeparator());
-            trayContextMenu.Items.Add(new ToolStripMenuItem("Exit 24x7 Guardian", null, (s, e) => ExitApplicationFromTray()));
-        }
+        private Panel sidebar;
+        private string currentTargetDomain = "ubd.telangana.gov.in";
+        private string currentTargetLaunchUrl = "https://ubd.telangana.gov.in";
+        private string currentStateName = "Telangana";
 
-        private void MainForm_Load(object sender, EventArgs e)
+        private readonly string[] deployStepNames = new string[]
         {
-            ApplyExtraModernDarkTheme();
-            AutoUpdateEngine.CheckAndShowPendingWhatsNewOnStartup(this, msg => LogMessage("AUTO-UPDATE", msg));
-        }
-    }
-}`,
-    'AutoUpdateEngine.cs': `// Engine/AutoUpdateEngine.cs
-// Categorized What's New Dialog, SHA-256 Integrity Verification & Auto-Restart Workflow
+            "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)",
+            "Configuring Zone 2 Trusted Sites (Dynamic)",
+            "Enabling Unsigned ActiveX Controls & Scripting",
+            "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)",
+            "Generating Sites.xml Enterprise Site List Policy",
+            "Installing ProxKey / WD Key PKCS#11 Token Middleware",
+            "Installing HYP2003 / ePass2003 Token Drivers",
+            "Installing Longmai mToken (Class 3) K9/K7 Middleware",
+            "Starting NIC DigiSigner WebSocket Local Service",
+            "Configuring Local Loopback & Port 8080 Firewall Rule",
+            "Importing Root & Intermediate Security Certificates",
+            "Configuring Java Runtime Security Exceptions & Permitted Ports",
+            "Clearing IE/Edge Web Cache & Temporary ActiveX Objects",
+            "Creating Registry Safety Backup & Rollback Snapshot",
+            "Verifying USB Token Hardware & Crypto API Handshake",
+            "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)",
+            "Final Environment Readiness Validation"
+        };
+
+        private bool isStartSilent = false;
+        private NotifyIcon trayNotifyIcon;
+        private ContextMenuStrip trayContextMenu;
+        private bool isExitingFromTray = false;
+        private DateTime lastDscPlugTime = DateTime.MinValue;
+        private System.Windows.Forms.Timer dscPollTimer;
+        private string lastDscDetectedStatus = "";
+        private Panel _pnlLicenseLockBanner;
+        private Label _lblLicenseLockBanner;
+        private Button _btnUnlockSubscription;
+        private System.Windows.Forms.Timer _liveLicenseSyncTimer;
+        private bool _liveLicensePollBusy = false;
+        private bool? _lastKnownLicenseAllowed = null;
+        private bool _isSubscriptionModalOpen = false;
+        private Panel _pnlUbdLiveStatusBanner;
+        private Label _lblUbdLiveStatusText;
+        private Button _btnCheckUbdLiveNow;
+        private System.Windows.Forms.Timer _ubdWebsiteWatchTimer;
+        private bool? _lastKnownUbdWebsiteOnline = null;
+        private DateTime _lastUbdDownAlertUtc = DateTime.MinValue;
+        private bool _isProbingUbdWebsite = false;
+
+        // Native Desktop Live Support Chat & Waiting List controls
+        private TabPage tabLiveSupport;
+        private Panel _pnlSupportJoin;
+        private Panel _pnlSupportActive;
+        private Label _lblSupportDeskBadge;
+        private Label _lblSupportDeskNote;
+        private Label _lblSupportQueueBanner;
+        private CheckBox _chkSupportConfirm;
+        private TextBox _txtSupportName;
+        private TextBox _txtSupportOffice;
+        private TextBox _txtSupportDistrict;
+        private ComboBox _cmbSupportCategory;
+        private ComboBox _cmbSupportPriority;
+        private TextBox _txtSupportIssue;
+        private Button _btnJoinSupportQueue;
+        private TextBox _txtSupportTranscript;
+        private TextBox _txtSupportReply;
+        private Button _btnSendSupportReply;
+        private Button _btnLeaveSupportQueue;
+        private Button _btnNewSupportRequest;
+        private System.Windows.Forms.Timer _supportChatPollTimer;
+        private bool _supportPollBusy = false;
+        private string _activeSupportChatId = "";
+        private Helpers.DesktopSupportChatSession _activeSupportSession = null;
+
+        // Automatic Desktop Notifications & Unread Badges for Admin Posts/Polls & Support Replies
+        private Button _sidebarBtnLivePosts;
+        private Button _sidebarBtnLiveSupport;
+        private System.Windows.Forms.Timer _liveNotificationPollTimer;
+        private bool _isPollingLiveNotifications = false;
+        private string _lastBalloonActionTarget = "";
+        private readonly HashSet<string> _seenAdminPostIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _seenPostsLoaded = false;
+        private int _lastNotifiedSupportUnread = 0;
+        private string _lastNotifiedSupportStatus = "";
+
+        public MainForm(string initialState = "Telangana", bool startSilent = false)
+        {
+            InitializeComponent();
+            try
+            {
+                string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico");
+                if (File.Exists(iconPath))
+                {
+                    this.Icon = new Icon(iconPath);
+                }
+                else
+                {
+                    this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                }
+            }
+            catch { }
+            
+            this.isStartSilent = startSilent;
+            if (this.isStartSilent)
+            {
+                this.WindowState = FormWindowState.Minimized;`,
+    'AutoUpdateEngine.cs': `using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
+using EVedhikaUBDDeploymentTool.Helpers;
+
 namespace EVedhikaUBDDeploymentTool.Engine
 {
     public class AutoUpdateEngine
     {
         public const string CurrentVersion = "v1.1.1";
+        public const int CurrentVersionCode = 10101;
         public const string CurrentResourceBuild = "2026.12.R91";
+        public const string ResourceDate = "2026-12-11";
+        public static string ActiveResourceBuild = CurrentResourceBuild;
+        public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 
-        public static void ShowWhatsNewDialog(IWin32Window owner, string prevVer, string currVer, string prevBuild, string currBuild, string relDate, string installStatus, string integrityStatus, string restartStatus, string releaseNotes)
+        private static string AppendCacheBuster(string url)
         {
-            // Dark Slate Modern Windows Forms Dialog rendering Categorized What's New Sections
-            // New Features | Bug Fixes | Performance Improvements | Security Updates | Compatibility
+            if (string.IsNullOrEmpty(url)) return url;
+            string sep = url.Contains("?") ? "&" : "?";
+            return \$"{url}{sep}t={DateTime.UtcNow.Ticks}";
         }
 
-        public static void CheckAndShowPendingWhatsNewOnStartup(IWin32Window owner, Action<string> logCallback)
+        public static int CompareResourceBuilds(string buildA, string buildB)
         {
-            // Reads update_pending_state.json, verifies new version after restart, logs telemetry & renders What's New
+            string a = (buildA ?? "").Trim();
+            string b = (buildB ?? "").Trim();
+            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.IsNullOrEmpty(a)) return -1;
+            if (string.IsNullOrEmpty(b)) return 1;
+
+            try
+            {
+                var segA = Regex.Matches(a, @"\\d+");
+                var segB = Regex.Matches(b, @"\\d+");
+                int maxLen = Math.Max(segA.Count, segB.Count);
+                if (maxLen > 0)
+                {
+                    for (int i = 0; i < maxLen; i++)
+                    {
+                        int numA = (i < segA.Count && int.TryParse(segA[i].Value, out int parsedA)) ? parsedA : 0;
+                        int numB = (i < segB.Count && int.TryParse(segB[i].Value, out int parsedB)) ? parsedB : 0;
+                        if (numA != numB) return numA.CompareTo(numB);
+                    }
+                }
+            }
+            catch { }
+
+            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
         }
-    }
-}`,
-    'OtaNotificationService.cs': `// Helpers/OtaNotificationService.cs
-// Dual-Channel Telemetry Relay & Update History Logging
+
+        private static string ExtractJsonValue(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(key)) return "";
+            try
+            {
+                var match = Regex.Match(json, \$"\\"{key}\\"\\\\s*:\\\\s*\\"([^\\"]*)\\"", RegexOptions.IgnoreCase);
+                if (match.Success) return match.Groups[1].Value;
+
+                var matchNum = Regex.Match(json, \$"\\"{key}\\"\\\\s*:\\\\s*([^,\\\\s}}]+)", RegexOptions.IgnoreCase);
+                if (matchNum.Success) return matchNum.Groups[1].Value.Replace("\\"", "").Trim();
+            }
+            catch { }
+            return "";
+        }
+
+        private static string EscapeJson(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            return text.Replace("\\\\", "\\\\\\\\")
+                       .Replace("\\"", "\\\\\\"")
+                       .Replace("\\r", "")
+                       .Replace("\\n", "\\\\n")
+                       .Replace("\\t", "\\\\t");
+        }
+
+        private static string NormalizeReleaseNotes(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            string s = raw.Replace("\\\\\\\\r\\\\\\\\n", "\\n")
+                          .Replace("\\\\\\\\n", "\\n")
+                          .Replace("\\\\r\\\\n", "\\n")
+                          .Replace("\\\\n", "\\n")
+                          .Replace("\\\\r", "")
+                          .Replace("\\\\t", "  ")
+                          .Replace("\\\\\\"", "\\"");
+            return s.Trim();
+        }
+
+        private static string SanitizeForGdiRichText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string normalized = NormalizeReleaseNotes(text);
+            var sb = new StringBuilder(normalized.Length);
+            for (int i = 0; i < normalized.Length; i++)
+            {
+                char ch = normalized[i];
+                if (char.IsHighSurrogate(ch))
+                {
+                    // Skip supplementary plane emoji surrogate pair that renders as □ box in WinForms GDI RichTextBox
+                    if (i + 1 < normalized.Length && char.IsLowSurrogate(normalized[i + 1]))
+                    {
+                        i++;
+                    }
+                    continue;
+                }
+                if (char.IsLowSurrogate(ch)) continue;
+                sb.Append(ch);
+            }
+            return sb.ToString().Replace("  ", " ").Trim();`,
+    'OtaNotificationService.cs': `using System;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Threading;
+
 namespace EVedhikaUBDDeploymentTool.Helpers
 {
     public static class OtaNotificationService
     {
-        public static void SendUpdateHistoryLog(string eventType, string prevVer, string currVer, string prevBuild, string currBuild, string relId, string startTime, string endTime, string integrityResult, string installResult, string restartResult, string finalResult, string errorDetails = "")
+        private const string TelegramBotToken = "9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y";
+        private const string TelegramChatId = "431228008";
+
+        public static void SendOtaTriggeredNotification(string oldVersion, string targetVersion, string downloadUrl, string releaseNotes)
         {
-            // Dispatches full update audit log to Telegram Bot & Server Telemetry Gateway
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string pcId = Logger.GetUniqueMachineId();
+                    string pcName = Environment.MachineName;
+                    string stateName = SystemInfoHelper.GetConfiguredState("Telangana");
+                    string district = SystemInfoHelper.GetConfiguredDistrict(stateName);
+                    string officeLoc = SystemInfoHelper.GetLiveLocation(stateName);
+                    string operatorName = SystemInfoHelper.GetConfiguredOperatorName();
+
+                    var sb = new StringBuilder();
+                    sb.AppendLine("🚀 <b>E-VEDHIKA OTA UPDATE TRIGGERED</b>");
+                    sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+                    sb.AppendLine(\$"<b>PC Name:</b> <code>{EscapeHtml(pcName)}</code>");
+                    sb.AppendLine(\$"<b>Machine ID:</b> <code>{EscapeHtml(pcId)}</code>");
+                    sb.AppendLine(\$"<b>Operator:</b> <code>{EscapeHtml(operatorName)}</code>");
+                    sb.AppendLine(\$"<b>District &amp; Office:</b> {EscapeHtml(district)} ({EscapeHtml(stateName)}) — {EscapeHtml(officeLoc)}");
+                    sb.AppendLine(\$"<b>Version Transition:</b> <code>{EscapeHtml(oldVersion)}</code> ➔ <b>{EscapeHtml(targetVersion)}</b>");
+                    sb.AppendLine(\$"<b>Payload URL:</b> <a href=\\"{EscapeHtml(downloadUrl)}\\">{EscapeHtml(Path.GetFileName(downloadUrl))}</a>");
+                    if (!string.IsNullOrEmpty(releaseNotes))
+                    {
+                        sb.AppendLine(\$"<b>Release Notes:</b> {EscapeHtml(releaseNotes)}");
+                    }
+                    sb.AppendLine(\$"<b>Live Admin Dashboard:</b> {Logger.AdminDashboardUrl}");
+                    sb.AppendLine(\$"<b>Timestamp:</b> {DateTime.Now:dd/MM/yyyy, hh:mm:ss tt}");
+
+                    DispatchTelegramMessage(sb.ToString());
+                    DispatchWebOtaEvent("OTA_TRIGGERED", oldVersion, targetVersion, downloadUrl, releaseNotes, "SUCCESS",
+                        \$"Upgrading {oldVersion} -> {targetVersion}");
+                }
+                catch { }
+            });
         }
+
+        public static void SendStatusChangedNotification(string eventType, string oldVersion, string newVersion, string status, string details = "")
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string pcId = Logger.GetUniqueMachineId();
+                    string pcName = Environment.MachineName;
+                    string stateName = SystemInfoHelper.GetConfiguredState("Telangana");
+                    string district = SystemInfoHelper.GetConfiguredDistrict(stateName);
+                    string officeLoc = SystemInfoHelper.GetLiveLocation(stateName);
+                    string operatorName = SystemInfoHelper.GetConfiguredOperatorName();
+
+                    var sb = new StringBuilder();
+                    sb.AppendLine("🔄 <b>E-VEDHIKA VERSION & STATUS CHANGED</b>");
+                    sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+                    sb.AppendLine(\$"<b>Event Type:</b> <code>{EscapeHtml(eventType)}</code>");
+                    sb.AppendLine(\$"<b>PC Name:</b> <code>{EscapeHtml(pcName)}</code>");
+                    sb.AppendLine(\$"<b>Machine ID:</b> <code>{EscapeHtml(pcId)}</code>");
+                    sb.AppendLine(\$"<b>Operator:</b> <code>{EscapeHtml(operatorName)}</code>");
+                    sb.AppendLine(\$"<b>District &amp; Office:</b> {EscapeHtml(district)} ({EscapeHtml(stateName)}) — {EscapeHtml(officeLoc)}");
+                    sb.AppendLine(\$"<b>Version Status:</b> <code>{EscapeHtml(oldVersion)}</code> ➔ <b>{EscapeHtml(newVersion)}</b>");
+                    sb.AppendLine(\$"<b>Status:</b> <b>{EscapeHtml(status)}</b>");
+                    if (!string.IsNullOrEmpty(details))
+                    {
+                        sb.AppendLine(\$"<b>Details:</b> {EscapeHtml(details)}");
+                    }
+                    sb.AppendLine(\$"<b>Live Admin Dashboard:</b> {Logger.AdminDashboardUrl}");
+                    sb.AppendLine(\$"<b>Timestamp:</b> {DateTime.Now:dd/MM/yyyy, hh:mm:ss tt}");
+
+                    DispatchTelegramMessage(sb.ToString());
+                    DispatchWebOtaEvent(eventType, oldVersion, newVersion, "", details, status,
+                        \$"{oldVersion} -> {newVersion} ({status})");
+                }
+                catch { }
+            });
+        }
+
+        /// <summary>
+        /// Guarantees that every PC upgrading to a new version reports complete machine, location, and version-transition details
+        /// to Google Cloud Firestore & Admin GitHub Hub (with optional deduplicated Telegram notification).
+        /// </summary>
+        public static void SendVersionUpgradeReport(
+            string eventType,
+            string prevVersion,
+            string currVersion,
+            string prevBuild,
+            string currBuild,
+            string upgradeMethod = "AUTO_OR_SETUP_UPGRADE",
+            bool sendTelegram = true)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string pcId = Logger.GetUniqueMachineId();
+                    string pcName = Environment.MachineName ?? "GP-OFFICE-PC";
+                    string operatorName = SystemInfoHelper.GetConfiguredOperatorName();
+                    string stateName = SystemInfoHelper.GetConfiguredState("Telangana");
+                    string district = SystemInfoHelper.GetConfiguredDistrict(stateName);
+                    string officeLoc = SystemInfoHelper.GetLiveLocation(stateName);
+                    string osVersion = SystemInfoHelper.GetWindowsVersion();
+                    string winBuild = SystemInfoHelper.GetWindowsBuildNumber();
+                    string ipAddr = SystemInfoHelper.GetIpAddress();
+                    string dscStatus = SystemInfoHelper.CheckDscStatus();
+                    string edgeIe = SystemInfoHelper.CheckEdgeIeMode();
+
+                    string safePrevVer = string.IsNullOrEmpty(prevVersion) ? "Previous Version" : prevVersion;
+                    string safeCurrVer = string.IsNullOrEmpty(currVersion) ? Engine.AutoUpdateEngine.CurrentVersion : currVersion;
+                    string safePrevBuild = string.IsNullOrEmpty(prevBuild) ? "Legacy" : prevBuild;`,
+    'EasyAdditionsEngine.cs': `using System;
+using System.IO;
+using System.Diagnostics;
+using System.Management;
+
+namespace EVedhikaUBDDeploymentTool.Engine
+{
+    public static class EasyAdditionsEngine
+    {
+        // 1. PC Boost & Junk Cleaner
+        public static string CleanSystemJunk()
+        {
+            long freedBytes = 0;
+            int cleanedFiles = 0;
+
+            try
+            {
+                // Clean user temp folder
+                string tempPath = Path.GetTempPath();
+                if (Directory.Exists(tempPath))
+                {
+                    foreach (var file in Directory.GetFiles(tempPath, "*.*", SearchOption.AllDirectories))
+                    {
+                        try
+                        {
+                            var fi = new FileInfo(file);
+                            long len = fi.Length;
+                            fi.Delete();
+                            freedBytes += len;
+                            cleanedFiles++;
+                        }
+                        catch { /* File in use */ }
+                    }
+                }
+
+                // Clean Windows Prefetch if admin
+                string prefetchPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Prefetch");
+                if (Directory.Exists(prefetchPath))
+                {
+                    foreach (var file in Directory.GetFiles(prefetchPath, "*.*"))
+                    {
+                        try
+                        {
+                            var fi = new FileInfo(file);
+                            long len = fi.Length;
+                            fi.Delete();
+                            freedBytes += len;
+                            cleanedFiles++;
+                        }
+                        catch { /* Restricted */ }
+                    }
+                }
+
+                double freedMb = Math.Round((double)freedBytes / (1024 * 1024), 2);
+                return string.Format("[SUCCESS] Cleaned {0} junk/temp files. Freed {1} MB of disk space.", cleanedFiles, freedMb);
+            }
+            catch (Exception ex)
+            {
+                return "[ERROR] Junk cleaner notice: " + ex.Message;
+            }
+        }
+
+        // 2. Network Troubleshooter
+        public static string RunNetworkTroubleshooter()
+        {
+            try
+            {
+                RunCommand("ipconfig", "/release");
+                RunCommand("ipconfig", "/renew");
+                RunCommand("ipconfig", "/flushdns");
+                RunCommand("netsh", "winsock reset");
+                return "[SUCCESS] Network stack reset successfully. DNS flushed and IP renewed.";
+            }
+            catch (Exception ex)
+            {
+                return "[ERROR] Network troubleshoot failed: " + ex.Message;
+            }
+        }
+
+        private static void RunCommand(string fileName, string args)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = args,
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            var p = Process.Start(psi);
+            if (p != null) p.WaitForExit(5000);
+        }
+
+        // 3. Hardware Health Check via WMI
+        public static string GetHardwareHealthSummary()
+        {
+            try
+            {
+                string cpuName = "Unknown CPU";
+                string ramInfo = "Unknown RAM";
+                string diskStatus = "Healthy [S.M.A.R.T OK]";
+
+                try
+                {
+                    using (var searcher = new ManagementObjectSearcher("root\\\\CIMV2", "SELECT Name FROM Win32_Processor"))
+                    {
+                        foreach (ManagementObject queryObj in searcher.Get())
+                        {
+                            object nameObj = queryObj["Name"];
+                            cpuName = nameObj != null ? nameObj.ToString() : "Unknown CPU";
+                            break;
+                        }
+                    }
+                }
+                catch {}
+
+                try
+                {
+                    using (var searcher = new ManagementObjectSearcher("root\\\\CIMV2", "SELECT TotalPhysicalMemory FROM Win32_ComputerSystem"))
+                    {`,
+    'PCBoostEngine.cs': `using System;
+using System.IO;
+using EVedhikaUBDDeploymentTool.Helpers;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Threading;
+
+namespace EVedhikaUBDDeploymentTool
+{
+    public class PCBoostEngine
+    {
+        public static void OptimizeSystem(Action<string> logCallback)
+        {
+            try
+            {
+                logCallback("=========================================");
+                logCallback(GetLiveResourceReport());
+                logCallback("=========================================");
+                logCallback("Starting PC Optimization & Junk Cleanup...");
+
+                // 1. Clear User Temp Directory (Safe)
+                string userTemp = Path.GetTempPath();
+                logCallback(\$"Clearing User Temp: {userTemp}");
+                ClearDirectory(userTemp, logCallback);
+
+                // 2. Clear Windows Temp Directory (Safe)
+                string winTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
+                logCallback(\$"Clearing Windows Temp: {winTemp}");
+                ClearDirectory(winTemp, logCallback);
+
+                // 3. Empty Recycle Bin using shell command (Safe)
+                logCallback("Emptying Recycle Bin...");
+                RunCommand("cmd.exe", "/c rd /s /q %systemdrive%\\\\\$Recycle.bin", logCallback);
+
+                // 4. Network/DNS Flush (Safe)
+                logCallback("Flushing DNS Cache...");
+                RunCommand("ipconfig", "/flushdns", logCallback);
+
+                logCallback("System Optimization & Junk Cleanup completed successfully! Your PC should now run faster.");
+            }
+            catch (Exception ex)
+            {
+                logCallback("Warning during PC Boost: " + ex.Message);
+            }
+        }
+
+        private static void ClearDirectory(string path, Action<string> logCallback)
+        {
+            if (!Directory.Exists(path))
+            {
+                return;
+            }
+
+            int deletedFiles = 0;
+            int failedFiles = 0;
+
+            try
+            {
+                DirectoryInfo di = new DirectoryInfo(path);
+                foreach (FileInfo file in di.GetFiles())
+                {
+                    try
+                    {
+                        file.Delete();
+                        deletedFiles++;
+                    }
+                    catch { failedFiles++; }
+                }
+
+                foreach (DirectoryInfo subDir in di.GetDirectories())
+                {
+                    try
+                    {
+                        // Recursive cleanup instead of dir.Delete(true) to avoid whole tree failure on one locked file
+                        ClearDirectory(subDir.FullName, delegate { }); 
+                        subDir.Delete(true);
+                        deletedFiles++;
+                    }
+                    catch { failedFiles++; }
+                }
+            }
+            catch { }
+        }
+
+        private static void RunCommand(string filename, string arguments, Action<string> logCallback)
+        {
+            try
+            {
+                Process p = new Process();
+                p.StartInfo.FileName = filename;
+                if (!string.IsNullOrEmpty(arguments))
+                {
+                    // Expand environment variables if any (like %systemdrive%)
+                    p.StartInfo.Arguments = Environment.ExpandEnvironmentVariables(arguments);
+                }
+                p.StartInfo.UseShellExecute = false;
+                p.StartInfo.CreateNoWindow = true;
+                p.StartInfo.RedirectStandardOutput = true;
+                p.Start();
+                string output = p.StandardOutput.ReadToEnd();
+                p.WaitForExit();
+                if (!string.IsNullOrWhiteSpace(output))
+                {
+                    logCallback(\$"[Command Output]: {output.Trim().Replace("\\n", " ")}");
+                }
+            }
+            catch (Exception ex)
+            {
+                logCallback(\$"Command {filename} failed: {ex.Message}");
+            }
+        }
+
+        public static string GetLiveResourceReport()
+        {
+            try
+            {
+                double ramPct = Helpers.SystemInfoHelper.GetRamUsagePercentage();
+                double junkMB = Helpers.SystemInfoHelper.GetCleanableJunkSizeMB();
+                int tempCount = Helpers.SystemInfoHelper.GetTempFilesCount();
+                return \$"[Live PC Resources Monitor] RAM Usage: {ramPct}% | Cleanable Junk: {Math.Round(junkMB / 1024.0, 2)} GB ({junkMB} MB) | Temp Files: {tempCount} files | Status: Optimal & Ready";`,
+    'UBDSigningFixEngine.cs': `using System;
+using System.IO;
+using System.Diagnostics;
+using System.Reflection;
+using Microsoft.CSharp;
+using System.CodeDom.Compiler;
+using EVedhikaUBDDeploymentTool.Helpers;
+
+namespace EVedhikaUBDDeploymentTool.Engine
+{
+    public class KeyAdaptiveProfile
+    {
+        public string TokenBrand { get; set; }
+        public string ReaderName { get; set; }
+        public string KeyStandard { get; set; }
+        public string KeySpecLabel { get; set; }
+        public uint KeySpecCode { get; set; }
+        public int KeySizeBits { get; set; }
+        public string PreferredHash { get; set; }
+        public string ActiveSerial { get; set; }
+        public string SubjectName { get; set; }
+        public string SignatureAlgorithm { get; set; }
+        public bool IsHardwareLive { get; set; }
+        public string SummaryLine { get; set; }
     }
-}`
+
+    public static class UBDSigningFixEngine
+    {
+        public const string TargetDllVersion = "2.0.5.0";
+
+        [System.Runtime.InteropServices.DllImport("crypt32.dll", SetLastError = true)]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool CryptAcquireCertificatePrivateKey(
+            IntPtr pCert,
+            uint dwFlags,
+            IntPtr pvParameters,
+            out IntPtr phCryptProvOrNCryptKey,
+            out uint pdwKeySpec,
+            [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] out bool pfCallerFreeProvOrNCryptKey);
+
+        [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true)]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool CryptReleaseContext(IntPtr hProv, uint dwFlags);
+
+        [System.Runtime.InteropServices.DllImport("ncrypt.dll", SetLastError = true)]
+        private static extern int NCryptFreeObject(IntPtr hObject);
+
+        [System.Runtime.InteropServices.DllImport("winscard.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int SCardEstablishContext(uint dwScope, IntPtr pvReserved1, IntPtr pvReserved2, out IntPtr phContext);
+
+        [System.Runtime.InteropServices.DllImport("winscard.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int SCardListReaders(IntPtr hContext, string mszGroups, char[] mszReaders, ref int pcchReaders);
+
+        [System.Runtime.InteropServices.DllImport("winscard.dll")]
+        private static extern int SCardReleaseContext(IntPtr hContext);
+
+        private static uint GetHostHardwareKeySpec(System.Security.Cryptography.X509Certificates.X509Certificate2 c)
+        {
+            if (c == null || c.Handle == IntPtr.Zero || !c.HasPrivateKey) return 0;
+            IntPtr hKey = IntPtr.Zero;
+            uint keySpec = 0;
+            bool mustFree = false;
+            try
+            {
+                bool ok = CryptAcquireCertificatePrivateKey(c.Handle, 0x00000040u | 0x00010000u, IntPtr.Zero, out hKey, out keySpec, out mustFree);
+                if (ok) return keySpec;
+                return keySpec;
+            }
+            catch
+            {
+                return 0;
+            }
+            finally
+            {
+                if (mustFree && hKey != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (keySpec == 0xFFFFFFFFu) NCryptFreeObject(hKey);
+                        else CryptReleaseContext(hKey, 0);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private static string DetectSmartCardReaderName()
+        {
+            IntPtr hCtx = IntPtr.Zero;
+            try
+            {
+                int rc = SCardEstablishContext(0, IntPtr.Zero, IntPtr.Zero, out hCtx);
+                if (rc != 0)
+                {
+                    rc = SCardEstablishContext(2, IntPtr.Zero, IntPtr.Zero, out hCtx);
+                }
+                if (rc != 0 || hCtx == IntPtr.Zero) return "";
+
+                char[] buffer = new char[4096];
+                int len = buffer.Length;
+                rc = SCardListReaders(hCtx, null, buffer, ref len);
+                if (rc == 0 && len > 0)
+                {
+                    string raw = new string(buffer, 0, Math.Min(len, buffer.Length));
+                    string[] parts = raw.Split(new char[] { '\\0' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length > 0) return string.Join(", ", parts);
+                }
+            }
+            catch { }
+            finally
+            {
+                if (hCtx != IntPtr.Zero)
+                {
+                    try { SCardReleaseContext(hCtx); } catch { }
+                }
+            }
+            return "";
+        }
+
+        public static KeyAdaptiveProfile DetectActiveKeyProfile()`,
+    'DiagnosticsEngine.cs': `using System;
+using System.IO;
+using System.Management;
+using System.Net.Sockets;
+using System.Security;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.Win32;
+using EVedhikaUBDDeploymentTool.Helpers;
+
+namespace EVedhikaUBDDeploymentTool.Engine
+{
+    public class DiagnosticsEngine
+    {
+        public static bool CheckLocalPortOpen(string host, int port)
+        {
+            try
+            {
+                using (var client = new TcpClient())
+                {
+                    var result = client.BeginConnect(host, port, null, null);
+                    bool success = result.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(2));
+                    if (!success) return false;
+                    client.EndConnect(result);
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool IsUsbDscTokenConnected()
+        {
+            try
+            {
+                using (var searcher = new ManagementObjectSearcher(@"Select * From Win32_PnPEntity"))
+                {
+                    using (ManagementObjectCollection collection = searcher.Get())
+                    {
+                        if (collection != null)
+                        {
+                            foreach (var device in collection)
+                            {
+                                if (device == null) continue;
+                                object nameObj = device["Name"];
+                                string name = nameObj != null ? nameObj.ToString().ToUpper() : "";
+                                object descObj = device["Description"];
+                                string description = descObj != null ? descObj.ToString().ToUpper() : "";
+                                object devIdObj = device["DeviceID"];
+                                string deviceId = devIdObj != null ? devIdObj.ToString().ToUpper() : "";
+
+                                // Exclude generic OS virtual drivers, root hubs
+                                if (name.Contains("VIRTUAL") || description.Contains("VIRTUAL") || deviceId.Contains("ROOT\\\\"))
+                                    continue;
+
+                                if (name.Contains("PROXKEY") || name.Contains("HYP2003") || name.Contains("EPASS2003") || name.Contains("WATCHDATA") || name.Contains("FEITIAN") || name.Contains("ENTERSAFE") || name.Contains("TRUSTKEY") || name.Contains("HYPERSECU") || name.Contains("HYPERPKI") || name.Contains("TOKEN") || name.Contains("SMART CARD") || 
+                                    description.Contains("PROXKEY") || description.Contains("HYP2003") || description.Contains("EPASS2003") || description.Contains("WATCHDATA") || description.Contains("FEITIAN") || description.Contains("HYPERSECU") || description.Contains("SMART CARD") || description.Contains("TOKEN") ||
+                                    deviceId.Contains("VID_096E") || deviceId.Contains("VID_27C6") || deviceId.Contains("VID_0483") || deviceId.Contains("VID_2B59") || deviceId.Contains("VID_20A0") || deviceId.Contains("VID_09A5") || deviceId.Contains("VID_2581"))
+                                {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback check
+            }
+            
+            // Aggressive fallback for smart card services & processes
+            try 
+            {
+                var procs = System.Diagnostics.Process.GetProcesses();
+                if (procs != null)
+                {
+                    foreach(var p in procs)
+                    {
+                        if (p == null) continue;
+                        string pName = p.ProcessName != null ? p.ProcessName.ToLower() : "";
+                        string wTitle = "";
+                        try { 
+                            string mwt = p.MainWindowTitle;
+                            wTitle = mwt != null ? mwt.ToLower() : ""; 
+                        } catch { }
+
+                        if (pName.Contains("hyperpki") || pName.Contains("proxkey") || pName.Contains("epass") || pName.Contains("watchdata") || pName.Contains("feitian") ||
+                            wTitle.Contains("hyperpki") || wTitle.Contains("proxkey") || wTitle.Contains("epass") || wTitle.Contains("watchdata") || wTitle.Contains("feitian") || wTitle.Contains("token manager"))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            } catch { }
+
+            return false;
+        }
+
+        public static string GetSystemDiagnosticSummary()
+        {
+            string osVersion = SystemInfoHelper.GetWindowsVersion();
+            bool is64Bit = Environment.Is64BitOperatingSystem;
+            string dotNetVer = Environment.Version.ToString();
+            string cpuInfo = SystemInfoHelper.GetProcessorInfo();
+            string ramInfo = SystemInfoHelper.GetRamInfo();
+            string diskSpace = SystemInfoHelper.GetDiskSpace();
+            bool isAdmin = SystemInfoHelper.IsAdministrator();
+            
+            bool isDigiSignerPortOpen = CheckLocalPortOpen("127.0.0.1", 8080);
+            bool isTokenPlugged = IsUsbDscTokenConnected();
+            
+            string edgeVersion = SystemInfoHelper.GetEdgeVersion();
+            string edgeIeModePolicy = "Not Configured";
+            try
+            {
+                using (RegistryKey edgeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\\Policies\\Microsoft\\Edge"))
+                {
+                    if (edgeKey != null && edgeKey.GetValue("InternetExplorerIntegrationLevel") != null)`
   };
 
   if (activeSubTab === 'boost') {

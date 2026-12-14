@@ -1170,6 +1170,37 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     }
   };
 
+  const deleteUninstallReportRecord = async (u: any) => {
+    if (!confirm(`Are you sure you want to delete the uninstall log for PC: ${u.pcName || u.pcId}?`)) return;
+    try {
+      const reportId = String(u.reportId || '').trim();
+      const pcId = String(u.pcId || '').trim();
+
+      if (reportId && !reportId.startsWith('UNINST-')) {
+        await deleteDoc(doc(db, 'pc_reports', reportId)).catch(() => {});
+      }
+      if (pcId) {
+        await deleteDoc(doc(db, 'installed_pcs', pcId)).catch(() => {});
+      }
+
+      await fetchWithLiveGateway('/api/uninstall-report/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reportId, id: reportId, pcId })
+      }).catch(() => {});
+
+      setFsReports((prev) => prev.filter((r) => String(r.reportId || r.eventId || '') !== reportId && String(r.pcId || r.pcName || '') !== pcId));
+      setApiReports((prev) => prev.filter((r) => String(r.reportId || r.eventId || '') !== reportId && String(r.pcId || r.pcName || '') !== pcId));
+      setApiUninstalledLogs((prev) => prev.filter((item) => String(item.id || '') !== reportId && String(item.pcId || item.pcName || '') !== pcId));
+      setFsInstalledPcs((prev) => prev.filter((pc) => String(pc.pcId || pc.pcName || '') !== pcId));
+      setApiInstalledPcs((prev) => prev.filter((pc) => String(pc.pcId || pc.pcName || '') !== pcId));
+
+      showSuccess(`Uninstall report for ${u.pcName || pcId} deleted successfully.`);
+    } catch (e: any) {
+      showError(e?.message || 'Failed to delete uninstall report', 'Delete Failed');
+    }
+  };
+
   const executeDeleteFeedbacks = async (feedbackIds: string[], reasonLabel: string) => {
     const cleanIds = Array.from(new Set(feedbackIds.map((id) => String(id || '').trim()))).filter(Boolean);
     if (cleanIds.length === 0) return;
@@ -2034,18 +2065,14 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
                           >
                             View PC
                           </button>
-                          {u.reportId && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                deleteReportsFromCloudAndLocal([String(u.reportId)], 'Uninstall Log Removed')
-                              }
-                              title="Delete this uninstall log"
-                              className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white cursor-pointer transition"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => deleteUninstallReportRecord(u)}
+                            title="Delete this uninstall log"
+                            className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white cursor-pointer transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
