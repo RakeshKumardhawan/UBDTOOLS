@@ -137,7 +137,7 @@ namespace EVedhikaUBDDeploymentTool
                         }
                         catch { }
 
-                        // 3. Enforce Watchdata/DSC CSP & COM v2.0.8.0 registration synchronously during setup
+                        // 3. Enforce Watchdata/DSC CSP & COM v2.0.9.0 registration synchronously during setup
                         if (!isCiTestMode)
                         {
                             try

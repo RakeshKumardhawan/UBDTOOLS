@@ -198,36 +198,36 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
   const fillLatestR92Template = () => {
     setEditingPost(null);
     setTitle(
-      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R96): Win7 "Looking for credential tiles..." హ్యాంగ్ ఫిక్స్ & FIPS 140-3 DSC సపోర్ట్!'
+      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R97): Windows FIPS ఎర్రర్ ఫిక్స్, Win7 హ్యాంగ్ ఫిక్స్ & UBD సైనింగ్ అప్‌డేట్!'
     );
     setCategory('Software Update');
     setImportance('High');
     setSendTelegram(true);
     setContent(
       [
-        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R96) కొత్త అప్‌డేట్ విడుదల చేయబడింది. Windows 7 లో "Select a Certificate -> Looking for credential tiles..." వద్ద ఆగిపోయే సమస్య మరియు అన్ని USB టోకెన్ల సైనింగ్ కోసం ఈ ప్రధాన మార్పులు చేయబడ్డాయి:',
+        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R97) కొత్త అప్‌డేట్ విడుదల చేయబడింది. UBD బల్క్ సైనింగ్ సమయంలో "This implementation is not part of the Windows Platform FIPS validated cryptographic algorithms" ఎర్రర్ మరియు Windows 7 సర్టిఫికేట్ సెలెక్టర్ సమస్యలను పూర్తిగా పరిష్కరించాము:',
         '',
-        '1. 🔐 Windows 7 "Looking for credential tiles..." ఫ్రీజ్ పర్మనెంట్ ఫిక్స్:',
-        'UBD Submit నొక్కినప్పుడు Windows Security సర్టిఫికేట్ సెలెక్టర్ వద్ద ఆగిపోకుండా, డైరెక్ట్ వెండర్ CSP ప్రయారిటీ (SignatureDemoLib v2.0.8.0), Win7 BaseCSP బైపాస్ మరియు PIN డైలాగ్ ఉన్నప్పుడు బ్యాక్‌గ్రౌండ్ పోలింగ్ పాజ్ జతచేయబడ్డాయి.',
+        '1. 🛡️ Windows Platform FIPS అల్గారిథమ్ ఎర్రర్ పర్మనెంట్ ఫిక్స్:',
+        'సిస్టమ్-వైడ్ FIPS ఎన్‌ఫోర్స్‌మెంట్ డిసార్మ్, machine.config బైపాస్ మరియు SignatureDemoLib v2.0.9.0 లో రిఫ్లెక్షన్ బేస్డ్ CryptoConfig హ్యాండ్లర్ + 3-టైర్ సేఫ్ హ్యాషింగ్ ఫాల్‌బ్యాక్ ద్వారా UBD బర్త్/డెత్ బల్క్ సైనింగ్ ఎర్రర్ లేకుండా పనిచేస్తుంది.',
         '',
-        '2. ⚡ Step 9/17 (NIC DigiSigner / ActiveX) ఫ్రీజ్ ఫిక్స్ & FIPS 140-3 DSC సపోర్ట్:',
-        'కొన్ని సిస్టమ్‌లలో RegAsm / regsvr32 / COM చెక్ దగ్గర ఆగిపోకుండా బౌండెడ్ టైమ్‌అవుట్లు మరియు SHA-1, SHA-256, SHA-384 టోకెన్లకు పూర్తి సైనింగ్ సపోర్ట్ ఇవ్వబడింది.',
+        '2. 🔐 Windows 7 "Looking for credential tiles..." & Step 9/17 ఫ్రీజ్ ఫిక్స్:',
+        'UBD Submit నొక్కినప్పుడు సర్టిఫికేట్ సెలెక్టర్ వద్ద ఆగిపోకుండా డైరెక్ట్ వెండర్ CSP ప్రయారిటీ మరియు బౌండెడ్ టైమ్‌అవుట్లు సురక్షితంగా కొనసాగుతాయి.',
         '',
         '3. 🌐 ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్ & మినీ ట్రాఫిక్ లైట్ HUD:',
         'యాప్ లోపలే "UBD Live Browser" ట్యాబ్ ద్వారా UBD పోర్టల్స్ IE5 Quirks Mode లో ఓపెన్ అవుతాయి మరియు పైన మినీ స్టేటస్ బార్ అందుబాటులో ఉంటుంది.',
         '',
         '4. 🔄 జీరో-క్లిక్ ఆటో స్టార్టప్ & OTA అప్‌డేట్:',
-        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R96 అప్‌డేట్ అవుతుంది.'
+        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R97 అప్‌డేట్ అవుతుంది.'
       ].join('\n')
     );
     setIncludePoll(true);
-    setPollQuestion('కొత్త 2026.12.R96 (Win7 Certificate Freeze Fix & FIPS 140-3 DSC Support) అప్‌డేట్ ఎలా పనిచేస్తోంది?');
+    setPollQuestion('కొత్త 2026.12.R97 (Windows FIPS Policy Fix & UBD Bulk Signing Update) అప్‌డేట్ ఎలా పనిచేస్తోంది?');
     setPollOptions([
-      'సూపర్! Win7 లో హ్యాంగ్ లేకుండా సైన్ అవుతోంది',
+      'సూపర్! FIPS ఎర్రర్ లేకుండా సైన్ అవుతోంది',
       'బాగుంది - 17/17 అడుగులు వేగంగా పూర్తయ్యాయి',
       'ఇంకా సహాయం కావాలి (Support Chat)'
     ]);
-    showInfo('v1.1.1 (Build 2026.12.R96) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
+    showInfo('v1.1.1 (Build 2026.12.R97) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
   };
 
   const startEditPost = (post: AdminPostItem) => {

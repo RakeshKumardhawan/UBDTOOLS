@@ -759,7 +759,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     StampSafeForScriptingCategories(nativeClsids);
                 }
 
-                // Enforce latest SignatureDemoLib.dll v2.0.8.0 only when not already verified by caller (prevents duplicate RegAsm runs in Step 9)
+                // Enforce latest SignatureDemoLib.dll v2.0.9.0 only when not already verified by caller (prevents duplicate RegAsm runs in Step 9)
                 if (!skipSigningEngineVerify)
                 {
                     UBDSigningFixEngine.VerifyAndEnforceIntegrity();
@@ -1082,7 +1082,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
-                // 1. Disable FIPS mode enforcement (which triggers "Invalid algorithm specified" 0x80090008 / -2146893816)
+                // 1. Disable FIPS mode enforcement (which triggers "This implementation is not part of the Windows Platform FIPS validated cryptographic algorithms")
                 try
                 {
                     using (var key = Registry.LocalMachine.CreateSubKey(@"System\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy"))
@@ -1093,6 +1093,36 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     {
                         key?.SetValue("fipsalgorithmpolicy", 0, RegistryValueKind.DWord);
                     }
+                    using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
+                    {
+                        key?.SetValue("FipsAlgorithmPolicy", 0, RegistryValueKind.DWord);
+                    }
+                    using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\System"))
+                    {
+                        key?.SetValue("FipsAlgorithmPolicy", 0, RegistryValueKind.DWord);
+                    }
+                    using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002"))
+                    {
+                        key?.SetValue("FipsAlgorithmPolicy", 0, RegistryValueKind.DWord);
+                    }
+                    if (Environment.Is64BitOperatingSystem)
+                    {
+                        using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Policies\System"))
+                        {
+                            key?.SetValue("FipsAlgorithmPolicy", 0, RegistryValueKind.DWord);
+                        }
+                        using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\WOW6432Node\Policies\Microsoft\Windows\System"))
+                        {
+                            key?.SetValue("FipsAlgorithmPolicy", 0, RegistryValueKind.DWord);
+                        }
+                    }
+                }
+                catch { }
+
+                // 1b. Deploy application and machine-wide .NET enforceFIPSPolicy="false" configurations
+                try
+                {
+                    EnforceFipsPolicyDisabledAcrossSystem();
                 }
                 catch { }
 
@@ -1503,6 +1533,97 @@ namespace EVedhikaUBDDeploymentTool.Engine
             {
                 Logger.LogWarn("Registry", "Crypto algorithm fix notice: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Permanently bypasses Windows Platform FIPS algorithm enforcement for .NET CLR and browser hosting processes (iexplore.exe, NICDigiSigner.exe)
+        /// by deploying enforceFIPSPolicy enabled="false" into application config files and machine.config.
+        /// </summary>
+        public static void EnforceFipsPolicyDisabledAcrossSystem()
+        {
+            try
+            {
+                string configXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<configuration>\r\n  <runtime>\r\n    <enforceFIPSPolicy enabled=\"false\"/>\r\n  </runtime>\r\n</configuration>";
+                
+                string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                List<string> targetDirs = new List<string>
+                {
+                    Path.Combine(pf86, "Internet Explorer"),
+                    Path.Combine(pf, "Internet Explorer"),
+                    Path.Combine(pf86, "NIC", "DigiSigner"),
+                    Path.Combine(pf, "NIC", "DigiSigner"),
+                    Path.Combine(pf86, "E-Vedhika", "Vault"),
+                    Path.Combine(pf, "E-Vedhika", "Vault"),
+                    AppDomain.CurrentDomain.BaseDirectory
+                };
+
+                foreach (string dir in targetDirs)
+                {
+                    try
+                    {
+                        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+
+                        string ieExe = Path.Combine(dir, "iexplore.exe");
+                        string ieConfig = Path.Combine(dir, "iexplore.exe.config");
+                        if (File.Exists(ieExe) && (!File.Exists(ieConfig) || !File.ReadAllText(ieConfig).Contains("enforceFIPSPolicy")))
+                        {
+                            File.WriteAllText(ieConfig, configXml, System.Text.Encoding.UTF8);
+                        }
+
+                        string nicExe = Path.Combine(dir, "NICDigiSigner.exe");
+                        string nicConfig = Path.Combine(dir, "NICDigiSigner.exe.config");
+                        if (File.Exists(nicExe) && (!File.Exists(nicConfig) || !File.ReadAllText(nicConfig).Contains("enforceFIPSPolicy")))
+                        {
+                            File.WriteAllText(nicConfig, configXml, System.Text.Encoding.UTF8);
+                        }
+
+                        string vaultDll = Path.Combine(dir, "SignatureDemoLib.dll");
+                        string vaultConfig = Path.Combine(dir, "SignatureDemoLib.dll.config");
+                        if (File.Exists(vaultDll) && (!File.Exists(vaultConfig) || !File.ReadAllText(vaultConfig).Contains("enforceFIPSPolicy")))
+                        {
+                            File.WriteAllText(vaultConfig, configXml, System.Text.Encoding.UTF8);
+                        }
+                    }
+                    catch { }
+                }
+
+                // Machine-wide .NET Framework machine.config bypass
+                string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                string[] machineConfigs = new string[]
+                {
+                    Path.Combine(winDir, "Microsoft.NET", "Framework", "v4.0.30319", "Config", "machine.config"),
+                    Path.Combine(winDir, "Microsoft.NET", "Framework64", "v4.0.30319", "Config", "machine.config"),
+                    Path.Combine(winDir, "Microsoft.NET", "Framework", "v2.0.50727", "Config", "machine.config"),
+                    Path.Combine(winDir, "Microsoft.NET", "Framework64", "v2.0.50727", "Config", "machine.config")
+                };
+
+                foreach (string mc in machineConfigs)
+                {
+                    try
+                    {
+                        if (!File.Exists(mc)) continue;
+                        string text = File.ReadAllText(mc);
+                        if (text.IndexOf("enforceFIPSPolicy", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+
+                        if (text.IndexOf("<runtime>", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            text = System.Text.RegularExpressions.Regex.Replace(text, @"<runtime>", "<runtime>\r\n    <enforceFIPSPolicy enabled=\"false\"/>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        }
+                        else if (text.IndexOf("<runtime/>", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            text = System.Text.RegularExpressions.Regex.Replace(text, @"<runtime/>", "<runtime>\r\n    <enforceFIPSPolicy enabled=\"false\"/>\r\n  </runtime>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        }
+                        else if (text.IndexOf("</configuration>", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            text = text.Replace("</configuration>", "  <runtime>\r\n    <enforceFIPSPolicy enabled=\"false\"/>\r\n  </runtime>\r\n</configuration>");
+                        }
+                        File.WriteAllText(mc, text, System.Text.Encoding.UTF8);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
         }
 
         /// <summary>

@@ -105,7 +105,7 @@ export const BackupsView: React.FC<BackupsViewProps> = ({
     latestVersion: 'v1.1.1',
     versionCode: 10101,
     downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
-    releaseNotes: 'Enterprise v1.1.1 (Resource Build 2026.12.R96) with Win7 Certificate CredUI Hang Fix, Step 9 DigiSigner/ActiveX Hang Fix, FIPS 140-2/140-3 SHA-384 Token Support, Watchdata PROXKey Fix (0xC0000225), and In-App UBD Live Browser.',
+    releaseNotes: 'Enterprise v1.1.1 (Resource Build 2026.12.R97) with Windows Platform FIPS Policy Disarm & Safe Hashing Fallback, Win7 Certificate CredUI Hang Fix, Step 9 DigiSigner/ActiveX Hang Fix, FIPS 140-2/140-3 SHA-384 Token Support, Watchdata PROXKey Fix (0xC0000225), and In-App UBD Live Browser.',
     executableName: 'EVedhika_Setup_v1.1.1.exe',
     telemetryRelayUrl: ''
   });

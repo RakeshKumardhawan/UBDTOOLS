@@ -4760,7 +4760,7 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 catch { }
 
-                // 2. Purge ghost/encryption certificates, apply Key-Adaptive settings & Verify SignatureDemoLib.dll v2.0.8.0 silently
+                // 2. Purge ghost/encryption certificates, apply Key-Adaptive settings & Verify SignatureDemoLib.dll v2.0.9.0 silently
                 UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => LogMessage("DSC-READINESS", msg));
                 UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => LogMessage("DSC-READINESS", msg));
                 var keyProfile = UBDSigningFixEngine.DetectActiveKeyProfile();
@@ -5590,7 +5590,7 @@ namespace EVedhikaUBDDeploymentTool
             }
             catch { }
 
-            // Silently verify SignatureDemoLib v2.0.8.0 integrity + pre-clean stale/ghost certificates without blocking the operator
+            // Silently verify SignatureDemoLib v2.0.9.0 integrity + pre-clean stale/ghost certificates without blocking the operator
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try

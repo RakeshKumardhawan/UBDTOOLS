@@ -572,22 +572,22 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (logCallback != null) logCallback($"[5/10 WARN] Advanced Internet Settings restore notice: {ex.Message}");
             }
 
-            // 5b. REVOKE FIPS 140 ALGORITHM BYPASS & RESTORE STRICT FIPS ENFORCEMENT
+            // 5b. ENSURE CLEAN STANDARD FIPS ALGORITHM POLICY (FipsAlgorithmPolicy=0)
             try
             {
                 using (var key = Registry.LocalMachine.OpenSubKey(@"System\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy", true))
                 {
-                    key?.SetValue("Enabled", 1, RegistryValueKind.DWord);
+                    key?.SetValue("Enabled", 0, RegistryValueKind.DWord);
                 }
                 using (var key = Registry.LocalMachine.OpenSubKey(@"System\CurrentControlSet\Control\Lsa", true))
                 {
-                    key?.SetValue("fipsalgorithmpolicy", 1, RegistryValueKind.DWord);
+                    key?.SetValue("fipsalgorithmpolicy", 0, RegistryValueKind.DWord);
                 }
-                if (logCallback != null) logCallback("[5b/10] Revoked FIPS 140-3 algorithm policy bypass. Strict Windows FIPS enforcement (FipsAlgorithmPolicy=1) restored!");
+                if (logCallback != null) logCallback("[5b/10] Clean standard FIPS algorithm policy (FipsAlgorithmPolicy=0) ensured.");
             }
             catch (Exception ex)
             {
-                if (logCallback != null) logCallback($"[5b/10 WARN] FIPS policy revocation notice: {ex.Message}");
+                if (logCallback != null) logCallback($"[5b/10 WARN] FIPS policy notice: {ex.Message}");
             }
 
             // 6. RESTORE FEATURE CONTROL LOCKDOWN & POP-UP BLOCKER

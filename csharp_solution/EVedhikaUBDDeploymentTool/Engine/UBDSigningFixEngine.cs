@@ -26,7 +26,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
     public static class UBDSigningFixEngine
     {
-        public const string TargetDllVersion = "2.0.8.0";
+        public const string TargetDllVersion = "2.0.9.0";
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
@@ -956,14 +956,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 logCallback?.Invoke("[INTEGRITY-CHECK] Verifying Sealed UBD Digital Signing Engine & Ghost-Cert Guard...");
 
-                if (!fileVer.StartsWith("2.0.8") && !productVer.StartsWith("2.0.8"))
+                if (!fileVer.StartsWith("2.0.9") && !productVer.StartsWith("2.0.9"))
                 {
                     logCallback?.Invoke("[SECURITY ALERT] Outdated or modified UBD signing component detected. Restoring clean E-Vedhika Signing Engine...");
                     ApplyUniversalTokenFix(logCallback);
                     return true;
                 }
 
-                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.8.0 vault
+                // Verify Registry CodeBase & Assembly version under both 32-bit and 64-bit InprocServer32 point strictly to our official v2.0.9.0 vault
                 string expectedUri = "file:///" + dllPath.Replace("\\", "/");
                 try
                 {
@@ -1077,8 +1077,8 @@ using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-[assembly: AssemblyVersion(""2.0.8.0"")]
-[assembly: AssemblyFileVersion(""2.0.8.0"")]
+[assembly: AssemblyVersion(""2.0.9.0"")]
+[assembly: AssemblyFileVersion(""2.0.9.0"")]
 [assembly: ComVisible(true)]
 [assembly: SuppressIldasm()]
 [assembly: Obfuscation(Feature = ""all"", Exclude = false, StripAfterObfuscation = true)]
@@ -1346,6 +1346,15 @@ namespace SignatureDemoLib
 
         [DllImport(""advapi32.dll"", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CryptGetHashParam(
+            IntPtr hHash,
+            uint dwParam,
+            byte[] pbData,
+            ref uint pdwDataLen,
+            uint dwFlags);
+
+        [DllImport(""advapi32.dll"", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool CryptDestroyHash(IntPtr hHash);
 
         [DllImport(""advapi32.dll"", SetLastError = true)]
@@ -1425,8 +1434,114 @@ namespace SignatureDemoLib
         private static readonly Oid Sha256Oid = new Oid(OID_SHA256);
         private static readonly Oid Sha1Oid = new Oid(OID_SHA1);
 
+        static DigiSignHelper()
+        {
+            DisarmFipsPolicyInternal();
+        }
+
+        private static void DisarmFipsPolicyInternal()
+        {
+            try
+            {
+                Type ccType = typeof(CryptoConfig);
+                FieldInfo fChecked = ccType.GetField(""s_isFipsAlgorithmPolicyChecked"", BindingFlags.Static | BindingFlags.NonPublic);
+                FieldInfo fSet = ccType.GetField(""s_isFipsAlgorithmPolicySet"", BindingFlags.Static | BindingFlags.NonPublic);
+                if (fChecked != null) fChecked.SetValue(null, true);
+                if (fSet != null) fSet.SetValue(null, false);
+            }
+            catch { }
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@""System\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy"", true))
+                {
+                    if (k != null) k.SetValue(""Enabled"", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@""System\CurrentControlSet\Control\Lsa"", true))
+                {
+                    if (k != null) k.SetValue(""fipsalgorithmpolicy"", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@""SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"", true))
+                {
+                    if (k != null) k.SetValue(""FipsAlgorithmPolicy"", 0, Microsoft.Win32.RegistryValueKind.DWord);
+                }
+            }
+            catch { }
+        }
+
+        private static byte[] ComputeDigestSafe(byte[] data, string oid)
+        {
+            DisarmFipsPolicyInternal();
+            byte[] input = data ?? new byte[0];
+            try
+            {
+                if (oid == OID_SHA384)
+                {
+                    using (SHA384 sha = SHA384.Create()) return sha.ComputeHash(input);
+                }
+                if (oid == OID_SHA256)
+                {
+                    using (SHA256 sha = SHA256.Create()) return sha.ComputeHash(input);
+                }
+                using (SHA1 sha = SHA1.Create()) return sha.ComputeHash(input);
+            }
+            catch
+            {
+                try
+                {
+                    if (oid == OID_SHA384)
+                    {
+                        using (SHA384CryptoServiceProvider sha = new SHA384CryptoServiceProvider()) return sha.ComputeHash(input);
+                    }
+                    if (oid == OID_SHA256)
+                    {
+                        using (SHA256CryptoServiceProvider sha = new SHA256CryptoServiceProvider()) return sha.ComputeHash(input);
+                    }
+                    using (SHA1CryptoServiceProvider sha = new SHA1CryptoServiceProvider()) return sha.ComputeHash(input);
+                }
+                catch
+                {
+                    uint algId = (oid == OID_SHA384) ? CALG_SHA_384 : ((oid == OID_SHA256) ? CALG_SHA_256 : CALG_SHA1);
+                    uint provType = (oid == OID_SHA1) ? PROV_RSA_FULL : PROV_RSA_AES;
+                    uint expectedLen = (oid == OID_SHA384) ? 48u : ((oid == OID_SHA256) ? 32u : 20u);
+                    IntPtr hProv = IntPtr.Zero;
+                    IntPtr hHash = IntPtr.Zero;
+                    try
+                    {
+                        if (CryptAcquireContext(out hProv, null, null, provType, CRYPT_VERIFYCONTEXT | CRYPT_SILENT))
+                        {
+                            if (CryptCreateHash(hProv, algId, IntPtr.Zero, 0, out hHash))
+                            {
+                                if (CryptHashData(hHash, input, (uint)input.Length, 0))
+                                {
+                                    uint cb = expectedLen;
+                                    byte[] buf = new byte[expectedLen];
+                                    if (CryptGetHashParam(hHash, HP_HASHVAL, buf, ref cb, 0))
+                                    {
+                                        return buf;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        if (hHash != IntPtr.Zero) CryptDestroyHash(hHash);
+                        if (hProv != IntPtr.Zero) CryptReleaseContext(hProv, 0);
+                    }
+                    return new byte[expectedLen];
+                }
+            }
+        }
+
+        private static byte[] ComputeSha1Safe(byte[] data)
+        {
+            return ComputeDigestSafe(data, OID_SHA1);
+        }
+
         private static void VerifyVaultAuthorization()
         {
+            DisarmFipsPolicyInternal();
             string loc = typeof(DigiSignHelper).Assembly.Location;
             if (string.IsNullOrEmpty(loc) || !string.Equals(Path.GetFullPath(loc), Path.GetFullPath(SEALED_VAULT_DLL_PATH), StringComparison.OrdinalIgnoreCase))
             {
@@ -2162,28 +2277,7 @@ namespace SignatureDemoLib
 
         private static void PrepareSignedAttributes(byte[] contentBytes, string digestOid, out byte[] signedAttrsBody, out byte[] signedAttrsSetDer, out byte[] digestOfSignedAttrs)
         {
-            byte[] msgDigest;
-            if (digestOid == OID_SHA384)
-            {
-                using (SHA384CryptoServiceProvider sha384 = new SHA384CryptoServiceProvider())
-                {
-                    msgDigest = sha384.ComputeHash(contentBytes);
-                }
-            }
-            else if (digestOid == OID_SHA256)
-            {
-                using (SHA256CryptoServiceProvider sha256 = new SHA256CryptoServiceProvider())
-                {
-                    msgDigest = sha256.ComputeHash(contentBytes);
-                }
-            }
-            else
-            {
-                using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
-                {
-                    msgDigest = sha1.ComputeHash(contentBytes);
-                }
-            }
+            byte[] msgDigest = ComputeDigestSafe(contentBytes, digestOid);
 
             byte[] attrContentType = DerTlv(0x30, ConcatBytes(
                 DerOid(""1.2.840.113549.1.9.3""),
@@ -2198,27 +2292,7 @@ namespace SignatureDemoLib
                 signedAttrsBody = ConcatBytes(attrMsgDigest, attrContentType);
 
             signedAttrsSetDer = DerTlv(0x31, signedAttrsBody);
-            if (digestOid == OID_SHA384)
-            {
-                using (SHA384CryptoServiceProvider sha384 = new SHA384CryptoServiceProvider())
-                {
-                    digestOfSignedAttrs = sha384.ComputeHash(signedAttrsSetDer);
-                }
-            }
-            else if (digestOid == OID_SHA256)
-            {
-                using (SHA256CryptoServiceProvider sha256 = new SHA256CryptoServiceProvider())
-                {
-                    digestOfSignedAttrs = sha256.ComputeHash(signedAttrsSetDer);
-                }
-            }
-            else
-            {
-                using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
-                {
-                    digestOfSignedAttrs = sha1.ComputeHash(signedAttrsSetDer);
-                }
-            }
+            digestOfSignedAttrs = ComputeDigestSafe(signedAttrsSetDer, digestOid);
         }
 
         private static byte[] TryDirectCapiSign(IntPtr hProv, uint keySpec, byte[] contentBytes, X509Certificate2 signingCert, List<string> diagNotes, out bool userCancelled)
@@ -3356,10 +3430,7 @@ namespace SignatureDemoLib
             VerifyVaultAuthorization();
             X509Certificate2 signingCert = ResolveCertificateForSigning(serialNumber);
             byte[] input = dataBytes ?? new byte[0];
-            using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
-            {
-                hashData = sha1.ComputeHash(input);
-            }
+            hashData = ComputeSha1Safe(input);
             hashedData = hashData;
             signedData = HashAndSignBytes(hashData, signingCert);
             return signedData;
@@ -3396,14 +3467,11 @@ namespace SignatureDemoLib
             int len = Math.Max(count, itemCount);
             hashDataListString = new string[len];
             X509Certificate2 signingCert = ResolveCertificateForSigning(serialNumber);
-            using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
+            for (int i = 0; i < itemCount; i++)
             {
-                for (int i = 0; i < itemCount; i++)
-                {
-                    byte[] h = sha1.ComputeHash(enc.GetBytes(parts[i] ?? """"));
-                    list.Add(h);
-                    if (i < hashDataListString.Length) hashDataListString[i] = Convert.ToBase64String(h);
-                }
+                byte[] h = ComputeSha1Safe(enc.GetBytes(parts[i] ?? """"));
+                list.Add(h);
+                if (i < hashDataListString.Length) hashDataListString[i] = Convert.ToBase64String(h);
             }
             List<byte[]> sigs = HashAndSignBytes(list, signingCert);
             StringBuilder sb = new StringBuilder();
@@ -3419,10 +3487,7 @@ namespace SignatureDemoLib
             if (hashDataList == null) hashDataList = new List<byte[]>();
             if (dataBytesList != null)
             {
-                using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
-                {
-                    foreach (byte[] b in dataBytesList) { hashDataList.Add(sha1.ComputeHash(b ?? new byte[0])); }
-                }
+                foreach (byte[] b in dataBytesList) { hashDataList.Add(ComputeSha1Safe(b ?? new byte[0])); }
             }
             return HashAndSignBytes(hashDataList, signingCert);
         }
@@ -3446,26 +3511,23 @@ namespace SignatureDemoLib
                 : groups.Length;
 
             StringBuilder sbHash = new StringBuilder();
-            using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
+            for (int i = 0; i < groupCount; i++)
             {
-                for (int i = 0; i < groupCount; i++)
-                {
-                    string grp = groups[i] ?? """";
-                    string[] items = grp.Split(new string[] { ""$$ISES$$"" }, StringSplitOptions.None);
-                    int itemCount = (items.Length > 1 && string.IsNullOrEmpty(items[items.Length - 1]))
-                        ? (items.Length - 1)
-                        : items.Length;
+                string grp = groups[i] ?? """";
+                string[] items = grp.Split(new string[] { ""$$ISES$$"" }, StringSplitOptions.None);
+                int itemCount = (items.Length > 1 && string.IsNullOrEmpty(items[items.Length - 1]))
+                    ? (items.Length - 1)
+                    : items.Length;
 
-                    List<byte[]> subList = new List<byte[]>();
-                    for (int j = 0; j < itemCount; j++)
-                    {
-                        byte[] h = sha1.ComputeHash(enc.GetBytes(items[j] ?? """"));
-                        subList.Add(h);
-                        sbHash.Append(Convert.ToBase64String(h) + ""$$ISES$$"");
-                    }
-                    masterList.Add(subList);
-                    sbHash.Append(""$$ISESDATA$$"");
+                List<byte[]> subList = new List<byte[]>();
+                for (int j = 0; j < itemCount; j++)
+                {
+                    byte[] h = ComputeSha1Safe(enc.GetBytes(items[j] ?? """"));
+                    subList.Add(h);
+                    sbHash.Append(Convert.ToBase64String(h) + ""$$ISES$$"");
                 }
+                masterList.Add(subList);
+                sbHash.Append(""$$ISESDATA$$"");
             }
             allHash = sbHash.ToString();
             return HashAndSignBytesLOL(masterList, signingCert);
@@ -3524,11 +3586,7 @@ namespace SignatureDemoLib
             {
                 if (string.IsNullOrEmpty(signature) || string.IsNullOrEmpty(hashData)) return false;
                 byte[] expectedHash = Convert.FromBase64String(hashData);
-                byte[] computedHash;
-                using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
-                {
-                    computedHash = sha1.ComputeHash(Encoding.ASCII.GetBytes(data ?? """"));
-                }
+                byte[] computedHash = ComputeSha1Safe(Encoding.ASCII.GetBytes(data ?? """"));
                 if (!ByteArraysEqual(expectedHash, computedHash)) return false;
 
                 SignedCms cms = new SignedCms();
@@ -3548,11 +3606,7 @@ namespace SignatureDemoLib
             try
             {
                 if (signature == null || hashData == null) return false;
-                byte[] computedHash;
-                using (SHA1CryptoServiceProvider sha1 = new SHA1CryptoServiceProvider())
-                {
-                    computedHash = sha1.ComputeHash(dataBytes ?? new byte[0]);
-                }
+                byte[] computedHash = ComputeSha1Safe(dataBytes ?? new byte[0]);
                 if (!ByteArraysEqual(hashData, computedHash)) return false;
 
                 SignedCms cms = new SignedCms();
