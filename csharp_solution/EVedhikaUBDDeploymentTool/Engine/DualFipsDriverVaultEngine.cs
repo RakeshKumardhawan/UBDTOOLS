@@ -1059,30 +1059,33 @@ namespace EVedhikaUBDDeploymentTool.Engine
             }
 
             // Count live signing certificates readable under current middleware
+            X509Store store = null;
             try
             {
-                using (var store = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+                store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+                store.Open(OpenFlags.ReadOnly);
+                foreach (var c in store.Certificates)
                 {
-                    store.Open(OpenFlags.ReadOnly);
-                    foreach (var c in store.Certificates)
+                    if (!c.HasPrivateKey || c.NotAfter < DateTime.Now) continue;
+                    string subj = (c.Subject ?? "").ToUpperInvariant();
+                    if (subj.Contains("LOCALHOST") || subj.Contains("E-VEDHIKA")) continue;
+                    result.LiveCertCount++;
+                    string sigAlg = (c.SignatureAlgorithm?.FriendlyName ?? "").ToUpperInvariant();
+                    if (sigAlg.Contains("384") || c.PublicKey.Key.KeySize >= 3072 || c.NotBefore >= new DateTime(2022, 9, 22))
                     {
-                        if (!c.HasPrivateKey || c.NotAfter < DateTime.Now) continue;
-                        string subj = (c.Subject ?? "").ToUpperInvariant();
-                        if (subj.Contains("LOCALHOST") || subj.Contains("E-VEDHIKA")) continue;
-                        result.LiveCertCount++;
-                        string sigAlg = (c.SignatureAlgorithm?.FriendlyName ?? "").ToUpperInvariant();
-                        if (sigAlg.Contains("384") || c.PublicKey.Key.KeySize >= 3072 || c.NotBefore >= new DateTime(2022, 9, 22))
-                        {
-                            result.PredictedProfile = FipsDriverProfile.Fips140_3;
-                        }
-                        else if (result.PredictedProfile == FipsDriverProfile.Unknown)
-                        {
-                            result.PredictedProfile = FipsDriverProfile.Fips140_2;
-                        }
+                        result.PredictedProfile = FipsDriverProfile.Fips140_3;
+                    }
+                    else if (result.PredictedProfile == FipsDriverProfile.Unknown)
+                    {
+                        result.PredictedProfile = FipsDriverProfile.Fips140_2;
                     }
                 }
             }
             catch { }
+            finally
+            {
+                if (store != null) { try { store.Close(); } catch { } }
+            }
 
             // Hardware Reader / ATR heuristics
             string upperReader = (result.ReaderName ?? "").ToUpperInvariant();
