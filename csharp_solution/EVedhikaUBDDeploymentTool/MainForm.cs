@@ -646,11 +646,19 @@ namespace EVedhikaUBDDeploymentTool
             SetupUbdLiveBrowserTab();
             SetupFeedbackTab();
             ApplyExtraModernDarkTheme();
+            SetupDualFipsEasyPanel();
 
-            // Zero-Click Auto-Startup Guardian + Silent Token Pre-Clean in Background
+            // Zero-Click Auto-Startup Guardian + Silent Token Pre-Clean + Dual-FIPS Auto-Vault in Background
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try { AutoRepairEngine.RegisterStartupAndShortcuts(null); } catch { }
+                try
+                {
+                    DualFipsDriverVaultEngine.EnsureCurrentDriverAutoVaulted(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    DualFipsDriverVaultEngine.SyncWithCloudPacks(true, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    RefreshDualFipsStatusUi();
+                }
+                catch { }
             });
 
             // Auto-register in Control Panel (Programs and Features) for v1.1.1
@@ -2147,6 +2155,17 @@ namespace EVedhikaUBDDeploymentTool
                 sb.AppendLine(string.Format("    * Cryptographic Standard       : {0}", keyProfile.KeyStandard));
                 sb.AppendLine(string.Format("    * Hardware KeySpec / Size      : {0} ({1}-bit)", keyProfile.KeySpecLabel, keyProfile.KeySizeBits));
                 sb.AppendLine(string.Format("    * Signing Hash Routing Order   : {0}", keyProfile.PreferredHash));
+                sb.AppendLine();
+                var vaultStatus = DualFipsDriverVaultEngine.GetStatus();
+                sb.AppendLine("[2C] DUAL-FIPS VAULT (140-2 <-> 140-3 ZERO-UNINSTALL AUTO-SWITCH):");
+                sb.AppendLine(string.Format("    * Currently Active Profile     : {0}", DualFipsDriverVaultEngine.GetProfileLabel(vaultStatus.ActiveProfile)));
+                sb.AppendLine(string.Format("    * Saved FIPS 140-2 Vault       : {0}", vaultStatus.HasFips140_2 ? vaultStatus.Fips140_2Meta : "Not Saved yet"));
+                sb.AppendLine(string.Format("    * Saved FIPS 140-3 Vault       : {0}", vaultStatus.HasFips140_3 ? vaultStatus.Fips140_3Meta : "Not Saved yet"));
+                if (!string.IsNullOrEmpty(vaultStatus.LastDetectedAtr))
+                {
+                    sb.AppendLine(string.Format("    * Hardware Token ATR           : {0}", vaultStatus.LastDetectedAtr));
+                }
+                sb.AppendLine(string.Format("    * Auto-Switch on USB Plug      : {0}", vaultStatus.AutoSwitchEnabled ? "ON (Automatic)" : "OFF (Manual)"));
                 sb.AppendLine();
                 var cachedCerts = DiagnosticsEngine.GetCachedPersonalDscCertificates();
                 sb.AppendLine("[3] PERSONAL DSC CERTIFICATES & EXPIRY TRACKER (CurrentUser\\My):");
@@ -3748,11 +3767,13 @@ namespace EVedhikaUBDDeploymentTool
         private void btnInstallProxKey_Click(object sender, EventArgs e)
         {
             if (!EnsureLicensedAction("Install ProxKey Driver")) return;
+            DualFipsDriverVaultEngine.EnsureCurrentDriverAutoVaulted(msg => LogMessage("DUAL-FIPS", msg));
+            RefreshDualFipsStatusUi();
             LogMessage("DRIVER", "Triggering ProxKey / WD Key PKCS#11 installer executable and refreshing CSP providers...");
             DriverInstaller.RegisterSmartCardAndCspProviders();
             bool started = DriverInstaller.InstallWDProxKeyManual();
             if (started)
-                MessageBox.Show("ProxKey / WatchData SmartCard Driver installer has been opened.\n\nAll CryptoAPI CSPs and Smart Card services have been refreshed.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("ProxKey / WatchData SmartCard Driver installer has been opened.\n\nTip: Once finished, click 'Save Active -> 140-2' or '140-3' below so you never have to uninstall again!", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 MessageBox.Show("Failed to locate or start the ProxKey installer.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
@@ -3760,11 +3781,13 @@ namespace EVedhikaUBDDeploymentTool
         private void btnInstallHYP2003_Click(object sender, EventArgs e)
         {
             if (!EnsureLicensedAction("Install HYP2003 Driver")) return;
+            DualFipsDriverVaultEngine.EnsureCurrentDriverAutoVaulted(msg => LogMessage("DUAL-FIPS", msg));
+            RefreshDualFipsStatusUi();
             LogMessage("DRIVER", "Triggering HYP2003 CSP driver installer executable and refreshing CSP providers...");
             DriverInstaller.RegisterSmartCardAndCspProviders();
             bool started = DriverInstaller.InstallHYP2003Manual();
             if (started)
-                MessageBox.Show("HYP2003 / ePass2003 Token Driver installer has been opened.\n\nAll CryptoAPI CSPs and Smart Card services have been refreshed.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("HYP2003 / ePass2003 Token Driver installer has been opened.\n\nTip: Once finished, click 'Save Active -> 140-2' or '140-3' below so you never have to uninstall again!", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 MessageBox.Show("Failed to locate or start the HYP2003 installer.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
@@ -4663,6 +4686,17 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     return;
                 }
+                try
+                {
+                    if (DualFipsDriverVaultEngine.EvaluateAndAutoSwitchIfNeeded(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); })))
+                    {
+                        RefreshDualFipsStatusUi();
+                        currentDsc = SystemInfoHelper.CheckDscStatus();
+                        isDetected = !string.IsNullOrEmpty(currentDsc) && currentDsc != "No Token Detected";
+                        _lastDscReadinessUtc = DateTime.MinValue;
+                    }
+                }
+                catch { }
                 if (isDetected && currentDsc != lastDscDetectedStatus && (DateTime.UtcNow - _lastDscReadinessUtc).TotalSeconds >= 60)
                 {
                     _lastDscReadinessUtc = DateTime.UtcNow;
@@ -4692,6 +4726,8 @@ namespace EVedhikaUBDDeploymentTool
                     {
                         bool ubdUp = !_lastKnownUbdWebsiteOnline.HasValue || _lastKnownUbdWebsiteOnline.Value;
                         _floatingHud.UpdateLights(true, ready, ubdUp, statusText);
+                        var vs = DualFipsDriverVaultEngine.GetStatus();
+                        _floatingHud.UpdateFipsIndicator(DualFipsDriverVaultEngine.GetProfileLabel(vs.ActiveProfile), vs.HasFips140_2 && vs.HasFips140_3);
                     }
                 }
                 catch { }
@@ -5621,6 +5657,499 @@ namespace EVedhikaUBDDeploymentTool
             catch { }
         }
 
+        private Panel _pnlDualFipsSwitcher;
+        private Label _lblDualFipsStatus;
+        private Button _btnDualFipsAutoToggle;
+        private volatile bool _isDualFipsBusy = false;
+
+        private void SetupDualFipsEasyPanel()
+        {
+            try
+            {
+                if (tabDrivers == null || _pnlDualFipsSwitcher != null) return;
+
+                if (txtTokenScanOutput != null)
+                {
+                    txtTokenScanOutput.Location = new Point(18, 266);
+                    txtTokenScanOutput.Size = new Size(Math.Max(400, tabDrivers.ClientSize.Width - 36), Math.Max(120, tabDrivers.ClientSize.Height - 282));
+                }
+
+                _pnlDualFipsSwitcher = new Panel
+                {
+                    Location = new Point(18, 144),
+                    Size = new Size(Math.Max(700, tabDrivers.ClientSize.Width - 36), 116),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                    BackColor = Color.FromArgb(30, 41, 59),
+                    BorderStyle = BorderStyle.FixedSingle
+                };
+
+                _lblDualFipsStatus = new Label
+                {
+                    Location = new Point(10, 6),
+                    Size = new Size(810, 22),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                    Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(251, 191, 36),
+                    Text = "Dual-FIPS Vault (No Uninstall!): Checking saved 140-2 & 140-3 drivers...",
+                    UseMnemonic = false
+                };
+
+                var btnSwitch2 = new Button
+                {
+                    Location = new Point(10, 32),
+                    Size = new Size(158, 34),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(217, 119, 6),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                    Text = "Switch -> FIPS 140-2",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnSwitch2.FlatAppearance.BorderSize = 0;
+                btnSwitch2.Click += delegate { ExecuteFipsSwitchAsync(FipsDriverProfile.Fips140_2, true); };
+
+                var btnSwitch3 = new Button
+                {
+                    Location = new Point(176, 32),
+                    Size = new Size(158, 34),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(8, 145, 178),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                    Text = "Switch -> FIPS 140-3",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnSwitch3.FlatAppearance.BorderSize = 0;
+                btnSwitch3.Click += delegate { ExecuteFipsSwitchAsync(FipsDriverProfile.Fips140_3, true); };
+
+                var btnSave1402 = new Button
+                {
+                    Location = new Point(342, 32),
+                    Size = new Size(134, 34),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(51, 65, 85),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.2F, FontStyle.Bold),
+                    Text = "Save Active -> 140-2",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnSave1402.FlatAppearance.BorderSize = 0;
+                btnSave1402.Click += delegate { ExecuteCaptureCurrentDriverAsync(FipsDriverProfile.Fips140_2); };
+
+                var btnSave1403 = new Button
+                {
+                    Location = new Point(482, 32),
+                    Size = new Size(134, 34),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(51, 65, 85),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.2F, FontStyle.Bold),
+                    Text = "Save Active -> 140-3",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnSave1403.FlatAppearance.BorderSize = 0;
+                btnSave1403.Click += delegate { ExecuteCaptureCurrentDriverAsync(FipsDriverProfile.Fips140_3); };
+
+                var btnPrep2nd = new Button
+                {
+                    Location = new Point(622, 32),
+                    Size = new Size(124, 34),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(124, 58, 237),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
+                    Text = "+ Add 2nd Driver",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnPrep2nd.FlatAppearance.BorderSize = 0;
+                btnPrep2nd.Click += delegate { ExecutePrepareSecondDriverAsync(); };
+
+                _btnDualFipsAutoToggle = new Button
+                {
+                    Location = new Point(752, 32),
+                    Size = new Size(80, 34),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(16, 185, 129),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
+                    Text = "Auto: ON",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                _btnDualFipsAutoToggle.FlatAppearance.BorderSize = 0;
+                _btnDualFipsAutoToggle.Click += delegate
+                {
+                    bool next = !DualFipsDriverVaultEngine.IsAutoSwitchEnabled();
+                    DualFipsDriverVaultEngine.SetAutoSwitchEnabled(next);
+                    RefreshDualFipsStatusUi();
+                };
+
+                // Row 2: Harvested DLL Portable Packs stored inside App + Cross-PC Sharing
+                var btnExportPack = new Button
+                {
+                    Location = new Point(10, 74),
+                    Size = new Size(192, 32),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(37, 99, 235),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
+                    Text = "Export DLL Pack (.evfips)",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnExportPack.FlatAppearance.BorderSize = 0;
+                btnExportPack.Click += delegate { ExecuteExportFipsPack(); };
+
+                var btnImportPack = new Button
+                {
+                    Location = new Point(210, 74),
+                    Size = new Size(192, 32),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(15, 118, 110),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
+                    Text = "Import DLL Pack (.evfips)",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnImportPack.FlatAppearance.BorderSize = 0;
+                btnImportPack.Click += delegate { ExecuteImportFipsPack(); };
+
+                var btnCloudSyncPacks = new Button
+                {
+                    Location = new Point(410, 74),
+                    Size = new Size(216, 32),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(2, 132, 199),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
+                    Text = "Cloud Sync Packs (Share / Pull)",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnCloudSyncPacks.FlatAppearance.BorderSize = 0;
+                btnCloudSyncPacks.Click += delegate { ExecuteCloudSyncFipsPacksAsync(); };
+
+                var btnOpenPacksFolder = new Button
+                {
+                    Location = new Point(634, 74),
+                    Size = new Size(198, 32),
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(71, 85, 105),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
+                    Text = "Open App Stored Packs",
+                    Cursor = Cursors.Hand,
+                    UseMnemonic = false
+                };
+                btnOpenPacksFolder.FlatAppearance.BorderSize = 0;
+                btnOpenPacksFolder.Click += delegate
+                {
+                    try
+                    {
+                        string dir = DualFipsDriverVaultEngine.GetAppPacksDirectory();
+                        Directory.CreateDirectory(dir);
+                        Process.Start("explorer.exe", dir);
+                    }
+                    catch { }
+                };
+
+                _pnlDualFipsSwitcher.Controls.Add(_lblDualFipsStatus);
+                _pnlDualFipsSwitcher.Controls.Add(btnSwitch2);
+                _pnlDualFipsSwitcher.Controls.Add(btnSwitch3);
+                _pnlDualFipsSwitcher.Controls.Add(btnSave1402);
+                _pnlDualFipsSwitcher.Controls.Add(btnSave1403);
+                _pnlDualFipsSwitcher.Controls.Add(btnPrep2nd);
+                _pnlDualFipsSwitcher.Controls.Add(_btnDualFipsAutoToggle);
+                _pnlDualFipsSwitcher.Controls.Add(btnExportPack);
+                _pnlDualFipsSwitcher.Controls.Add(btnImportPack);
+                _pnlDualFipsSwitcher.Controls.Add(btnCloudSyncPacks);
+                _pnlDualFipsSwitcher.Controls.Add(btnOpenPacksFolder);
+
+                tabDrivers.Controls.Add(_pnlDualFipsSwitcher);
+                _pnlDualFipsSwitcher.BringToFront();
+                RefreshDualFipsStatusUi();
+            }
+            catch { }
+        }
+
+        private void RefreshDualFipsStatusUi()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    var st = DualFipsDriverVaultEngine.GetStatus();
+                    SafeInvoke(delegate
+                    {
+                        if (_lblDualFipsStatus != null && !_lblDualFipsStatus.IsDisposed)
+                        {
+                            _lblDualFipsStatus.Text = $"Dual-FIPS (No Uninstall): {st.SummaryLine}";
+                            _lblDualFipsStatus.ForeColor = (st.HasFips140_2 && st.HasFips140_3)
+                                ? Color.FromArgb(52, 211, 153)
+                                : Color.FromArgb(251, 191, 36);
+                        }
+                        if (_btnDualFipsAutoToggle != null && !_btnDualFipsAutoToggle.IsDisposed)
+                        {
+                            _btnDualFipsAutoToggle.Text = st.AutoSwitchEnabled ? "Auto: ON" : "Auto: OFF";
+                            _btnDualFipsAutoToggle.BackColor = st.AutoSwitchEnabled
+                                ? Color.FromArgb(16, 185, 129)
+                                : Color.FromArgb(100, 116, 139);
+                        }
+                        if (_floatingHud != null && !_floatingHud.IsDisposed)
+                        {
+                            _floatingHud.UpdateFipsIndicator(DualFipsDriverVaultEngine.GetProfileLabel(st.ActiveProfile), st.HasFips140_2 && st.HasFips140_3);
+                        }
+                    });
+                }
+                catch { }
+            });
+        }
+
+        private void ExecuteCaptureCurrentDriverAsync(FipsDriverProfile slot)
+        {
+            if (_isDualFipsBusy) return;
+            _isDualFipsBusy = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    bool ok = DualFipsDriverVaultEngine.CaptureCurrentDriverToVault(slot, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }), true);
+                    RefreshDualFipsStatusUi();
+                    SafeInvoke(delegate
+                    {
+                        MessageBox.Show(this,
+                            ok
+                                ? $"Saved currently installed DSC driver into [{DualFipsDriverVaultEngine.GetProfileLabel(slot)}] Vault!\n\nNow you never have to uninstall it again."
+                                : $"Could not find DSC driver files on this PC to save as {DualFipsDriverVaultEngine.GetProfileLabel(slot)}. Please install that driver first.",
+                            "Dual-FIPS Vault Saved",
+                            MessageBoxButtons.OK,
+                            ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                    });
+                }
+                finally { _isDualFipsBusy = false; }
+            });
+        }
+
+        private void ExecutePrepareSecondDriverAsync()
+        {
+            if (_isDualFipsBusy) return;
+            var current = DualFipsDriverVaultEngine.DetectInstalledDriverFipsGeneration();
+            string curLabel = DualFipsDriverVaultEngine.GetProfileLabel(current == FipsDriverProfile.Unknown ? FipsDriverProfile.Fips140_2 : current);
+
+            var ask = MessageBox.Show(this,
+                $"Easy 2-Step Dual-FIPS Setup (Zero Uninstall Needed):\n\n" +
+                $"1. E-Vedhika will safely backup your current driver ({curLabel}) into Dual Vault & unlock Windows so the 2nd installer won't block you.\n" +
+                $"2. Next, install your 2nd FIPS driver (PROXKey / HYP2003 / ePass2003) and click 'Save Active -> 140-2' or 'Save Active -> 140-3'.\n\n" +
+                $"Proceed now?",
+                "Add 2nd FIPS Driver Without Uninstalling",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (ask != DialogResult.Yes) return;
+
+            _isDualFipsBusy = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    bool ok = DualFipsDriverVaultEngine.PrepareForSecondDriverWithoutUninstall(current, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    RefreshDualFipsStatusUi();
+                    SafeInvoke(delegate
+                    {
+                        MessageBox.Show(this,
+                            ok
+                                ? "Done! Your existing driver is safely backed up in Dual Vault.\n\nNow click 'Install ProxKey Driver' or 'Install HYP2003 Driver' above to install your 2nd FIPS version, then click 'Save Active -> 140-2' or 'Save Active -> 140-3'."
+                                : "Backup/unlock step finished with warnings. You may proceed to install the 2nd driver.",
+                            "Ready for 2nd FIPS Driver",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    });
+                }
+                finally { _isDualFipsBusy = false; }
+            });
+        }
+
+        private void ExecuteFipsSwitchAsync(FipsDriverProfile target, bool showDialogFeedback)
+        {
+            if (_isDualFipsBusy) return;
+            _isDualFipsBusy = true;
+            UpdateBrowserAndHudTokenIndicators(false, $"Switching to {DualFipsDriverVaultEngine.GetProfileLabel(target)}...");
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    bool ok = DualFipsDriverVaultEngine.SwitchToFipsProfile(target, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    string st = SystemInfoHelper.CheckDscStatus();
+                    bool ready = !string.IsNullOrEmpty(st) && st != "No Token Detected";
+                    UpdateBrowserAndHudTokenIndicators(ready, ready ? st : $"Switched ({DualFipsDriverVaultEngine.GetProfileLabel(target)})");
+                    RefreshDualFipsStatusUi();
+
+                    if (showDialogFeedback)
+                    {
+                        SafeInvoke(delegate
+                        {
+                            MessageBox.Show(this,
+                                ok
+                                    ? $"Switched to {DualFipsDriverVaultEngine.GetProfileLabel(target)} in 1 second (Zero Uninstall, Zero Reboot)!\n\nYour USB DSC key is ready for signing on UBD."
+                                    : $"{DualFipsDriverVaultEngine.GetProfileLabel(target)} driver is NOT saved in Dual Vault yet.\n\nInstall it once and click 'Save Active -> {(target == FipsDriverProfile.Fips140_2 ? "140-2" : "140-3")}' first.",
+                                "Dual-FIPS Instant Switcher",
+                                MessageBoxButtons.OK,
+                                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                        });
+                    }
+                    else if (trayNotifyIcon != null)
+                    {
+                        SafeInvoke(delegate
+                        {
+                            trayNotifyIcon.ShowBalloonTip(4000, "E-Vedhika Dual-FIPS Switch",
+                                ok ? $"Active DSC Driver: {DualFipsDriverVaultEngine.GetProfileLabel(target)}" : "Save both 140-2 & 140-3 drivers in Drivers & Token tab first.",
+                                ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
+                        });
+                    }
+                }
+                finally { _isDualFipsBusy = false; }
+            });
+        }
+
+        private void ToggleFipsProfileFromHud()
+        {
+            var status = DualFipsDriverVaultEngine.GetStatus();
+            if (!status.HasFips140_2 || !status.HasFips140_3)
+            {
+                RestoreFromTray();
+                if (tabControlMain != null && tabDrivers != null) tabControlMain.SelectedTab = tabDrivers;
+                MessageBox.Show(this,
+                    "To switch 140-2 <-> 140-3 in 1 second from the Mini HUD:\n\n" +
+                    $"140-2 Vault: {(status.HasFips140_2 ? "Ready" : "Missing")}\n" +
+                    $"140-3 Vault: {(status.HasFips140_3 ? "Ready" : "Missing")}\n\n" +
+                    "Use '+ Add 2nd Driver' & 'Save Active' buttons right here once so both drivers stay ready forever!",
+                    "Setup Dual-FIPS Vault (One-Time)",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+            var target = (status.ActiveProfile == FipsDriverProfile.Fips140_3)
+                ? FipsDriverProfile.Fips140_2
+                : FipsDriverProfile.Fips140_3;
+            ExecuteFipsSwitchAsync(target, false);
+        }
+
+        private void ExecuteExportFipsPack()
+        {
+            if (_isDualFipsBusy) return;
+            var st = DualFipsDriverVaultEngine.GetStatus();
+            FipsDriverProfile profileToExport = st.ActiveProfile;
+            if (!DualFipsDriverVaultEngine.IsVaultSlotPopulated(profileToExport))
+            {
+                if (st.HasFips140_3) profileToExport = FipsDriverProfile.Fips140_3;
+                else if (st.HasFips140_2) profileToExport = FipsDriverProfile.Fips140_2;
+                else
+                {
+                    var detected = DualFipsDriverVaultEngine.DetectInstalledDriverFipsGeneration();
+                    profileToExport = (detected == FipsDriverProfile.Unknown) ? FipsDriverProfile.Fips140_2 : detected;
+                    DualFipsDriverVaultEngine.CaptureCurrentDriverToVault(profileToExport, msg => LogMessage("DUAL-FIPS", msg), true);
+                }
+            }
+
+            if (!DualFipsDriverVaultEngine.IsVaultSlotPopulated(profileToExport))
+            {
+                MessageBox.Show(this, "No DSC driver DLLs were found on this PC to export.", "Export Pack", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using (var sfd = new SaveFileDialog())
+            {
+                sfd.Title = $"Save {DualFipsDriverVaultEngine.GetProfileLabel(profileToExport)} Driver DLL Pack";
+                sfd.Filter = "E-Vedhika Dual-FIPS Pack (*.evfips)|*.evfips";
+                sfd.FileName = DualFipsDriverVaultEngine.GetPackFileName(profileToExport);
+                if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+                _isDualFipsBusy = true;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try
+                    {
+                        DualFipsDriverVaultEngine.BuildAndStorePackForProfile(profileToExport, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                        bool ok = DualFipsDriverVaultEngine.ExportProfileToPackFile(profileToExport, sfd.FileName, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                        RefreshDualFipsStatusUi();
+                        SafeInvoke(delegate
+                        {
+                            MessageBox.Show(this,
+                                ok
+                                    ? $"Saved {DualFipsDriverVaultEngine.GetProfileLabel(profileToExport)} DLL Pack to:\n{sfd.FileName}\n\nIt is also stored inside the app's DualFipsPacks folder for automatic reuse!"
+                                    : "Failed to export pack.",
+                                "Dual-FIPS Export Complete",
+                                MessageBoxButtons.OK,
+                                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                        });
+                    }
+                    finally { _isDualFipsBusy = false; }
+                });
+            }
+        }
+
+        private void ExecuteImportFipsPack()
+        {
+            if (_isDualFipsBusy) return;
+            using (var ofd = new OpenFileDialog())
+            {
+                ofd.Title = "Select FIPS 140-2 or 140-3 DLL Pack (.evfips) from another working PC";
+                ofd.Filter = "E-Vedhika Dual-FIPS Pack (*.evfips)|*.evfips|All Files (*.*)|*.*";
+                if (ofd.ShowDialog(this) != DialogResult.OK) return;
+
+                _isDualFipsBusy = true;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try
+                    {
+                        bool ok = DualFipsDriverVaultEngine.ImportPackFromFile(ofd.FileName, null, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                        RefreshDualFipsStatusUi();
+                        SafeInvoke(delegate
+                        {
+                            MessageBox.Show(this,
+                                ok
+                                    ? "Imported driver DLL Pack into Dual-FIPS Vault AND stored it inside the app!\n\nYou can now click 'Switch -> FIPS 140-2' or 'Switch -> FIPS 140-3' anytime with zero setup EXE."
+                                    : "Selected file is not a valid .evfips driver pack.",
+                                "Dual-FIPS Import",
+                                MessageBoxButtons.OK,
+                                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                        });
+                    }
+                    finally { _isDualFipsBusy = false; }
+                });
+            }
+        }
+
+        private void ExecuteCloudSyncFipsPacksAsync()
+        {
+            if (_isDualFipsBusy) return;
+            _isDualFipsBusy = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    DualFipsDriverVaultEngine.EnsureCurrentDriverAutoVaulted(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    string summary = DualFipsDriverVaultEngine.SyncWithCloudPacks(true, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }), false);
+                    RefreshDualFipsStatusUi();
+                    SafeInvoke(delegate
+                    {
+                        MessageBox.Show(this,
+                            summary + "\n\nDownloaded packs are stored inside the application & Dual-FIPS Vault for offline 1-second switching!",
+                            "Cloud Dual-FIPS Pack Sync",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    });
+                }
+                finally { _isDualFipsBusy = false; }
+            });
+        }
+
         private void ToggleFloatingTrafficHud()
         {
             try
@@ -5629,11 +6158,14 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     _floatingHud = new Helpers.FloatingTrafficHudForm(
                         delegate { RunInstantOneClickQuickFix(); },
-                        delegate { OpenUbdInsideApp(currentTargetLaunchUrl); });
+                        delegate { OpenUbdInsideApp(currentTargetLaunchUrl); },
+                        delegate { ToggleFipsProfileFromHud(); });
                     string st = SystemInfoHelper.CheckDscStatus();
                     bool dscReady = !string.IsNullOrEmpty(st) && st != "No Token Detected";
                     bool ubdUp = !_lastKnownUbdWebsiteOnline.HasValue || _lastKnownUbdWebsiteOnline.Value;
                     _floatingHud.UpdateLights(true, dscReady, ubdUp, st);
+                    var vs = DualFipsDriverVaultEngine.GetStatus();
+                    _floatingHud.UpdateFipsIndicator(DualFipsDriverVaultEngine.GetProfileLabel(vs.ActiveProfile), vs.HasFips140_2 && vs.HasFips140_3);
                     _floatingHud.Show();
                 }
                 else if (_floatingHud.Visible)

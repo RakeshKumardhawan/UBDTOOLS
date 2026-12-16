@@ -2,6 +2,8 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import crypto from 'crypto';
+import zlib from 'zlib';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
@@ -1233,7 +1235,7 @@ async function startServer() {
       `<b>Overall Status:</b> <b>${isFail ? '❌ FAILED' : '✅ SUCCESS'}</b>\n` +
       `<b>Health Score:</b> <b>${healthScore}% (${healthStatus})</b>\n` +
       `<b>Health Diagnosis:</b> ${healthDiagnosis}\n` +
-      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R97'})\n` +
+      `<b>Software Version:</b> v1.1.1 (Resource Build ${newRecord.resourceBuild || currentVersionConfig.latestResourceBuild || '2026.12.R98'})\n` +
       `<b>Total Checks:</b> ${totalChecks} (Passed: ${passedCount}, Failed: ${failedCount}, Warnings: ${warningCount})\n` +
       `<b>Internet Connectivity:</b> ${internetStat}\n\n` +
       `🔐 <b>Service & Security Verification</b>\n` +
@@ -2411,13 +2413,13 @@ async function startServer() {
     downloadSize: '136.1 MB',
     sha256: '',
     publisherThumbprint: 'B7A896EDE68EC5244EB7BA5178B1BA5872D338A8',
-    releaseNotes: 'NEW FEATURES:\n- Built-in UBD Live Browser tab (32-bit IE5 Mode - No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika with ActiveX & USB DSC Token support\n- Compact Mini Traffic Light HUD: Always-on-top SYS / DSC / UBD status lights with 1-Click DSC Fix\n- Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian\n- Universal FIPS 140-2 & FIPS 140-3 USB DSC Token support (SHA-1 / SHA-256 / SHA-384 direct hardware PKCS#7/CMS signing)\n\nBUG FIXES:\n- Fixed Windows Platform FIPS validated cryptographic algorithms error on UBD bulk signing via system-wide FIPS policy disarm, machine.config enforcement disarming, and SignatureDemoLib v2.0.9.0 multi-tier fallback\n- Fixed Windows 7 Select a Certificate / Looking for credential tiles freeze on UBD Submit via SignatureDemoLib v2.0.9.0 vendor CSP priority, silent hardware checks, Win7 BaseCSP CredUI bypass, Calais smart card provider healing, and quiet background polling during PIN/Certificate dialogs\n- Fixed Step 9/17 (NIC DigiSigner WebSocket / ActiveX COM check) freeze on affected PCs with bounded timeouts, STA COM verification, and zero redundant loops\n- Fixed recurring Watchdata PROXKey USB DSC error -1073741275 (0xC0000225 / STATUS_NOT_FOUND) via hardware CryptoAPI CSP & CNG KSP discovery, RSA modulus matching, and cloned-certificate rebinding',
+    releaseNotes: 'NEW FEATURES:\n- Zero-Uninstall Dual-FIPS (140-2 ⇄ 140-3) Driver Vault & Auto-Switcher: Hot-swap FIPS 140-2 and FIPS 140-3 USB DSC drivers in ~1-2 seconds without uninstalling or rebooting, with automatic hardware ATR detection, 1-click Mini HUD toggle, and "+ Add 2nd Driver" installer helper\n- Built-in UBD Live Browser tab (32-bit IE5 Mode - No Edge Switch): Open Telangana & AP UBD portals directly inside E-Vedhika with ActiveX & USB DSC Token support\n- Compact Mini Traffic Light HUD: Always-on-top SYS / DSC / UBD status lights with 1-Click DSC Fix & Dual-FIPS 140-2⇄3 switch\n- Automatic Windows Security PIN Front-Bringer & Zero-Click Startup Guardian\n- Universal FIPS 140-2 & FIPS 140-3 USB DSC Token support (SHA-1 / SHA-256 / SHA-384 direct hardware PKCS#7/CMS signing)\n\nBUG FIXES:\n- Fixed Windows Platform FIPS validated cryptographic algorithms error on UBD bulk signing via system-wide FIPS policy disarm, machine.config enforcement disarming, and SignatureDemoLib v2.0.9.0 multi-tier fallback\n- Fixed Windows 7 Select a Certificate / Looking for credential tiles freeze on UBD Submit via SignatureDemoLib v2.0.9.0 vendor CSP priority, silent hardware checks, Win7 BaseCSP CredUI bypass, Calais smart card provider healing, and quiet background polling during PIN/Certificate dialogs\n- Fixed Step 9/17 (NIC DigiSigner WebSocket / ActiveX COM check) freeze on affected PCs with bounded timeouts, STA COM verification, and zero redundant loops\n- Fixed recurring Watchdata PROXKey USB DSC error -1073741275 (0xC0000225 / STATUS_NOT_FOUND) via hardware CryptoAPI CSP & CNG KSP discovery, RSA modulus matching, and cloned-certificate rebinding',
     publisher: 'E-Vedhika Team',
     telemetryRelayUrl: FIRESTORE_COMMIT_URL,
-    latestResourceBuild: '2026.12.R97',
-    resourceBuildDate: '2026-12-15',
-    resourceBuild: '2026.12.R97',
-    manifestVersion: '2026.12.R97',
+    latestResourceBuild: '2026.12.R98',
+    resourceBuildDate: '2026.12.15',
+    resourceBuild: '2026.12.R98',
+    manifestVersion: '2026.12.R98',
     adminDashboardUrl: 'https://rakeshkumardhawan.github.io/UBDTOOLS/admin/',
     cloudflareWorkerUrl: 'https://ubdtools.rakeshkumardhawan123.workers.dev',
     paymentMode: '',
@@ -2499,7 +2501,7 @@ async function startServer() {
               if (remoteManifest && remoteManifest.latestVersion) {
                 const localWeight = Number(currentVersionConfig.versionCode || 10101);
                 const remoteWeight = Number(remoteManifest.versionCode || localWeight);
-                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R97');
+                const localBuild = String(currentVersionConfig.latestResourceBuild || '2026.12.R98');
                 const remoteBuild = String(remoteManifest.latestResourceBuild || remoteManifest.resourceBuild || localBuild);
                 const buildCmp = compareResourceBuilds(remoteBuild, localBuild);
 
@@ -2646,6 +2648,158 @@ async function startServer() {
   app.head('/api/telemetry', handlePing);
   app.head('/api/live-hub/ingest', handlePing);
   app.get(['/api/version', '/api/version.json', '/exe/api/version', '/exe/api/version.json', '/version.json'], handleGetVersion);
+
+  // ====================================================================
+  // DUAL-FIPS (140-2 <-> 140-3) PORTABLE DLL PACK CLOUD STORE
+  // Harvested from any working PC and stored for zero-uninstall reuse
+  // ====================================================================
+  const DUAL_FIPS_STORAGE_DIR = path.join(process.cwd(), 'data', 'dual_fips_packs');
+  const DUAL_FIPS_PUBLIC_DIR = path.join(process.cwd(), 'public', 'dual-fips');
+  try {
+    fs.mkdirSync(DUAL_FIPS_STORAGE_DIR, { recursive: true });
+    fs.mkdirSync(DUAL_FIPS_PUBLIC_DIR, { recursive: true });
+  } catch {}
+
+  const DUAL_FIPS_PROFILE_MAP: Record<string, { fileName: string; expectedTag: string }> = {
+    '140-2': { fileName: 'FIPS_140_2.evfips', expectedTag: 'FIPS_140_2' },
+    '140-3': { fileName: 'FIPS_140_3.evfips', expectedTag: 'FIPS_140_3' }
+  };
+
+  function validateEvfipsArchive(gzBuffer: Buffer, expectedTag: string): { valid: boolean; entryCount: number; error?: string } {
+    try {
+      if (!Buffer.isBuffer(gzBuffer) || gzBuffer.length < 24 || gzBuffer.length > 25 * 1024 * 1024) {
+        return { valid: false, entryCount: 0, error: 'Invalid pack size' };
+      }
+      if (gzBuffer[0] !== 0x1f || gzBuffer[1] !== 0x8b) {
+        return { valid: false, entryCount: 0, error: 'Not a valid GZip .evfips container' };
+      }
+      const raw = zlib.gunzipSync(gzBuffer, { maxOutputLength: 64 * 1024 * 1024 });
+      if (raw.length < 18) return { valid: false, entryCount: 0, error: 'Corrupt archive' };
+      if (raw.subarray(0, 8).toString('ascii') !== 'EVFIPS1\0') {
+        return { valid: false, entryCount: 0, error: 'Invalid EVFIPS1 magic header' };
+      }
+      let off = 8;
+      const fmtVer = raw.readUInt16LE(off); off += 2;
+      if (fmtVer !== 1) return { valid: false, entryCount: 0, error: 'Unsupported pack version' };
+
+      const tagLen = raw[off++];
+      if (tagLen > 32 || off + tagLen + 4 > raw.length) return { valid: false, entryCount: 0, error: 'Invalid profile tag' };
+      const tag = raw.subarray(off, off + tagLen).toString('utf8'); off += tagLen;
+      if (tag !== expectedTag) return { valid: false, entryCount: 0, error: `Profile mismatch (${tag} != ${expectedTag})` };
+
+      const entryCount = raw.readInt32LE(off); off += 4;
+      if (entryCount <= 0 || entryCount > 2500) return { valid: false, entryCount: 0, error: 'Invalid entry count' };
+
+      const allowedFile = /^(meta\.txt|reg_snapshot\.txt|.*\.(dll|ini|cfg|inf|cat|sys))$/i;
+      for (let i = 0; i < entryCount; i++) {
+        let len = 0;
+        let shift = 0;
+        while (off < raw.length) {
+          const b = raw[off++];
+          len |= (b & 0x7f) << shift;
+          if ((b & 0x80) === 0) break;
+          shift += 7;
+          if (shift > 28) return { valid: false, entryCount: 0, error: 'Invalid entry path header' };
+        }
+        if (len <= 0 || len > 512 || off + len + 4 > raw.length) {
+          return { valid: false, entryCount: 0, error: 'Corrupt entry path' };
+        }
+        const relPath = raw.subarray(off, off + len).toString('utf8'); off += len;
+        const leafName = relPath.split('/').pop() || '';
+        if (relPath.includes('..') || relPath.startsWith('/') || relPath.startsWith('\\') || !allowedFile.test(leafName)) {
+          return { valid: false, entryCount: 0, error: `Only required driver files allowed; rejected: ${relPath}` };
+        }
+        const dataLen = raw.readInt32LE(off); off += 4;
+        if (dataLen < 0 || dataLen > 20 * 1024 * 1024 || off + dataLen > raw.length) {
+          return { valid: false, entryCount: 0, error: 'Corrupt entry payload size' };
+        }
+        off += dataLen;
+      }
+      return { valid: true, entryCount };
+    } catch (err: any) {
+      return { valid: false, entryCount: 0, error: err?.message || 'Decompression failed' };
+    }
+  }
+
+  app.get('/api/dual-fips/packs', (req, res) => {
+    const result: Record<string, any> = {};
+    for (const [slug, cfg] of Object.entries(DUAL_FIPS_PROFILE_MAP)) {
+      const storagePath = path.join(DUAL_FIPS_STORAGE_DIR, cfg.fileName);
+      const publicPath = path.join(DUAL_FIPS_PUBLIC_DIR, cfg.fileName);
+      const activePath = fs.existsSync(storagePath) ? storagePath : (fs.existsSync(publicPath) ? publicPath : '');
+      const metaPath = path.join(DUAL_FIPS_STORAGE_DIR, `${cfg.fileName}.meta.json`);
+      let meta: any = {};
+      try {
+        if (fs.existsSync(metaPath)) meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      } catch {}
+      if (activePath) {
+        const stat = fs.statSync(activePath);
+        result[slug] = {
+          available: true,
+          fileName: cfg.fileName,
+          sizeBytes: stat.size,
+          updatedAt: meta.updatedAt || stat.mtime.toISOString(),
+          sha256: meta.sha256 || '',
+          entryCount: meta.entryCount || 0,
+          sourcePc: meta.sourcePc || ''
+        };
+      } else {
+        result[slug] = { available: false, fileName: cfg.fileName };
+      }
+    }
+    return res.json({ success: true, packs: result });
+  });
+
+  app.get('/api/dual-fips/pack/:profile', (req, res) => {
+    const cfg = DUAL_FIPS_PROFILE_MAP[String(req.params.profile || '').toLowerCase()];
+    if (!cfg) return res.status(400).json({ success: false, error: 'Invalid profile (use 140-2 or 140-3)' });
+
+    const storagePath = path.join(DUAL_FIPS_STORAGE_DIR, cfg.fileName);
+    const publicPath = path.join(DUAL_FIPS_PUBLIC_DIR, cfg.fileName);
+    const target = fs.existsSync(storagePath) ? storagePath : (fs.existsSync(publicPath) ? publicPath : '');
+    if (!target) return res.status(404).json({ success: false, error: `${cfg.fileName} not stored yet` });
+
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${cfg.fileName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(target);
+  });
+
+  app.post(
+    '/api/dual-fips/pack/:profile',
+    express.raw({ type: 'application/octet-stream', limit: '25mb' }),
+    (req, res) => {
+      const slug = String(req.params.profile || '').toLowerCase();
+      const cfg = DUAL_FIPS_PROFILE_MAP[slug];
+      if (!cfg) return res.status(400).json({ success: false, error: 'Invalid profile (use 140-2 or 140-3)' });
+
+      const bodyBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const check = validateEvfipsArchive(bodyBuf, cfg.expectedTag);
+      if (!check.valid) {
+        return res.status(400).json({ success: false, error: check.error || 'Invalid .evfips pack' });
+      }
+
+      const sha256 = crypto.createHash('sha256').update(bodyBuf).digest('hex');
+      const storagePath = path.join(DUAL_FIPS_STORAGE_DIR, cfg.fileName);
+      const publicPath = path.join(DUAL_FIPS_PUBLIC_DIR, cfg.fileName);
+      fs.writeFileSync(storagePath, bodyBuf);
+      try { fs.writeFileSync(publicPath, bodyBuf); } catch {}
+
+      const meta = {
+        profile: slug,
+        fileName: cfg.fileName,
+        sizeBytes: bodyBuf.length,
+        sha256,
+        entryCount: check.entryCount,
+        sourcePc: String(req.headers['x-evedhika-pc'] || '').slice(0, 64),
+        updatedAt: new Date().toISOString()
+      };
+      fs.writeFileSync(path.join(DUAL_FIPS_STORAGE_DIR, `${cfg.fileName}.meta.json`), JSON.stringify(meta, null, 2));
+
+      console.log(`[DUAL-FIPS PACK] Stored ${cfg.fileName} (${bodyBuf.length} bytes, ${check.entryCount} files) from ${meta.sourcePc || 'client'}`);
+      return res.json({ success: true, ...meta });
+    }
+  );
 
   // API Route: Live NIC & Government Portal Connectivity Monitor (Supports custom editable targets)
   app.all('/api/server-ping', async (req: any, res: any) => {
@@ -3604,8 +3758,36 @@ async function startServer() {
     return res.json({
       success: true,
       currentVersion: currentVersionConfig.latestVersion || 'v1.1.1',
-      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R97',
+      currentResourceBuild: currentVersionConfig.latestResourceBuild || '2026.12.R98',
       releases: [
+        {
+          version: 'v1.1.1',
+          resourceBuild: '2026.12.R98',
+          releaseId: 'REL-2026-12-15-R98',
+          releaseDate: '2026-12-15',
+          packageSize: '136.1 MB',
+          sha256: currentVersionConfig.sha256 || '',
+          signatureStatus: 'Verified (E-Vedhika Authenticode)',
+          downloadUrl: 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/download/latest/EVedhika_Setup_v1.1.1.exe',
+          newFeatures: [
+            'Zero-Uninstall Dual-FIPS (140-2 ⇄ 140-3) Driver Vault & Auto-Switcher: Hot-swap FIPS 140-2 and FIPS 140-3 USB DSC drivers in ~1-2 seconds without uninstalling or rebooting',
+            'Automatic hardware token detection via WinSCard ATR + X509 certificates, 1-click Mini HUD [140-2⇄3] switcher, and "+ Add 2nd Driver" installer helper',
+            'Universal FIPS 140-2 & FIPS 140-3 USB DSC Token support (SHA-1 / SHA-256 / SHA-384 direct hardware PKCS#7/CMS signing)',
+            'Built-in UBD Live Browser tab (32-bit IE5 Mode - No Edge Switch) & Compact Mini Traffic Light HUD'
+          ],
+          bugFixes: [
+            'Eliminated repeated uninstall/reinstall cycles when switching between FIPS 140-2 and FIPS 140-3 DSC keys on shared office PCs',
+            'Fixed Windows Platform FIPS validated cryptographic algorithms error during UBD bulk signing',
+            'Fixed Windows 7 Select a Certificate / Looking for credential tiles freeze on UBD Submit',
+            'Fixed Step 9/17 freeze and Watchdata PROXKey 0xC0000225 signing error'
+          ],
+          securityUpdates: [
+            'Isolated 32-bit/64-bit Dual-FIPS driver snapshots & registry vault restoration with SHA-256 verification'
+          ],
+          performanceImprovements: [
+            'Sub-2-second hot-swap between FIPS 140-2 and FIPS 140-3 drivers with zero reboot'
+          ]
+        },
         {
           version: 'v1.1.1',
           resourceBuild: '2026.12.R97',

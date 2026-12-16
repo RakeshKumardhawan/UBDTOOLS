@@ -198,36 +198,36 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
   const fillLatestR92Template = () => {
     setEditingPost(null);
     setTitle(
-      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R97): Windows FIPS ఎర్రర్ ఫిక్స్, Win7 హ్యాంగ్ ఫిక్స్ & UBD సైనింగ్ అప్‌డేట్!'
+      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R98): ఇక FIPS 140-2 & 140-3 డ్రైవర్స్ అన్‌ఇన్‌స్టాల్ బాధ లేదు — 1-క్లిక్ ఆటో స్విచ్!'
     );
     setCategory('Software Update');
     setImportance('High');
     setSendTelegram(true);
     setContent(
       [
-        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R97) కొత్త అప్‌డేట్ విడుదల చేయబడింది. UBD బల్క్ సైనింగ్ సమయంలో "This implementation is not part of the Windows Platform FIPS validated cryptographic algorithms" ఎర్రర్ మరియు Windows 7 సర్టిఫికేట్ సెలెక్టర్ సమస్యలను పూర్తిగా పరిష్కరించాము:',
+        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R98) సరికొత్త అప్‌డేట్ విడుదల చేయబడింది. ఒకే కంప్యూటర్‌లో పాత FIPS 140-2 మరియు కొత్త FIPS 140-3 DSC కీలు వాడేటప్పుడు మాటిమాటికీ డ్రైవర్ అన్‌ఇన్‌స్టాల్ చేయాల్సిన తలనొప్పికి శాశ్వత పరిష్కారం తీసుకొచ్చాము:',
         '',
-        '1. 🛡️ Windows Platform FIPS అల్గారిథమ్ ఎర్రర్ పర్మనెంట్ ఫిక్స్:',
-        'సిస్టమ్-వైడ్ FIPS ఎన్‌ఫోర్స్‌మెంట్ డిసార్మ్, machine.config బైపాస్ మరియు SignatureDemoLib v2.0.9.0 లో రిఫ్లెక్షన్ బేస్డ్ CryptoConfig హ్యాండ్లర్ + 3-టైర్ సేఫ్ హ్యాషింగ్ ఫాల్‌బ్యాక్ ద్వారా UBD బర్త్/డెత్ బల్క్ సైనింగ్ ఎర్రర్ లేకుండా పనిచేస్తుంది.',
+        '1. 🔄 జీరో-అన్‌ఇన్‌స్టాల్ Dual-FIPS (140-2 ⇄ 140-3) వాల్ట్ & ఆటో-స్విచ్చర్:',
+        'మీరు USB లో FIPS 140-2 లేదా FIPS 140-3 ఏ కీ పెట్టినా యాప్ ఆటోమేటిక్‌గా గుర్తించి 1–2 సెకన్లలో సరైన డ్రైవర్‌ను అన్‌ఇన్‌స్టాల్/రీబూట్ లేకుండానే యాక్టివేట్ చేస్తుంది.',
         '',
-        '2. 🔐 Windows 7 "Looking for credential tiles..." & Step 9/17 ఫ్రీజ్ ఫిక్స్:',
-        'UBD Submit నొక్కినప్పుడు సర్టిఫికేట్ సెలెక్టర్ వద్ద ఆగిపోకుండా డైరెక్ట్ వెండర్ CSP ప్రయారిటీ మరియు బౌండెడ్ టైమ్‌అవుట్లు సురక్షితంగా కొనసాగుతాయి.',
+        '2. 🖱️ 1-క్లిక్ ఈజీ స్విచ్ & మినీ HUD బటన్:',
+        'Drivers & Token ట్యాబ్ లో "Switch -> FIPS 140-2 / 140-3", "+ Add 2nd Driver" మరియు పైన కనిపించే Mini HUD లో [140-2⇄3] బటన్‌తో ఒక్క క్లిక్‌లో మార్చుకోవచ్చు.',
         '',
-        '3. 🌐 ఇన్‌-యాప్ UBD లైవ్ బ్రౌజర్ & మినీ ట్రాఫిక్ లైట్ HUD:',
-        'యాప్ లోపలే "UBD Live Browser" ట్యాబ్ ద్వారా UBD పోర్టల్స్ IE5 Quirks Mode లో ఓపెన్ అవుతాయి మరియు పైన మినీ స్టేటస్ బార్ అందుబాటులో ఉంటుంది.',
+        '3. 🛡️ Windows FIPS ఎర్రర్, Win7 హ్యాంగ్ & PROXKey 0xC0000225 పర్మనెంట్ ఫిక్స్:',
+        'UBD బల్క్ సైనింగ్ సమయంలో వచ్చే FIPS అల్గారిథమ్ ఎర్రర్, Windows 7 "Looking for credential tiles..." హ్యాంగ్ మరియు Step 9/17 ఆగిపోయే సమస్యలు పూర్తిగా పరిష్కరించబడ్డాయి.',
         '',
-        '4. 🔄 జీరో-క్లిక్ ఆటో స్టార్టప్ & OTA అప్‌డేట్:',
-        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది. మీ పాత టూల్ లోనే ఆటోమేటిక్‌గా 2026.12.R97 అప్‌డేట్ అవుతుంది.'
+        '4. ⚡ ఆటో OTA అప్‌డేట్:',
+        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది మరియు మీ పాత టూల్ లోనే 2026.12.R98 అప్‌డేట్ అవుతుంది.'
       ].join('\n')
     );
     setIncludePoll(true);
-    setPollQuestion('కొత్త 2026.12.R97 (Windows FIPS Policy Fix & UBD Bulk Signing Update) అప్‌డేట్ ఎలా పనిచేస్తోంది?');
+    setPollQuestion('కొత్త 2026.12.R98 (Zero-Uninstall Dual FIPS 140-2 ⇄ 140-3 Auto-Switcher) ఎలా పనిచేస్తోంది?');
     setPollOptions([
-      'సూపర్! FIPS ఎర్రర్ లేకుండా సైన్ అవుతోంది',
-      'బాగుంది - 17/17 అడుగులు వేగంగా పూర్తయ్యాయి',
+      'సూపర్! అన్‌ఇన్‌స్టాల్ లేకుండానే 140-2 & 140-3 కీలు పనిచేస్తున్నాయి',
+      'బాగుంది - చాలా టైమ్ సేవ్ అవుతోంది',
       'ఇంకా సహాయం కావాలి (Support Chat)'
     ]);
-    showInfo('v1.1.1 (Build 2026.12.R97) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
+    showInfo('v1.1.1 (Build 2026.12.R98) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
   };
 
   const startEditPost = (post: AdminPostItem) => {
@@ -566,7 +566,7 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-700" />
-                  <span>✨ R94 Update Post నింపండి (1-Click)</span>
+                  <span>✨ R98 Update Post నింపండి (1-Click)</span>
                 </button>
                 <span className="text-[11px] font-mono font-medium text-slate-500">
                   Target: Website + Polls + C# App

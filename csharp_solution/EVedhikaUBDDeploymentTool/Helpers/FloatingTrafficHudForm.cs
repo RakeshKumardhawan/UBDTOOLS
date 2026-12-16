@@ -14,12 +14,14 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         private readonly Label _lblSysLight;
         private readonly Label _lblDscLight;
         private readonly Label _lblPortalLight;
+        private readonly Button _btnFipsToggle;
         private readonly Button _btnFix;
         private readonly Button _btnOpenUbd;
         private readonly Button _btnClose;
 
         private readonly Action _onQuickFix;
         private readonly Action _onOpenUbd;
+        private readonly Action _onToggleFips;
 
         private bool _dragging = false;
         private Point _dragCursorPoint;
@@ -28,16 +30,17 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         [DllImport("gdi32.dll", EntryPoint = "CreateRoundRectRgn")]
         private static extern IntPtr CreateRoundRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
 
-        public FloatingTrafficHudForm(Action onQuickFix, Action onOpenUbd)
+        public FloatingTrafficHudForm(Action onQuickFix, Action onOpenUbd, Action onToggleFips = null)
         {
             _onQuickFix = onQuickFix;
             _onOpenUbd = onOpenUbd;
+            _onToggleFips = onToggleFips;
 
             this.FormBorderStyle = FormBorderStyle.None;
             this.TopMost = true;
             this.ShowInTaskbar = false;
             this.StartPosition = FormStartPosition.Manual;
-            this.Size = new Size(344, 42);
+            this.Size = new Size(424, 42);
             this.BackColor = Color.FromArgb(15, 23, 42);
 
             try
@@ -81,12 +84,27 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 UseMnemonic = false
             };
 
+            _btnFipsToggle = new Button
+            {
+                Text = "140-2⇄3",
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Size = new Size(74, 26),
+                Location = new Point(168, 8),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(217, 119, 6),
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
+            };
+            _btnFipsToggle.FlatAppearance.BorderSize = 0;
+            _btnFipsToggle.Click += delegate { _onToggleFips?.Invoke(); };
+
             _btnFix = new Button
             {
                 Text = "1-Click Fix",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                 Size = new Size(76, 26),
-                Location = new Point(170, 8),
+                Location = new Point(248, 8),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
@@ -101,7 +119,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 Text = "UBD",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                 Size = new Size(56, 26),
-                Location = new Point(252, 8),
+                Location = new Point(330, 8),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(79, 70, 229),
                 ForeColor = Color.White,
@@ -116,7 +134,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 Text = "×",
                 Font = new Font("Segoe UI", 10F, FontStyle.Bold),
                 Size = new Size(24, 26),
-                Location = new Point(312, 8),
+                Location = new Point(392, 8),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.Transparent,
                 ForeColor = Color.FromArgb(148, 163, 184),
@@ -129,6 +147,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             this.Controls.Add(_lblSysLight);
             this.Controls.Add(_lblDscLight);
             this.Controls.Add(_lblPortalLight);
+            this.Controls.Add(_btnFipsToggle);
             this.Controls.Add(_btnFix);
             this.Controls.Add(_btnOpenUbd);
             this.Controls.Add(_btnClose);
@@ -159,6 +178,40 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 }
             };
             c.MouseUp += (s, e) => { _dragging = false; };
+        }
+
+        public void UpdateFipsIndicator(string modeLabel, bool bothReady)
+        {
+            try
+            {
+                if (this.IsDisposed || _btnFipsToggle == null || _btnFipsToggle.IsDisposed) return;
+                if (this.InvokeRequired)
+                {
+                    if (this.IsHandleCreated)
+                    {
+                        this.BeginInvoke((MethodInvoker)delegate { UpdateFipsIndicator(modeLabel, bothReady); });
+                    }
+                    return;
+                }
+
+                string upper = (modeLabel ?? "").ToUpperInvariant();
+                if (upper.Contains("140-2"))
+                {
+                    _btnFipsToggle.Text = "140-2 ⇄";
+                    _btnFipsToggle.BackColor = Color.FromArgb(217, 119, 6); // Amber for 140-2
+                }
+                else if (upper.Contains("140-3"))
+                {
+                    _btnFipsToggle.Text = "140-3 ⇄";
+                    _btnFipsToggle.BackColor = Color.FromArgb(8, 145, 178); // Cyan for 140-3
+                }
+                else
+                {
+                    _btnFipsToggle.Text = bothReady ? "FIPS ⇄" : "DualFIPS";
+                    _btnFipsToggle.BackColor = Color.FromArgb(71, 85, 105);
+                }
+            }
+            catch { }
         }
 
         public void UpdateLights(bool sysOk, bool dscReady, bool ubdOnline, string dscTooltip = "")

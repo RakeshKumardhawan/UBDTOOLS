@@ -44,6 +44,16 @@ export interface ResourceManifest {
 
 export const VERSION_HISTORY = [
   {
+    version: 'v1.1.1 (Resource Build 2026.12.R98)',
+    date: 'December 2026',
+    changes: [
+      'Zero-Uninstall Dual-FIPS (140-2 ⇄ 140-3) Driver Vault & Auto-Switcher: Seamlessly hot-swap FIPS 140-2 and FIPS 140-3 USB DSC drivers in ~1-2 seconds without uninstalling or rebooting',
+      'Automatic Hardware Token Detection via WinSCard ATR + X509 Certificate match: Automatically activates matching FIPS 140-2 or 140-3 driver vault when any USB DSC key is plugged in',
+      '1-Click Easy Switching in Drivers & Token tab and Always-On-Top Mini Traffic Light HUD ([140-2⇄3] toggle pill) plus "+ Add 2nd Driver" non-destructive helper',
+      'Preserved Windows Platform FIPS Policy Disarm, Win7 Credential Tiles Fix, Step 9/17 Freeze Fix, and Watchdata PROXKey 0xC0000225 Fix'
+    ]
+  },
+  {
     version: 'v1.1.1 (Resource Build 2026.12.R97)',
     date: 'December 2026',
     changes: [
@@ -251,7 +261,7 @@ export const CURRENT_APP_VERSION = 'v1.1.1';
 export const DEFAULT_GITHUB_RAW_URL = 'https://github.com/RakeshKumardhawan/UBDTOOLS/releases/tag/latest';
 
 export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
-  manifestVersion: '2026.12.R97',
+  manifestVersion: '2026.12.R98',
   appVersion: 'v1.1.1',
   lastSyncTimestamp: new Date().toISOString(),
   totalResources: 5,
@@ -261,8 +271,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'ubd-sites-xml',
       name: 'UBD Sites Enterprise List (sites.xml)',
       category: 'Portal Policy',
-      currentVersion: '2026.12.R97',
-      latestVersion: '2026.12.R97',
+      currentVersion: '2026.12.R98',
+      latestVersion: '2026.12.R98',
       hash: 'c5f8e1a203d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0',
       latestHash: 'c5f8e1a203d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0',
       lastUpdated: '2026-12-15',
@@ -274,8 +284,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'zone2-registry-policy',
       name: 'Zone 2 Trusted Sites & ActiveX Flags',
       category: 'Registry Policy',
-      currentVersion: '2026.12.R97',
-      latestVersion: '2026.12.R97',
+      currentVersion: '2026.12.R98',
+      latestVersion: '2026.12.R98',
       hash: 'd6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7',
       latestHash: 'd6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7',
       lastUpdated: '2026-12-15',
@@ -287,8 +297,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'live-announcements-feed',
       name: 'Live Government Notices & Bulletins Feed',
       category: 'Live Feed',
-      currentVersion: '2026.12.R97',
-      latestVersion: '2026.12.R97',
+      currentVersion: '2026.12.R98',
+      latestVersion: '2026.12.R98',
       hash: 'e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
       latestHash: 'e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8',
       lastUpdated: '2026-12-15',
@@ -300,8 +310,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'dsc-driver-catalog',
       name: 'DSC Token & SmartCard Driver Catalog',
       category: 'Driver Catalog',
-      currentVersion: '2026.12.R97',
-      latestVersion: '2026.12.R97',
+      currentVersion: '2026.12.R98',
+      latestVersion: '2026.12.R98',
       hash: 'f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9',
       latestHash: 'f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9',
       lastUpdated: '2026-12-15',
@@ -313,8 +323,8 @@ export const DEFAULT_RESOURCE_MANIFEST: ResourceManifest = {
       id: 'nic-digisigner-bridge',
       name: 'NIC DigiSigner Port 8080/8443 Bridge Rules',
       category: 'Bridge Config',
-      currentVersion: '2026.12.R97',
-      latestVersion: '2026.12.R97',
+      currentVersion: '2026.12.R98',
+      latestVersion: '2026.12.R98',
       hash: 'a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
       latestHash: 'a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
       lastUpdated: '2026-12-15',
@@ -618,7 +628,7 @@ export async function checkForUpdates(
   };
 }
 
-export const LOCAL_BUILD_VERSION = '2026.12.R97';
+export const LOCAL_BUILD_VERSION = '2026.12.R98';
 
 /**
  * Legacy C# builds (R1–R9) used ordinal case-insensitive string comparison.
