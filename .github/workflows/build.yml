@@ -166,6 +166,10 @@ jobs:
                 throw "CRITICAL: Code-signing PFX file missing. Public release BLOCKED."
             }
 
+            if (-not $usingTrustedCaSecret) {
+                Write-Output "::warning title=Self-signed code-signing certificate::This installer is signed with a self-signed certificate. Its publisher identity is not trusted by default, so SmartScreen or antivirus warnings may appear. Configure SIGNING_PFX_BASE64 and SIGNING_PFX_PASSWORD with a CA-issued code-signing certificate to improve publisher trust."
+            }
+
             $mainExe = "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe"
             Invoke-StrictSign -SignToolPath $signtool -PfxPath $tempPfxPath -PfxPassword $pfxPasswordPlain -TargetFile $mainExe
 
@@ -200,7 +204,7 @@ jobs:
                 if ($null -eq $sig -or $null -eq $sig.SignerCertificate) {
                     throw "CRITICAL: '$verifyTarget' has NO embedded Authenticode certificate. Public release BLOCKED."
                 }
-                if ($sig.Status -eq 'HashMismatch' -or $sig.Status -eq 'NotSigned' -or $sig.Status -eq 'NotTrusted') {
+                if ($sig.Status -eq 'HashMismatch' -or $sig.Status -eq 'NotSigned') {
                     throw "CRITICAL: Authenticode verification failed for '$verifyTarget' (Status: $($sig.Status) - $($sig.StatusMessage)). Public release BLOCKED."
                 }
                 if ($usingTrustedCaSecret -and $sig.Status -ne 'Valid') {

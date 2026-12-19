@@ -61,10 +61,12 @@ jobs:
         $cacheDir = ".ci-signing-cache"
         $cachedPfxPath = Join-Path $cacheDir "EVedhika_StablePublisher.pfx"
         $cachedCerPath = Join-Path $cacheDir "EVedhika_TrustedRoot.cer"
+        $usingTrustedCaSecret = $false
         try {
             if ($env:SIGNING_PFX_BASE64 -and $env:SIGNING_PFX_PASSWORD) {
                 [IO.File]::WriteAllBytes($tempPfxPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64.Trim()))
                 $pfxPasswordPlain = $env:SIGNING_PFX_PASSWORD
+                $usingTrustedCaSecret = $true
             }
             elseif (Test-Path $cachedPfxPath) {
                 Write-Host "Reusing cached E-Vedhika Publisher Certificate (no new certificate generated)..."
@@ -78,6 +80,10 @@ jobs:
                 Export-PfxCertificate -Cert $cert -FilePath $cachedPfxPath -Password $pfxPass | Out-Null
                 Export-Certificate -Cert $cert -FilePath $cachedCerPath | Out-Null
                 Copy-Item -Path $cachedPfxPath -Destination $tempPfxPath -Force
+            }
+
+            if (-not $usingTrustedCaSecret) {
+                Write-Output "::warning title=Self-signed code-signing certificate::This test installer is signed with a self-signed certificate. Its publisher identity is not trusted by default, so SmartScreen or antivirus warnings may appear. Configure SIGNING_PFX_BASE64 and SIGNING_PFX_PASSWORD with a CA-issued code-signing certificate to improve publisher trust."
             }
 
             $mainExe = "csharp_solution\EVedhikaUBDDeploymentTool\bin\Release\net48\EVedhikaUBDDeploymentTool.exe"
@@ -101,6 +107,9 @@ jobs:
             $sig = Get-AuthenticodeSignature -FilePath $installerExe
             if ($null -eq $sig -or $null -eq $sig.SignerCertificate -or $sig.Status -eq 'HashMismatch' -or $sig.Status -eq 'NotSigned') {
                 throw "Test build Authenticode verification failed ($($sig.Status))."
+            }
+            if ($usingTrustedCaSecret -and $sig.Status -ne 'Valid') {
+                throw "Test build trusted CA signature verification failed ($($sig.Status))."
             }
 
             $sha256 = (Get-FileHash -Path $installerExe -Algorithm SHA256).Hash.ToLowerInvariant()

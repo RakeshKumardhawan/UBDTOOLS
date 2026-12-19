@@ -214,3 +214,20 @@ test('buildOperatorCheckoutUrl, buildPaymentsCsv, and getUtrInputFeedback work d
   assert.equal(getUtrInputFeedback('4321-9876 5432').isValid, true);
   assert.equal(getUtrInputFeedback('4321-9876 5432').cleanUtr, '432198765432');
 });
+
+test('buildPaymentsCsv normalizes embedded line breaks to keep each claim on one row', () => {
+  const csv = buildPaymentsCsv([
+    {
+      claimId: 'UTR-123456789012',
+      utrNumber: '123456789012',
+      pcId: 'EVD-TS-01',
+      pcName: 'GP-OFFICE',
+      amountInr: 10,
+      status: 'PENDING',
+      note: 'First line\r\nSecond line\nThird line'
+    }
+  ]);
+
+  assert.equal(csv.split('\n').length, 2);
+  assert.ok(csv.endsWith('First line Second line Third line'));
+});
