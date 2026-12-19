@@ -1129,7 +1129,11 @@ async function startServer() {
       const isRoutine = statusStr === 'ONLINE_READY' || statusStr === 'OFFLINE' || remarksStr.includes('60-Second Live Heartbeat');
       if (!isRoutine) {
         const reportId = sanitizeFirestoreId(rec.reportId || rec.id || `RPT-${Date.now()}`, 'RPT');
-        const reportType = (body.isInstallation === true || body.isInstallation === 'true') ? 'INSTALLATION' : String(body.eventType || 'DEPLOYMENT_REPORT').slice(0, 64);
+        const reportType = statusStr.toUpperCase().includes('UNINSTALL')
+          ? 'APP_UNINSTALLED'
+          : (body.isInstallation === true || body.isInstallation === 'true')
+            ? 'INSTALLATION'
+            : String(body.eventType || 'DEPLOYMENT_REPORT').slice(0, 64);
         const rptFields: Record<string, any> = {
           reportId: { stringValue: reportId },
           pcId: { stringValue: pcId },

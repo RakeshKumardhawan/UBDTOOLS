@@ -21,6 +21,7 @@ import {
   query,
   orderBy,
   limit,
+  where,
   handleFirestoreError,
   OperationType,
   ADMIN_EMAIL
@@ -243,10 +244,11 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     let quotaHit = false;
     let firstError = '';
 
-    const [pcsRes, reportsRes, fbRes] = await Promise.allSettled([
+    const [pcsRes, reportsRes, fbRes, uninstallReportsRes] = await Promise.allSettled([
       getDocs(query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(200))),
-      getDocs(query(collection(db, 'pc_reports'), orderBy('createdAt', 'desc'), limit(120))),
-      getDocs(query(collection(db, 'user_feedbacks'), orderBy('createdAt', 'desc'), limit(80)))
+      getDocs(query(collection(db, 'pc_reports'), orderBy('createdAt', 'desc'), limit(200))),
+      getDocs(query(collection(db, 'user_feedbacks'), orderBy('createdAt', 'desc'), limit(80))),
+      getDocs(query(collection(db, 'pc_reports'), where('reportType', '==', 'APP_UNINSTALLED'), limit(100)))
     ]);
 
     if (pcsRes.status === 'fulfilled') {
@@ -292,8 +294,17 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
       else if (!firstError) firstError = msg;
     }
 
-    if (reportsRes.status === 'fulfilled') {
-      nextReports = reportsRes.value.docs
+    if (reportsRes.status === 'fulfilled' || uninstallReportsRes.status === 'fulfilled') {
+      const mergedReportDocs = new Map<string, any>();
+      if (reportsRes.status === 'fulfilled') {
+        reportsRes.value.docs.forEach((d) => mergedReportDocs.set(d.id, d));
+      }
+      if (uninstallReportsRes.status === 'fulfilled') {
+        uninstallReportsRes.value.docs.forEach((d) => {
+          if (!mergedReportDocs.has(d.id)) mergedReportDocs.set(d.id, d);
+        });
+      }
+      nextReports = Array.from(mergedReportDocs.values())
         .filter((d) => d.id !== 'VERIFY_SCHEMA_1' && d.data()?.reportType !== 'SYSTEM_VERIFY')
         .map((d) => {
           const data: any = d.data();
@@ -322,7 +333,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           };
         });
       setFsReports(nextReports);
-    } else {
+    } else if (reportsRes.status === 'rejected') {
       const msg = String((reportsRes.reason as any)?.message || reportsRes.reason || '');
       if (/quota|resource-exhausted/i.test(msg)) quotaHit = true;
       else if (!firstError) firstError = msg;
@@ -672,7 +683,9 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const key = String(r.pcId || r.pcName || r.reportId || '').toUpperCase();
         if (!key) return;
         const fullDetails = r.details || r.remarks || 'Application uninstalled and system settings reverted.';
-        const parsedReason = extractUninstallReasonFromText(fullDetails);
+        const parsedReason =
+          String((r as any).uninstallReason || '').trim() ||
+          extractUninstallReasonFromText(fullDetails);
         const split = splitUninstallReason(parsedReason);
         const uninstallEpoch = Math.max(toEpochMs(r.timestampUtc), toEpochMs(r.timestampIst));
         const existing = map.get(key);
@@ -2048,7 +2061,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
                           </div>
                         ) : (
                           <div className="text-[11px] text-slate-400 italic font-sans">
-                            Legacy Uninstall (Pre-Reason Gate)
+                            కారణం నమోదు కాలేదు (Pre-Reason Uninstaller / Not Specified)
                           </div>
                         )}
                         <div className="text-[10px] text-slate-400 font-sans leading-relaxed line-clamp-2">

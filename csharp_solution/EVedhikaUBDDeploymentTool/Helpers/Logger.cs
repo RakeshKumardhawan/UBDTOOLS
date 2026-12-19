@@ -269,8 +269,14 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             string rawConn = (ExtractJsonField(flatJson, "livePresence") ?? ExtractJsonField(flatJson, "pcConnectivity") ?? "").ToUpperInvariant();
             string pcConnectivity = (rawConn == "OFFLINE" || appState == "CLOSED") ? "OFFLINE" : "ONLINE";
 
+            string statusPreview = ExtractJsonField(flatJson, "status") ?? "";
+            string eventTypePreview = ExtractJsonField(flatJson, "eventType") ?? "";
+            bool isUninstallPayload =
+                statusPreview.IndexOf("UNINSTALL", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                eventTypePreview.IndexOf("UNINSTALL", StringComparison.OrdinalIgnoreCase) >= 0;
+
             string verification = TruncateStr(ExtractJsonField(flatJson, "verification"), 160);
-            string persistentUpg = Engine.AutoUpdateEngine.GetPersistentUpgradeSummary();
+            string persistentUpg = isUninstallPayload ? "" : Engine.AutoUpdateEngine.GetPersistentUpgradeSummary();
             if (!string.IsNullOrEmpty(persistentUpg))
             {
                 if (string.IsNullOrEmpty(verification) ||
@@ -280,7 +286,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     verification = TruncateStr($"{persistentUpg} | 17/17 Passed", 160);
                 }
             }
-            if (string.IsNullOrEmpty(verification)) verification = "Passed (17/17)";
+            if (string.IsNullOrEmpty(verification)) verification = isUninstallPayload ? "UNINSTALLED (System Reverted)" : "Passed (17/17)";
 
             string dscStatus = TruncateStr(ExtractJsonField(flatJson, "dscStatus"), 160);
             string edgeIeMode = TruncateStr(ExtractJsonField(flatJson, "edgeIeMode"), 160);
@@ -1703,6 +1709,9 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 }
                 catch { }
 
+                string shortVerifReason = cleanReason.Length > 135 ? cleanReason.Substring(0, 135) : cleanReason;
+                string verifWithReason = "UNINSTALLED | REASON: " + shortVerifReason;
+
                 // 2. Send synchronous Central Cloud Telemetry & Firestore report
                 var payload = new Dictionary<string, string>
                 {
@@ -1725,7 +1734,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     { "eventType", "APP_UNINSTALLED" },
                     { "isInstallation", "false" },
                     { "status", "APP UNINSTALLED" },
-                    { "verification", "UNINSTALLED (System Reverted)" },
+                    { "verification", verifWithReason },
                     { "healthScore", "0" },
                     { "lastReportUploadTime", timestamp },
                     { "uninstallReason", cleanReason },

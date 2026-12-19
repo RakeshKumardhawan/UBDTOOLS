@@ -727,23 +727,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 try { Registry.LocalMachine.DeleteSubKeyTree(UninstallRegPath, false); } catch { }
                 try { Registry.LocalMachine.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\EVedhikaUBDTool", false); } catch { }
 
-                // Post silent telemetry notification to central dashboard
-                try
-                {
-                    var uninstallPayload = new System.Collections.Generic.Dictionary<string, string>
-                    {
-                        { "pcName", Environment.MachineName },
-                        { "userName", Environment.UserName },
-                        { "officeLocation", SystemInfoHelper.GetLiveLocation() },
-                        { "status", "APP UNINSTALLED (System Reverted)" },
-                        { "uninstallReason", cleanReason },
-                        { "remarks", $"[UNINSTALL REPORT] REASON: {cleanReason} || Tool uninstalled on {Environment.MachineName} via {triggerSource}. All security zones and policies cleanly reverted." }
-                    };
-                    Helpers.Logger.SendCentralTelemetry(uninstallPayload);
-                }
-                catch { }
-
-                if (logCallback != null) logCallback("[10/10] Removed Control Panel Uninstall registration & posted telemetry.");
+                // Synchronous Uninstall Report (with mandatory reason) was already delivered cleanly in Step 0A before ProgramData cleanup.
+                if (logCallback != null) logCallback("[10/10] Removed Control Panel Uninstall registration (Uninstall telemetry already delivered).");
             }
             catch (Exception ex)
             {
