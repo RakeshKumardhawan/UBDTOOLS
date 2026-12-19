@@ -198,14 +198,14 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
   const fillLatestR92Template = () => {
     setEditingPost(null);
     setTitle(
-      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R98): ఇక FIPS 140-2 & 140-3 డ్రైవర్స్ అన్‌ఇన్‌స్టాల్ బాధ లేదు — 1-క్లిక్ ఆటో స్విచ్!'
+      '🚀 కొత్త అప్‌డేట్ v1.1.1 (Build 2026.12.R99): ఇక FIPS 140-2 & 140-3 డ్రైవర్స్ అన్‌ఇన్‌స్టాల్ బాధ లేదు — 1-క్లిక్ ఆటో స్విచ్!'
     );
     setCategory('Software Update');
     setImportance('High');
     setSendTelegram(true);
     setContent(
       [
-        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R98) సరికొత్త అప్‌డేట్ విడుదల చేయబడింది. ఒకే కంప్యూటర్‌లో పాత FIPS 140-2 మరియు కొత్త FIPS 140-3 DSC కీలు వాడేటప్పుడు మాటిమాటికీ డ్రైవర్ అన్‌ఇన్‌స్టాల్ చేయాల్సిన తలనొప్పికి శాశ్వత పరిష్కారం తీసుకొచ్చాము:',
+        'అందరికీ నమస్కారం! E-Vedhika UBD Deployment Tool (v1.1.1 - Resource Build 2026.12.R99) సరికొత్త అప్‌డేట్ విడుదల చేయబడింది. ఒకే కంప్యూటర్‌లో పాత FIPS 140-2 మరియు కొత్త FIPS 140-3 DSC కీలు వాడేటప్పుడు మాటిమాటికీ డ్రైవర్ అన్‌ఇన్‌స్టాల్ చేయాల్సిన తలనొప్పికి శాశ్వత పరిష్కారం తీసుకొచ్చాము:',
         '',
         '1. 🔄 జీరో-అన్‌ఇన్‌స్టాల్ Dual-FIPS (140-2 ⇄ 140-3) వాల్ట్ & ఆటో-స్విచ్చర్:',
         'మీరు USB లో FIPS 140-2 లేదా FIPS 140-3 ఏ కీ పెట్టినా యాప్ ఆటోమేటిక్‌గా గుర్తించి 1–2 సెకన్లలో సరైన డ్రైవర్‌ను అన్‌ఇన్‌స్టాల్/రీబూట్ లేకుండానే యాక్టివేట్ చేస్తుంది.',
@@ -217,17 +217,17 @@ export const AdminPostPublisherView: React.FC<AdminPostPublisherViewProps> = ({
         'UBD బల్క్ సైనింగ్ సమయంలో వచ్చే FIPS అల్గారిథమ్ ఎర్రర్, Windows 7 "Looking for credential tiles..." హ్యాంగ్ మరియు Step 9/17 ఆగిపోయే సమస్యలు పూర్తిగా పరిష్కరించబడ్డాయి.',
         '',
         '4. ⚡ ఆటో OTA అప్‌డేట్:',
-        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది మరియు మీ పాత టూల్ లోనే 2026.12.R98 అప్‌డేట్ అవుతుంది.'
+        'కంప్యూటర్ ఆన్ అవ్వగానే E-Vedhika ఆటోమేటిక్‌గా రన్ అవుతుంది మరియు మీ పాత టూల్ లోనే 2026.12.R99 అప్‌డేట్ అవుతుంది.'
       ].join('\n')
     );
     setIncludePoll(true);
-    setPollQuestion('కొత్త 2026.12.R98 (Zero-Uninstall Dual FIPS 140-2 ⇄ 140-3 Auto-Switcher) ఎలా పనిచేస్తోంది?');
+    setPollQuestion('కొత్త 2026.12.R99 (Zero-Uninstall Dual FIPS 140-2 ⇄ 140-3 Auto-Switcher) ఎలా పనిచేస్తోంది?');
     setPollOptions([
       'సూపర్! అన్‌ఇన్‌స్టాల్ లేకుండానే 140-2 & 140-3 కీలు పనిచేస్తున్నాయి',
       'బాగుంది - చాలా టైమ్ సేవ్ అవుతోంది',
       'ఇంకా సహాయం కావాలి (Support Chat)'
     ]);
-    showInfo('v1.1.1 (Build 2026.12.R98) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
+    showInfo('v1.1.1 (Build 2026.12.R99) అప్‌డేట్ వివరాలు ఫారమ్‌లో నింపబడ్డాయి — ఇప్పుడు Publish బటన్ నొక్కండి!', 'Template Loaded');
   };
 
   const startEditPost = (post: AdminPostItem) => {

@@ -4,20 +4,24 @@ E-Vedhika e-GramSwaraj PFMS Separate Payload Folder (v1.1.1)
 Folder Name: Payload_eGramSwaraj_PFMS\
 (UBD Payload remains 100% separate in Payload\ and is never touched.)
 
-Exact 4 Required Components for e-Gramaswaraj PFMS ONLY:
-1. Payload_eGramSwaraj_PFMS\ (Standard / Pre-21-Sep Legacy FIPS 140-2):
-   - DSCSigner.exe                (~18 MB)
-   - NICDSign.exe                 (~18 MB)
-   - rootCA.crt (or rootCA.cer)   (~2 KB)
-   - jdk-8u191-windows-x64.exe    (~205 MB -> split into .part1, .part2... for GitHub!)
-     (GitHub blocks >100 MB git push / >25 MB web upload, so place split chunks like:
-      jdk-8u191-windows-x64.exe.part1, jdk-8u191-windows-x64.exe.part2, ...
-      The tool automatically merges them back into jdk-8u191-windows-x64.exe offline!)
+Organized Separate Subfolders (Update any component independently on GitHub!):
 
-2. Payload_eGramSwaraj_PFMS\Pre21Sep\ (Optional specific Pre-21-Sep DSC drivers)
-   - Place legacy FIPS 140-2 versions here if needed.
+1. 01_Java_JDK_8u191\
+   -> Upload jdk-8u191-windows-x64.exe (or .part1, .part2... chunks for GitHub)
 
-3. Payload_eGramSwaraj_PFMS\Post22Sep\ (Post-22-Sep FIPS 140-3 New DSC drivers)
-   - Place updated FIPS 140-3 signer/drivers here if needed.
-   - E-Vedhika automatically checks the connected DSC certificate's NotBefore date
-     and selects the matching driver safely.
+2. 02_DSCSigner\
+   -> Upload DSCSigner.exe
+
+3. 03_NICDSign\
+   -> Upload NICDSign.exe
+
+4. 04_RootCA_Certificate\
+   -> Upload rootCA.crt  (or rootCA.cer)
+
+5. 05_FIPS_140_2_Pre21Sep\
+   -> Upload Pre-21-Sep (FIPS 140-2) Token Drivers:
+      FIPS_140_2.evfips  (OR loose .dlls / token driver .exe)
+
+6. 06_FIPS_140_3_Post22Sep\
+   -> Upload Post-22-Sep (FIPS 140-3) Token Drivers:
+      FIPS_140_3.evfips  (OR loose .dlls / token driver .exe)

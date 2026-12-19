@@ -1561,21 +1561,49 @@ namespace EVedhikaUBDDeploymentTool.Engine
             string downloadsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
             string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 
-            string[] searchDirs = new[]
-            {
-                Path.Combine(payloadEgramPfmsDir, subPrimary),
-                payloadEgramPfmsDir,
-                Path.Combine(payloadEgramPfmsDir, subSecondary),
-                Path.Combine(payloadLegacyPfmsDir, subPrimary),
-                payloadLegacyPfmsDir,
-                Path.Combine(payloadLegacyPfmsDir, subSecondary),
-                payloadDir,
-                installerDir,
-                baseDir,
-                downloadsDir,
-                desktopDir,
-                pfmsCacheDir
-            };
+            string[] searchDirs = isPostSep22
+                ? new[]
+                {
+                    Path.Combine(payloadEgramPfmsDir, "01_Java_JDK_8u191"),
+                    Path.Combine(payloadEgramPfmsDir, "02_DSCSigner"),
+                    Path.Combine(payloadEgramPfmsDir, "03_NICDSign"),
+                    Path.Combine(payloadEgramPfmsDir, "04_RootCA_Certificate"),
+                    Path.Combine(payloadEgramPfmsDir, "06_FIPS_140_3_Post22Sep"),
+                    Path.Combine(payloadEgramPfmsDir, "Post22Sep"),
+                    payloadEgramPfmsDir,
+                    Path.Combine(payloadEgramPfmsDir, "05_FIPS_140_2_Pre21Sep"),
+                    Path.Combine(payloadEgramPfmsDir, "Pre21Sep"),
+                    Path.Combine(payloadLegacyPfmsDir, subPrimary),
+                    payloadLegacyPfmsDir,
+                    Path.Combine(payloadLegacyPfmsDir, subSecondary),
+                    payloadDir,
+                    installerDir,
+                    baseDir,
+                    downloadsDir,
+                    desktopDir,
+                    pfmsCacheDir
+                }
+                : new[]
+                {
+                    Path.Combine(payloadEgramPfmsDir, "01_Java_JDK_8u191"),
+                    Path.Combine(payloadEgramPfmsDir, "02_DSCSigner"),
+                    Path.Combine(payloadEgramPfmsDir, "03_NICDSign"),
+                    Path.Combine(payloadEgramPfmsDir, "04_RootCA_Certificate"),
+                    Path.Combine(payloadEgramPfmsDir, "05_FIPS_140_2_Pre21Sep"),
+                    Path.Combine(payloadEgramPfmsDir, "Pre21Sep"),
+                    payloadEgramPfmsDir,
+                    Path.Combine(payloadEgramPfmsDir, "06_FIPS_140_3_Post22Sep"),
+                    Path.Combine(payloadEgramPfmsDir, "Post22Sep"),
+                    Path.Combine(payloadLegacyPfmsDir, subPrimary),
+                    payloadLegacyPfmsDir,
+                    Path.Combine(payloadLegacyPfmsDir, subSecondary),
+                    payloadDir,
+                    installerDir,
+                    baseDir,
+                    downloadsDir,
+                    desktopDir,
+                    pfmsCacheDir
+                };
 
             foreach (var dir in searchDirs)
             {

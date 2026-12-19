@@ -19,8 +19,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public const string CurrentVersion = "v1.1.1";
         public const int CurrentVersionCode = 10101;
-        public const string CurrentResourceBuild = "2026.12.R98";
-        public const string ResourceDate = "2026-12-15";
+        public const string CurrentResourceBuild = "2026.12.R99";
+        public const string ResourceDate = "2026-12-19";
         public static string ActiveResourceBuild = CurrentResourceBuild;
         public const string UpdateApiUrl = "https://raw.githubusercontent.com/RakeshKumardhawan/UBDTOOLS/main/public/version.json";
 

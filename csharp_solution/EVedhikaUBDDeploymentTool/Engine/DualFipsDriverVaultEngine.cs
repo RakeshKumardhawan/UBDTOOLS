@@ -366,8 +366,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 foreach (var p in new[] { FipsDriverProfile.Fips140_2, FipsDriverProfile.Fips140_3 })
                 {
                     string fileName = GetPackFileName(p);
+                    string pfmsSub = p == FipsDriverProfile.Fips140_2 ? "05_FIPS_140_2_Pre21Sep" : "06_FIPS_140_3_Post22Sep";
+                    string baseDir = AppDomain.CurrentDomain.BaseDirectory ?? "";
                     if (File.Exists(Path.Combine(GetAppPacksDirectory(), fileName)) ||
-                        File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory ?? "", "Payload", "DualFips", fileName)) ||
+                        File.Exists(Path.Combine(baseDir, "Payload", "DualFips", fileName)) ||
+                        File.Exists(Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS", pfmsSub, fileName)) ||
                         File.Exists(Path.Combine(LocalPacksDir, fileName)))
                     {
                         count++;
@@ -459,6 +462,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory ?? "";
                 string[] searchDirs = new[]
                 {
+                    Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS"),
                     Path.Combine(baseDir, "Payload", "DualFips"),
                     GetAppPacksDirectory(),
                     LocalPacksDir
@@ -470,34 +474,82 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                     string packFile = GetPackFileName(profile);
                     string folderName = profile == FipsDriverProfile.Fips140_2 ? "FIPS_140_2" : "FIPS_140_3";
+                    string pfmsSubName = profile == FipsDriverProfile.Fips140_2 ? "05_FIPS_140_2_Pre21Sep" : "06_FIPS_140_3_Post22Sep";
 
                     foreach (var dir in searchDirs)
                     {
                         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
 
-                        string candidatePack = Path.Combine(dir, packFile);
-                        if (File.Exists(candidatePack))
+                        string[] packCandidates = new[]
                         {
-                            if (ImportPackFromFile(candidatePack, profile, logCallback))
+                            Path.Combine(dir, packFile),
+                            Path.Combine(dir, pfmsSubName, packFile)
+                        };
+                        bool importedFromPack = false;
+                        foreach (var candidatePack in packCandidates)
+                        {
+                            if (File.Exists(candidatePack) && ImportPackFromFile(candidatePack, profile, logCallback))
                             {
                                 logCallback?.Invoke($"[DUAL-FIPS] Auto-loaded stored {GetProfileLabel(profile)} pack from app storage.");
+                                importedFromPack = true;
                                 break;
                             }
                         }
+                        if (importedFromPack) break;
 
-                        string candidateFolder = Path.Combine(dir, folderName);
-                        if (Directory.Exists(candidateFolder) &&
-                            (Directory.Exists(Path.Combine(candidateFolder, "syswow64")) || Directory.Exists(Path.Combine(candidateFolder, "sys32"))))
+                        string[] folderCandidates = new[]
                         {
-                            string targetVault = GetVaultDir(profile);
-                            CopyDirectoryIfExists(candidateFolder, targetVault);
-                            if (IsVaultSlotPopulated(profile))
+                            Path.Combine(dir, folderName),
+                            Path.Combine(dir, pfmsSubName)
+                        };
+                        bool importedFromFolder = false;
+                        foreach (var candidateFolder in folderCandidates)
+                        {
+                            if (!Directory.Exists(candidateFolder)) continue;
+                            if (Directory.Exists(Path.Combine(candidateFolder, "syswow64")) || Directory.Exists(Path.Combine(candidateFolder, "sys32")))
                             {
-                                BuildAndStorePackForProfile(profile, logCallback);
-                                logCallback?.Invoke($"[DUAL-FIPS] Auto-loaded bundled {GetProfileLabel(profile)} folder from app.");
-                                break;
+                                string targetVault = GetVaultDir(profile);
+                                CopyDirectoryIfExists(candidateFolder, targetVault);
+                                if (IsVaultSlotPopulated(profile))
+                                {
+                                    BuildAndStorePackForProfile(profile, logCallback);
+                                    logCallback?.Invoke($"[DUAL-FIPS] Auto-loaded bundled {GetProfileLabel(profile)} folder from app.");
+                                    importedFromFolder = true;
+                                    break;
+                                }
+                            }
+                            else
+                            {
+                                // Harvest any loose .dll files placed directly into 05_FIPS_140_2_Pre21Sep / 06_FIPS_140_3_Post22Sep
+                                var looseDlls = Directory.GetFiles(candidateFolder, "*.dll", SearchOption.AllDirectories);
+                                if (looseDlls.Length > 0)
+                                {
+                                    string targetVault = GetVaultDir(profile);
+                                    string sys32Out = Path.Combine(targetVault, "sys32");
+                                    string sysWowOut = Path.Combine(targetVault, "syswow64");
+                                    Directory.CreateDirectory(sys32Out);
+                                    Directory.CreateDirectory(sysWowOut);
+                                    foreach (var dll in looseDlls)
+                                    {
+                                        string fn = Path.GetFileName(dll);
+                                        if (IsGenericSystemDll(fn)) continue;
+                                        bool isX86 = dll.IndexOf("x86", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                     dll.IndexOf("wow64", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                     dll.IndexOf("32", StringComparison.OrdinalIgnoreCase) >= 0;
+                                        string dest = Path.Combine(isX86 ? sysWowOut : sys32Out, fn);
+                                        try { File.Copy(dll, dest, true); } catch { }
+                                    }
+                                    if (IsVaultSlotPopulated(profile))
+                                    {
+                                        BuildAndStorePackForProfile(profile, logCallback);
+                                        logCallback?.Invoke($"[DUAL-FIPS] Imported {GetProfileLabel(profile)} DLLs from {pfmsSubName}.");
+                                        importedFromFolder = true;
+                                        break;
+                                    }
+                                }
                             }
                         }
+                        if (importedFromFolder) break;
                     }
                 }
             }
@@ -1171,6 +1223,12 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 return SwitchToFipsProfile(target, logCallback);
             }
             catch { return false; }
+        }
+
+        public static bool AutoDetectAndSwitchIfNeeded(Action<string> logCallback = null)
+        {
+            EnsureCurrentDriverAutoVaulted(logCallback);
+            return EvaluateAndAutoSwitchIfNeeded(logCallback);
         }
 
         private static void StopVendorTrayTools()
