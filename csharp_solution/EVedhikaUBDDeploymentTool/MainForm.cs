@@ -2305,7 +2305,8 @@ namespace EVedhikaUBDDeploymentTool
                     RunSafeProcess("sc", "config SCardSvr start= auto", 2000);
                     RunSafeProcess("net", "start SCardSvr", 2000);
                     DriverInstaller.RegisterSmartCardAndCspProviders();
-                    DualFipsDriverVaultEngine.AutoDetectAndSwitchIfNeeded(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    DualFipsDriverVaultEngine.EnsureCurrentDriverAutoVaulted(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    DualFipsDriverVaultEngine.EvaluateAndAutoSwitchIfNeeded(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
                     break;
                 case 106:
                     LogMessage("PFMS", "Verifying / Installing jdk-8u191-windows-x64 (Java 8) & Configuring Exception Sites...");
