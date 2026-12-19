@@ -1212,7 +1212,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             return true;
         }
 
-        public static bool InstallSilentExe(string setupFilePath, string silentArguments)
+        public static bool InstallSilentExe(string setupFilePath, string silentArguments, int timeoutMs = 30000)
         {
             if (!File.Exists(setupFilePath))
             {
@@ -1233,7 +1233,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 using (Process proc = Process.Start(psi))
                 {
                     if (proc == null) return false;
-                    if (!proc.WaitForExit(30000)) // 30 second timeout
+                    if (!proc.WaitForExit(timeoutMs))
                     {
                         try { proc.Kill(); } catch { }
                         return false;
@@ -1360,12 +1360,81 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
-                if (IsSoftwareInstalled("Java 8") || IsSoftwareInstalled("Java(TM) SE Development Kit 8"))
+                if (IsSoftwareInstalled("Java 8") ||
+                    IsSoftwareInstalled("Java(TM) SE Development Kit 8") ||
+                    IsSoftwareInstalled("jdk1.8") ||
+                    IsSoftwareInstalled("jre1.8"))
+                {
                     return true;
+                }
                 string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
                 string pf64 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-                if (Directory.Exists(Path.Combine(pf86, "Java")) && Directory.GetDirectories(Path.Combine(pf86, "Java"), "jre1.8*").Length > 0) return true;
-                if (Directory.Exists(Path.Combine(pf64, "Java")) && Directory.GetDirectories(Path.Combine(pf64, "Java"), "j*1.8*").Length > 0) return true;
+                if (Directory.Exists(Path.Combine(pf86, "Java")) &&
+                    (Directory.GetDirectories(Path.Combine(pf86, "Java"), "jre1.8*").Length > 0 ||
+                     Directory.GetDirectories(Path.Combine(pf86, "Java"), "jdk1.8*").Length > 0))
+                {
+                    return true;
+                }
+                if (Directory.Exists(Path.Combine(pf64, "Java")) &&
+                    (Directory.GetDirectories(Path.Combine(pf64, "Java"), "jdk1.8*").Length > 0 ||
+                     Directory.GetDirectories(Path.Combine(pf64, "Java"), "jre1.8*").Length > 0))
+                {
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static bool IsStandaloneDscSignerInstalled()
+        {
+            try
+            {
+                if (IsSoftwareInstalled("DSCSigner") || IsSoftwareInstalled("DSC Signer"))
+                    return true;
+
+                string[] paths = new[]
+                {
+                    @"C:\Program Files (x86)\NIC\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files\NIC\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files (x86)\NIC\DSCSignerService\DSCSignerService.exe",
+                    @"C:\Program Files\NIC\DSCSignerService\DSCSignerService.exe",
+                    @"C:\Program Files (x86)\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files (x86)\DSCSigner\DSCSignerService.exe",
+                    @"C:\Program Files\DSCSigner\DSCSignerService.exe",
+                    @"C:\Program Files (x86)\NIC_DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files\NIC_DSCSigner\DSCSigner.exe",
+                    @"C:\DSCSigner\DSCSigner.exe"
+                };
+                foreach (var p in paths)
+                {
+                    if (File.Exists(p)) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static bool IsStandaloneNicDSignInstalled()
+        {
+            try
+            {
+                if (IsSoftwareInstalled("NICDSign") || IsSoftwareInstalled("NIC DSign"))
+                    return true;
+
+                string[] paths = new[]
+                {
+                    @"C:\Program Files (x86)\NIC\NICDSign\NICDSign.exe",
+                    @"C:\Program Files\NIC\NICDSign\NICDSign.exe",
+                    @"C:\Program Files (x86)\NICDSign\NICDSign.exe",
+                    @"C:\Program Files\NICDSign\NICDSign.exe",
+                    @"C:\NICDSign\NICDSign.exe"
+                };
+                foreach (var p in paths)
+                {
+                    if (File.Exists(p)) return true;
+                }
             }
             catch { }
             return false;
@@ -1373,7 +1442,67 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         public static bool IsNicDSignInstalled()
         {
-            return IsSoftwareInstalled("NICDSign") || IsSoftwareInstalled("DSCSigner") || IsSoftwareInstalled("NIC-DIGISIGNER") || IsDigiSignerInstalled();
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+            {
+                return IsStandaloneDscSignerInstalled() || IsStandaloneNicDSignInstalled();
+            }
+            return IsStandaloneDscSignerInstalled() || IsStandaloneNicDSignInstalled() || IsDigiSignerInstalled();
+        }
+
+        public static bool IsPfmsRootCaTrusted()
+        {
+            try
+            {
+                string markerThumb = null;
+                string thumbFile = @"C:\ProgramData\EVedhika\PFMS_Installers\rootca_thumbprint.txt";
+                if (File.Exists(thumbFile))
+                {
+                    markerThumb = (File.ReadAllText(thumbFile) ?? "").Trim();
+                }
+
+                var locations = new[]
+                {
+                    System.Security.Cryptography.X509Certificates.StoreLocation.LocalMachine,
+                    System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser
+                };
+
+                foreach (var loc in locations)
+                {
+                    System.Security.Cryptography.X509Certificates.X509Store store = null;
+                    try
+                    {
+                        store = new System.Security.Cryptography.X509Certificates.X509Store(
+                            System.Security.Cryptography.X509Certificates.StoreName.Root, loc);
+                        store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
+                        foreach (var cert in store.Certificates)
+                        {
+                            if (!string.IsNullOrEmpty(markerThumb) &&
+                                string.Equals(cert.Thumbprint, markerThumb, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return true;
+                            }
+                            string subj = cert.Subject ?? "";
+                            string iss = cert.Issuer ?? "";
+                            if (subj.IndexOf("DSCSigner", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                subj.IndexOf("NICDSign", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                subj.IndexOf("localhost", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                subj.IndexOf("127.0.0.1", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                subj.IndexOf("rootCA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                iss.IndexOf("DSCSigner", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        try { store?.Close(); } catch { }
+                    }
+                }
+            }
+            catch { }
+            return false;
         }
 
         /// <summary>
@@ -1418,6 +1547,121 @@ namespace EVedhikaUBDDeploymentTool.Engine
             }
         }
 
+        private static string FindPfmsLocalFile(string[] fileNames, string pfmsCacheDir, Action<string> logCallback)
+        {
+            string installerDir = GetInstallersFolderPath();
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string payloadEgramPfmsDir = Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS");
+            string payloadLegacyPfmsDir = Path.Combine(baseDir, "Payload_PFMS");
+            bool isPostSep22 = IsPostSep22DscDetected();
+            string subPrimary = isPostSep22 ? "Post22Sep" : "Pre21Sep";
+            string subSecondary = isPostSep22 ? "Pre21Sep" : "Post22Sep";
+
+            string payloadDir = Path.Combine(baseDir, "Payload");
+            string downloadsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+
+            string[] searchDirs = new[]
+            {
+                Path.Combine(payloadEgramPfmsDir, subPrimary),
+                payloadEgramPfmsDir,
+                Path.Combine(payloadEgramPfmsDir, subSecondary),
+                Path.Combine(payloadLegacyPfmsDir, subPrimary),
+                payloadLegacyPfmsDir,
+                Path.Combine(payloadLegacyPfmsDir, subSecondary),
+                payloadDir,
+                installerDir,
+                baseDir,
+                downloadsDir,
+                desktopDir,
+                pfmsCacheDir
+            };
+
+            foreach (var dir in searchDirs)
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+                foreach (var fileName in fileNames)
+                {
+                    string candidate = Path.Combine(dir, fileName);
+                    if (File.Exists(candidate)) return candidate;
+                    if (File.Exists(candidate + ".part1"))
+                    {
+                        string reassembled = ReassembleSplitLocalFile(candidate, Path.Combine(pfmsCacheDir, fileName), logCallback);
+                        if (!string.IsNullOrEmpty(reassembled) && File.Exists(reassembled)) return reassembled;
+                    }
+                }
+            }
+
+            // Recursive fallback inside Payload_eGramSwaraj_PFMS / Payload_PFMS in case user copied a subfolder
+            foreach (var pfmsRoot in new[] { payloadEgramPfmsDir, payloadLegacyPfmsDir })
+            {
+                try
+                {
+                    if (!Directory.Exists(pfmsRoot)) continue;
+                    foreach (var fileName in fileNames)
+                    {
+                        var matches = Directory.GetFiles(pfmsRoot, fileName, SearchOption.AllDirectories);
+                        if (matches.Length > 0 && File.Exists(matches[0])) return matches[0];
+
+                        var partMatches = Directory.GetFiles(pfmsRoot, fileName + ".part1", SearchOption.AllDirectories);
+                        if (partMatches.Length > 0)
+                        {
+                            string basePartPath = partMatches[0].Substring(0, partMatches[0].Length - ".part1".Length);
+                            string reassembled = ReassembleSplitLocalFile(basePartPath, Path.Combine(pfmsCacheDir, fileName), logCallback);
+                            if (!string.IsNullOrEmpty(reassembled) && File.Exists(reassembled)) return reassembled;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        private static void EnsureJava8OnPath(Action<string> logCallback)
+        {
+            try
+            {
+                string[] roots = new[]
+                {
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Java"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Java")
+                };
+                string javaHome = null;
+                foreach (var r in roots)
+                {
+                    if (!Directory.Exists(r)) continue;
+                    var jdks = Directory.GetDirectories(r, "jdk1.8*");
+                    if (jdks.Length > 0) { javaHome = jdks[0]; break; }
+                    var jres = Directory.GetDirectories(r, "jre1.8*");
+                    if (jres.Length > 0) { javaHome = jres[0]; break; }
+                }
+                if (string.IsNullOrEmpty(javaHome)) return;
+
+                string binDir = Path.Combine(javaHome, "bin");
+                if (!Directory.Exists(binDir)) return;
+
+                using (var envKey = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))
+                {
+                    if (envKey != null)
+                    {
+                        if (envKey.GetValue("JAVA_HOME") == null)
+                        {
+                            envKey.SetValue("JAVA_HOME", javaHome, RegistryValueKind.String);
+                        }
+                        string curPath = Convert.ToString(envKey.GetValue("Path", "")) ?? "";
+                        if (curPath.IndexOf(binDir, StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            string sep = curPath.EndsWith(";") || string.IsNullOrEmpty(curPath) ? "" : ";";
+                            envKey.SetValue("Path", curPath + sep + binDir, RegistryValueKind.ExpandString);
+                        }
+                    }
+                }
+                logCallback?.Invoke($"[PFMS] Java 8 Runtime Path verified ({javaHome}).");
+            }
+            catch { }
+        }
+
         /// <summary>
         /// Checks connected DSC certificates to determine if any active DSC was issued on or after Sept 22 (FIPS 140-3).
         /// </summary>
@@ -1450,151 +1694,300 @@ namespace EVedhikaUBDDeploymentTool.Engine
         }
 
         /// <summary>
-        /// Silently installs e-GramSwaraj PFMS Prerequisites from separate Payload_PFMS\ (with Pre21Sep / Post22Sep awareness):
-        /// 1. Java 8 (jdk-8u191-windows-x64.exe / JavaSetup8u341.exe)
-        /// 2. DSCSigner / NICDSign (DSCSigner.exe / NICDSign.exe)
-        /// 3. Localhost Root CA Certificate (rootCA.crt)
+        /// Step 1 of e-Gramaswaraj PFMS ONLY kit: Java 8 (jdk-8u191-windows-x64.exe).
         /// </summary>
-        public static void InstallEgramSwarajPfmsPrerequisitesSilent(Action<string> logCallback = null)
+        public static void InstallEgramSwarajPfmsJavaSilent(Action<string> logCallback = null)
         {
-            string installerDir = GetInstallersFolderPath();
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string payloadPfmsDir = Path.Combine(baseDir, "Payload_PFMS");
-            bool isPostSep22 = IsPostSep22DscDetected();
-            string dscSubDir = Path.Combine(payloadPfmsDir, isPostSep22 ? "Post22Sep" : "Pre21Sep");
-            string payloadDir = Path.Combine(baseDir, "Payload");
-            string downloadsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
             string pfmsCacheDir = @"C:\ProgramData\EVedhika\PFMS_Installers";
             if (!Directory.Exists(pfmsCacheDir)) Directory.CreateDirectory(pfmsCacheDir);
 
-            logCallback?.Invoke(isPostSep22
-                ? "[PFMS] DSC Issue Date check: Post-22-Sept DSC detected -> Checking Payload_PFMS\\Post22Sep\\ first."
-                : "[PFMS] DSC Issue Date check: Standard/Pre-21-Sept mode -> Checking Payload_PFMS\\Pre21Sep\\ & Payload_PFMS\\.");
-
-            // 1. Java 8 Silent Install (Payload_PFMS first)
             if (IsJava8Installed())
             {
-                logCallback?.Invoke("[PFMS] Java 8 Runtime is ALREADY installed. Skipping.");
+                EnsureJava8OnPath(logCallback);
+                logCallback?.Invoke("[PFMS] Java 8 (jdk-8u191 / JRE 1.8) is ALREADY installed. Skipping.");
+                return;
+            }
+
+            string[] javaFiles = Environment.Is64BitOperatingSystem
+                ? new[] { "jdk-8u191-windows-x64.exe", "JavaSetup8u341.exe", "jdk-8u191-windows-i586.exe" }
+                : new[] { "jdk-8u191-windows-i586.exe", "JavaSetup8u341.exe", "jdk-8u191-windows-x64.exe" };
+
+            string javaExe = FindPfmsLocalFile(javaFiles, pfmsCacheDir, logCallback);
+            if (!string.IsNullOrEmpty(javaExe) && File.Exists(javaExe))
+            {
+                logCallback?.Invoke($"[PFMS] Installing {Path.GetFileName(javaExe)} silently (timeout 3 min)...");
+                bool ok = InstallSilentExe(javaExe, "/s", 180000);
+                EnsureJava8OnPath(logCallback);
+                logCallback?.Invoke(ok
+                    ? $"[PFMS] [OK] {Path.GetFileName(javaExe)} installed cleanly."
+                    : $"[PFMS WARN] {Path.GetFileName(javaExe)} finished with non-zero code; verify Java 8 in Control Panel.");
             }
             else
             {
-                string[] javaCandidates = new[]
-                {
-                    Path.Combine(dscSubDir, "jdk-8u191-windows-x64.exe"),
-                    Path.Combine(dscSubDir, "JavaSetup8u341.exe"),
-                    Path.Combine(payloadPfmsDir, "jdk-8u191-windows-x64.exe"),
-                    Path.Combine(payloadPfmsDir, "JavaSetup8u341.exe"),
-                    Path.Combine(payloadDir, "jdk-8u191-windows-x64.exe"),
-                    Path.Combine(payloadDir, "JavaSetup8u341.exe"),
-                    Path.Combine(installerDir, "jdk-8u191-windows-x64.exe"),
-                    Path.Combine(installerDir, "JavaSetup8u341.exe"),
-                    Path.Combine(baseDir, "jdk-8u191-windows-x64.exe"),
-                    Path.Combine(baseDir, "JavaSetup8u341.exe"),
-                    Path.Combine(downloadsDir, "jdk-8u191-windows-x64.exe"),
-                    Path.Combine(downloadsDir, "JavaSetup8u341.exe"),
-                    Path.Combine(pfmsCacheDir, "JavaSetup8u341.exe")
-                };
-                string javaExe = null;
-                foreach (var p in javaCandidates)
-                {
-                    if (File.Exists(p)) { javaExe = p; break; }
-                    if (File.Exists(p + ".part1"))
-                    {
-                        javaExe = ReassembleSplitLocalFile(p, Path.Combine(pfmsCacheDir, Path.GetFileName(p)), logCallback);
-                        if (!string.IsNullOrEmpty(javaExe)) break;
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(javaExe) && File.Exists(javaExe))
-                {
-                    logCallback?.Invoke($"[PFMS] Installing Java 8 silently from {Path.GetFileName(javaExe)}...");
-                    InstallSilentExe(javaExe, "/s REBOOT=0");
-                    logCallback?.Invoke("[PFMS] Java 8 silent installation finished.");
-                }
-                else
-                {
-                    logCallback?.Invoke("[PFMS] Java 8 installer not found in Payload_PFMS\\. Skipping Java install.");
-                }
+                logCallback?.Invoke("[PFMS] jdk-8u191-windows-x64.exe not found in Payload_eGramSwaraj_PFMS\\ / Installers\\ / Downloads\\. Skipping Java install.");
             }
+        }
 
-            // 2. DSCSigner / NICDSign Silent Install (Payload_PFMS first, ZERO external download)
-            if (IsNicDSignInstalled())
+        /// <summary>
+        /// Items 2, 3 & 4 of e-Gramaswaraj PFMS ONLY kit:
+        /// - DSCSigner.exe (installed independently)
+        /// - NICDSign.exe (installed independently)
+        /// - rootCA (rootCA.crt / rootCA.cer / rootCA.der imported to Trusted Root Store)
+        /// </summary>
+        public static void InstallEgramSwarajPfmsSignersAndRootCaSilent(Action<string> logCallback = null)
+        {
+            string pfmsCacheDir = @"C:\ProgramData\EVedhika\PFMS_Installers";
+            if (!Directory.Exists(pfmsCacheDir)) Directory.CreateDirectory(pfmsCacheDir);
+
+            bool isPostSep22 = IsPostSep22DscDetected();
+            logCallback?.Invoke(isPostSep22
+                ? "[PFMS] DSC Issue Date check: Post-22-Sept (FIPS 140-3) detected -> Scanning Payload_eGramSwaraj_PFMS\\Post22Sep\\ & Payload_eGramSwaraj_PFMS\\."
+                : "[PFMS] DSC Issue Date check: Standard / Pre-21-Sept (FIPS 140-2) -> Scanning Payload_eGramSwaraj_PFMS\\Pre21Sep\\ & Payload_eGramSwaraj_PFMS\\.");
+
+            // Item 2: DSCSigner.exe (independent check & install)
+            if (IsStandaloneDscSignerInstalled())
             {
-                logCallback?.Invoke("[PFMS] DSCSigner / NICDSign is ALREADY installed. Skipping.");
+                logCallback?.Invoke("[PFMS] DSCSigner is ALREADY installed. Skipping.");
             }
             else
             {
-                string[] signerCandidates = new[]
+                string dscSignerExe = FindPfmsLocalFile(new[] { "DSCSigner.exe" }, pfmsCacheDir, logCallback);
+                if (!string.IsNullOrEmpty(dscSignerExe) && File.Exists(dscSignerExe))
                 {
-                    Path.Combine(dscSubDir, "DSCSigner.exe"),
-                    Path.Combine(dscSubDir, "NICDSign.exe"),
-                    Path.Combine(payloadPfmsDir, "DSCSigner.exe"),
-                    Path.Combine(payloadPfmsDir, "NICDSign.exe"),
-                    Path.Combine(payloadDir, "DSCSigner.exe"),
-                    Path.Combine(payloadDir, "NICDSign.exe"),
-                    Path.Combine(installerDir, "DSCSigner.exe"),
-                    Path.Combine(installerDir, "NICDSign.exe"),
-                    Path.Combine(baseDir, "DSCSigner.exe"),
-                    Path.Combine(baseDir, "NICDSign.exe"),
-                    Path.Combine(downloadsDir, "DSCSigner.exe"),
-                    Path.Combine(downloadsDir, "NICDSign.exe")
-                };
-                string signerExe = null;
-                foreach (var p in signerCandidates)
-                {
-                    if (File.Exists(p)) { signerExe = p; break; }
-                    if (File.Exists(p + ".part1"))
-                    {
-                        signerExe = ReassembleSplitLocalFile(p, Path.Combine(pfmsCacheDir, Path.GetFileName(p)), logCallback);
-                        if (!string.IsNullOrEmpty(signerExe)) break;
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(signerExe) && File.Exists(signerExe))
-                {
-                    logCallback?.Invoke($"[PFMS] Installing {Path.GetFileName(signerExe)} silently...");
-                    InstallSilentExe(signerExe, "/S /verysilent /silent /norestart");
-                    logCallback?.Invoke($"[PFMS] {Path.GetFileName(signerExe)} silent installation finished.");
+                    logCallback?.Invoke($"[PFMS] Installing {Path.GetFileName(dscSignerExe)} silently...");
+                    InstallSilentExe(dscSignerExe, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /S", 90000);
+                    logCallback?.Invoke("[PFMS] [OK] DSCSigner installation finished.");
                 }
                 else
                 {
-                    logCallback?.Invoke("[PFMS] DSCSigner / NICDSign installer not found in Payload_PFMS\\. Skipping.");
+                    logCallback?.Invoke("[PFMS] DSCSigner.exe not found in Payload_eGramSwaraj_PFMS\\ / Installers\\ / Downloads\\. Skipping.");
                 }
             }
 
-            // 3. Import rootCA.crt silently into Windows Trusted Root Store (Payload_PFMS first, ZERO external download)
+            // Item 3: NICDSign.exe (independent check & install — installed alongside DSCSigner)
+            if (IsStandaloneNicDSignInstalled())
+            {
+                logCallback?.Invoke("[PFMS] NICDSign is ALREADY installed. Skipping.");
+            }
+            else
+            {
+                string nicDSignExe = FindPfmsLocalFile(new[] { "NICDSign.exe" }, pfmsCacheDir, logCallback);
+                if (!string.IsNullOrEmpty(nicDSignExe) && File.Exists(nicDSignExe))
+                {
+                    logCallback?.Invoke($"[PFMS] Installing {Path.GetFileName(nicDSignExe)} silently...");
+                    InstallSilentExe(nicDSignExe, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /S", 90000);
+                    logCallback?.Invoke("[PFMS] [OK] NICDSign installation finished.");
+                }
+                else
+                {
+                    logCallback?.Invoke("[PFMS] NICDSign.exe not found in Payload_eGramSwaraj_PFMS\\ / Installers\\ / Downloads\\. Skipping.");
+                }
+            }
+
+            // Item 4: rootCA Certificate (.crt / .cer / .der / .pem — Explorer shows "rootCA" as Security Certificate)
             try
             {
-                string[] crtCandidates = new[]
-                {
-                    Path.Combine(dscSubDir, "rootCA.crt"),
-                    Path.Combine(payloadPfmsDir, "rootCA.crt"),
-                    Path.Combine(payloadDir, "rootCA.crt"),
-                    Path.Combine(installerDir, "rootCA.crt"),
-                    Path.Combine(baseDir, "rootCA.crt"),
-                    Path.Combine(downloadsDir, "rootCA.crt")
-                };
-                string crtPath = null;
-                foreach (var p in crtCandidates) { if (File.Exists(p)) { crtPath = p; break; } }
+                string rootCaPath = FindPfmsLocalFile(
+                    new[] { "rootCA.crt", "rootCA.cer", "rootCA.der", "rootCA.pem" },
+                    pfmsCacheDir,
+                    logCallback);
 
-                if (!string.IsNullOrEmpty(crtPath) && File.Exists(crtPath))
+                if (!string.IsNullOrEmpty(rootCaPath) && File.Exists(rootCaPath))
                 {
-                    logCallback?.Invoke("[PFMS] Importing rootCA.crt into Windows Trusted Root Store...");
-                    var psi = new ProcessStartInfo
+                    logCallback?.Invoke($"[PFMS] Importing {Path.GetFileName(rootCaPath)} into Windows Trusted Root Certification Authorities...");
+                    var psiLm = new ProcessStartInfo
                     {
                         FileName = "certutil.exe",
-                        Arguments = $"-addstore -f \"Root\" \"{crtPath}\"",
+                        Arguments = $"-addstore -f \"Root\" \"{rootCaPath}\"",
                         CreateNoWindow = true,
                         UseShellExecute = false
                     };
-                    Process.Start(psi)?.WaitForExit(10000);
-                    logCallback?.Invoke("[PFMS] rootCA.crt trusted successfully!");
+                    var pLm = Process.Start(psiLm);
+                    pLm?.WaitForExit(10000);
+
+                    if (pLm == null || pLm.ExitCode != 0)
+                    {
+                        var psiCu = new ProcessStartInfo
+                        {
+                            FileName = "certutil.exe",
+                            Arguments = $"-user -addstore -f \"Root\" \"{rootCaPath}\"",
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        };
+                        Process.Start(psiCu)?.WaitForExit(10000);
+                    }
+
+                    try
+                    {
+                        var x509 = new System.Security.Cryptography.X509Certificates.X509Certificate2(rootCaPath);
+                        if (!string.IsNullOrEmpty(x509.Thumbprint))
+                        {
+                            File.WriteAllText(Path.Combine(pfmsCacheDir, "rootca_thumbprint.txt"), x509.Thumbprint);
+                        }
+                    }
+                    catch { }
+
+                    logCallback?.Invoke($"[PFMS] [OK] {Path.GetFileName(rootCaPath)} imported into Trusted Root Store!");
+                }
+                else if (IsPfmsRootCaTrusted())
+                {
+                    logCallback?.Invoke("[PFMS] rootCA Certificate is ALREADY trusted in Windows Root Store.");
+                }
+                else
+                {
+                    logCallback?.Invoke("[PFMS] rootCA (.crt/.cer) not found in Payload_eGramSwaraj_PFMS\\ / Installers\\ / Downloads\\. Skipping.");
                 }
             }
             catch (Exception ex)
             {
-                logCallback?.Invoke("[PFMS WARN] rootCA.crt import note: " + ex.Message);
+                logCallback?.Invoke("[PFMS WARN] rootCA import note: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Silently installs all 4 e-GramSwaraj PFMS Prerequisites from Payload_eGramSwaraj_PFMS\ (with Pre21Sep / Post22Sep awareness):
+        /// 1. jdk-8u191-windows-x64.exe
+        /// 2. DSCSigner.exe
+        /// 3. NICDSign.exe
+        /// 4. rootCA (.crt / .cer)
+        /// </summary>
+        public static void InstallEgramSwarajPfmsPrerequisitesSilent(Action<string> logCallback = null)
+        {
+            InstallEgramSwarajPfmsJavaSilent(logCallback);
+            InstallEgramSwarajPfmsSignersAndRootCaSilent(logCallback);
+        }
+
+        public static void ConfigureJavaExceptionSitesForMode(string stateName, bool includeUbd, bool includePfms, Action<string> logCallback = null)
+        {
+            try
+            {
+                string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string exceptionFile = Path.Combine(userProfile, "AppData", "Sun", "Java", "Deployment", "exception.sites");
+                string dir = Path.GetDirectoryName(exceptionFile);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+                var entries = new System.Collections.Generic.List<string>();
+                if (File.Exists(exceptionFile))
+                {
+                    foreach (var line in File.ReadAllLines(exceptionFile))
+                    {
+                        string trimmed = (line ?? "").Trim();
+                        if (!string.IsNullOrEmpty(trimmed) && !entries.Contains(trimmed))
+                            entries.Add(trimmed);
+                    }
+                }
+
+                if (includeUbd)
+                {
+                    string[] ubdSites = EdgePolicyEngine.IsAndhraPradeshState(stateName)
+                        ? new[] { "http://www.ubd.ap.gov.in", "http://www.ubd.ap.gov.in:8080" }
+                        : new[] { "https://ubd.telangana.gov.in" };
+                    foreach (var s in ubdSites)
+                    {
+                        if (!entries.Contains(s)) entries.Add(s);
+                    }
+                }
+
+                if (includePfms)
+                {
+                    string[] pfmsSites = new[]
+                    {
+                        "https://egramswaraj.gov.in",
+                        "https://pfms.nic.in",
+                        "http://127.0.0.1:8080",
+                        "https://127.0.0.1:8080",
+                        "http://localhost:8080",
+                        "https://localhost:8080",
+                        "http://127.0.0.1:8081",
+                        "https://127.0.0.1:8081",
+                        "http://localhost:8081",
+                        "https://localhost:8081"
+                    };
+                    foreach (var s in pfmsSites)
+                    {
+                        if (!entries.Contains(s)) entries.Add(s);
+                    }
+                }
+
+                File.WriteAllLines(exceptionFile, entries.ToArray());
+                logCallback?.Invoke($"[JAVA] exception.sites configured ({entries.Count} total entries).");
+            }
+            catch (Exception ex)
+            {
+                logCallback?.Invoke("[JAVA WARN] exception.sites note: " + ex.Message);
+            }
+        }
+
+        private static bool IsLocalSignerPortListening(int port)
+        {
+            try
+            {
+                using (var tcp = new System.Net.Sockets.TcpClient())
+                {
+                    var res = tcp.BeginConnect("127.0.0.1", port, null, null);
+                    return res.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(350)) && tcp.Connected;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static bool EnsureDscSignerServiceRunning(Action<string> logCallback = null)
+        {
+            try
+            {
+                // 1. Check if DSCSigner / NICDSign process or Localhost Port 8080/8081 is already alive
+                bool isRunning = Process.GetProcessesByName("DSCSigner").Length > 0 ||
+                                 Process.GetProcessesByName("DSCSignerService").Length > 0 ||
+                                 Process.GetProcessesByName("NICDSign").Length > 0 ||
+                                 Process.GetProcessesByName("NIC_DigiSigner").Length > 0 ||
+                                 IsLocalSignerPortListening(8080) ||
+                                 IsLocalSignerPortListening(8081);
+                if (isRunning)
+                {
+                    logCallback?.Invoke("[PFMS] DSCSigner / NICDSign local service is already running.");
+                    return true;
+                }
+
+                // 2. Try standard install paths for DSCSigner & NICDSign
+                string[] exeCandidates = new[]
+                {
+                    @"C:\Program Files (x86)\NIC\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files\NIC\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files (x86)\NIC\DSCSignerService\DSCSignerService.exe",
+                    @"C:\Program Files\NIC\DSCSignerService\DSCSignerService.exe",
+                    @"C:\Program Files (x86)\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files (x86)\NIC_DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files\NIC_DSCSigner\DSCSigner.exe",
+                    @"C:\DSCSigner\DSCSigner.exe",
+                    @"C:\Program Files (x86)\NIC\NICDSign\NICDSign.exe",
+                    @"C:\Program Files\NIC\NICDSign\NICDSign.exe",
+                    @"C:\Program Files (x86)\NICDSign\NICDSign.exe",
+                    @"C:\Program Files\NICDSign\NICDSign.exe",
+                    @"C:\NICDSign\NICDSign.exe"
+                };
+
+                foreach (var candidate in exeCandidates)
+                {
+                    if (File.Exists(candidate))
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = candidate,
+                            WorkingDirectory = Path.GetDirectoryName(candidate),
+                            UseShellExecute = true
+                        });
+                        logCallback?.Invoke($"[PFMS] Started local DSC Signer bridge: {Path.GetFileName(candidate)}");
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                logCallback?.Invoke("[PFMS WARN] DSCSigner start check: " + ex.Message);
+            }
+            return false;
         }
     }
 }

@@ -45,6 +45,7 @@ Source: "app.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "bin\Release\net48\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Payload\*"; DestDir: "{app}\Payload"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+Source: "Payload_eGramSwaraj_PFMS\*"; DestDir: "{app}\Payload_eGramSwaraj_PFMS"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "Payload_PFMS\*"; DestDir: "{app}\Payload_PFMS"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "DualFipsPacks\*"; DestDir: "{app}\DualFipsPacks"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 Source: "installers\*"; DestDir: "{app}\Installers"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist

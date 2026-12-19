@@ -150,16 +150,27 @@ namespace EVedhikaUBDDeploymentTool
                                 RegistryManager.FixInvalidAlgorithmAndCryptoProviders();
                             }
                             catch { }
-                            try
+                            if (SystemInfoHelper.IsUbdEnabledInServiceMode())
                             {
-                                UBDSigningFixEngine.VerifyAndEnforceIntegrity(null);
+                                try
+                                {
+                                    UBDSigningFixEngine.VerifyAndEnforceIntegrity(null);
+                                }
+                                catch { }
+                                try
+                                {
+                                    RegistryManager.HealDigiSignHelperAutomation();
+                                }
+                                catch { }
                             }
-                            catch { }
-                            try
+                            if (SystemInfoHelper.IsPfmsEnabledInServiceMode())
                             {
-                                RegistryManager.HealDigiSignHelperAutomation();
+                                try
+                                {
+                                    BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(null);
+                                }
+                                catch { }
                             }
-                            catch { }
 
                             // 4. Send immediate installation check-in telemetry report as soon as setup completes
                             try
@@ -627,6 +638,12 @@ namespace EVedhikaUBDDeploymentTool
         {
             try
             {
+                if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                {
+                    MainForm.LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                    return;
+                }
+
                 string configuredState = SystemInfoHelper.GetConfiguredState("Telangana");
                 bool isAp = Engine.EdgePolicyEngine.IsAndhraPradeshState(configuredState);
 

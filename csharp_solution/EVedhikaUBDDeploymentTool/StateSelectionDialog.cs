@@ -145,14 +145,14 @@ namespace EVedhikaUBDDeploymentTool
             cardUbdOnly.Controls.Add(rbUbdOnly);
 
             Label lblUbdBadge = new Label();
-            lblUbdBadge.Text = "[ 🟢 ACTIVE & READY ]";
+            lblUbdBadge.Text = "[ 🟢 ACTIVE & READY — 17-STEP UBD SETUP ]";
             lblUbdBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
             lblUbdBadge.ForeColor = Color.FromArgb(52, 211, 153); // Emerald
-            lblUbdBadge.Bounds = new Rectangle(36, 42, 200, 18);
+            lblUbdBadge.Bounds = new Rectangle(36, 42, 320, 18);
             cardUbdOnly.Controls.Add(lblUbdBadge);
 
             Label lblUbdDesc = new Label();
-            lblUbdDesc.Text = "Full environment setup for UBD Portal login, Digital Signature (DSC Token),\nEdge IE Mode, and automatic certificate signing & approvals.";
+            lblUbdDesc.Text = "17-Step UBD Only: Edge IE Mode (sites.xml), 16 ActiveX Controls, DigiSignHelper,\nDual-FIPS (140-2 <-> 140-3) Vault & Birth/Death Digital Signing.";
             lblUbdDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblUbdDesc.ForeColor = Color.FromArgb(203, 213, 225);
             lblUbdDesc.Bounds = new Rectangle(36, 62, 440, 42);
@@ -170,7 +170,7 @@ namespace EVedhikaUBDDeploymentTool
             cardPfms.Click += (s, e) => SelectService("PFMS ONLY");
 
             rbPfmsOnly = new RadioButton();
-            rbPfmsOnly.Text = "  e-Gramaswaraj PFMS (Central Payment Portal)";
+            rbPfmsOnly.Text = "  e-Gramaswaraj PFMS ONLY (Lightweight 9-Step Setup)";
             rbPfmsOnly.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
             rbPfmsOnly.ForeColor = Color.White;
             rbPfmsOnly.Checked = false;
@@ -180,15 +180,15 @@ namespace EVedhikaUBDDeploymentTool
             cardPfms.Controls.Add(rbPfmsOnly);
 
             Label lblPfmsBadge = new Label();
-            lblPfmsBadge.Text = "[ ✅ ACTIVE & READY ]";
+            lblPfmsBadge.Text = "[ ✅ ACTIVE & READY — 9-STEP PFMS ONLY (NO IE MODE) ]";
             lblPfmsBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
             lblPfmsBadge.ForeColor = Color.FromArgb(56, 189, 248);
-            lblPfmsBadge.Bounds = new Rectangle(34, 42, 220, 18);
+            lblPfmsBadge.Bounds = new Rectangle(34, 42, 390, 18);
             lblPfmsBadge.Click += (s, e) => SelectService("PFMS ONLY");
             cardPfms.Controls.Add(lblPfmsBadge);
 
             Label lblPfmsDesc = new Label();
-            lblPfmsDesc.Text = "Configures egramswaraj.gov.in & pfms.nic.in Trusted Sites, Localhost DSC\nSigner Port (8080/8081), Pop-ups Allow & Maker/Checker Digital Signing.";
+            lblPfmsDesc.Text = "9-Step PFMS Only: jdk-8u191-windows-x64, DSCSigner, NICDSign & rootCA + Chrome/Edge\nPorts 8080/8081 & Dual-FIPS (140-2 <-> 140-3) — Zero UBD IE Mode / ActiveX.";
             lblPfmsDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblPfmsDesc.ForeColor = Color.FromArgb(148, 163, 184);
             lblPfmsDesc.Bounds = new Rectangle(34, 62, 460, 42);
@@ -206,7 +206,7 @@ namespace EVedhikaUBDDeploymentTool
             cardCombo.Click += (s, e) => SelectService("UBD + PFMS");
 
             rbCombo = new RadioButton();
-            rbCombo.Text = "  UBD & PFMS Combined Suite (All-In-One)";
+            rbCombo.Text = "  UBD & PFMS Combined Suite (All-In-One 22-Step)";
             rbCombo.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
             rbCombo.ForeColor = Color.White;
             rbCombo.Checked = false;
@@ -216,15 +216,15 @@ namespace EVedhikaUBDDeploymentTool
             cardCombo.Controls.Add(rbCombo);
 
             Label lblComboBadge = new Label();
-            lblComboBadge.Text = "[ ⭐ ALL-IN-ONE RECOMMENDED ]";
+            lblComboBadge.Text = "[ ⭐ ALL-IN-ONE RECOMMENDED — 22-STEP DUAL SUITE ]";
             lblComboBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
             lblComboBadge.ForeColor = Color.FromArgb(52, 211, 153);
-            lblComboBadge.Bounds = new Rectangle(34, 42, 260, 18);
+            lblComboBadge.Bounds = new Rectangle(34, 42, 390, 18);
             lblComboBadge.Click += (s, e) => SelectService("UBD + PFMS");
             cardCombo.Controls.Add(lblComboBadge);
 
             Label lblComboDesc = new Label();
-            lblComboDesc.Text = "Unified dual suite: UBD Registrations (Birth/Death) + e-Gramaswaraj PFMS\nPayments, Edge IE Mode & Universal DSC Bridge configured together.";
+            lblComboDesc.Text = "Unified 22-Step Suite: Full 17-Step UBD (Edge IE Mode) + 5-Step eGramSwaraj\nPFMS Bridge + Dual-FIPS (140-2 <-> 140-3) configured together.";
             lblComboDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblComboDesc.ForeColor = Color.FromArgb(148, 163, 184);
             lblComboDesc.Bounds = new Rectangle(34, 62, 460, 42);

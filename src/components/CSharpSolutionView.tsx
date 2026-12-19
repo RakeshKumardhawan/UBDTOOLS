@@ -32,105 +32,105 @@ namespace EVedhikaUBDDeploymentTool
         private string currentTargetLaunchUrl = "https://ubd.telangana.gov.in";
         private string currentStateName = "Telangana";
 
-        private readonly string[] deployStepNames = new string[]
+        private sealed class DeployStepSpec
         {
-            "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)",
-            "Configuring Zone 2 Trusted Sites (Dynamic)",
-            "Enabling Unsigned ActiveX Controls & Scripting",
-            "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)",
-            "Generating Sites.xml Enterprise Site List Policy",
-            "Installing ProxKey / WD Key PKCS#11 Token Middleware",
-            "Installing HYP2003 / ePass2003 Token Drivers",
-            "Installing Longmai mToken (Class 3) K9/K7 Middleware",
-            "Starting NIC DigiSigner WebSocket Local Service",
-            "Configuring Local Loopback & Port 8080 Firewall Rule",
-            "Importing Root & Intermediate Security Certificates",
-            "Configuring Java Runtime Security Exceptions & Permitted Ports",
-            "Clearing IE/Edge Web Cache & Temporary ActiveX Objects",
-            "Creating Registry Safety Backup & Rollback Snapshot",
-            "Verifying USB Token Hardware & Crypto API Handshake",
-            "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)",
-            "Final Environment Readiness Validation"
+            public int StepId { get; }
+            public string Title { get; }
+            public DeployStepSpec(int stepId, string title)
+            {
+                StepId = stepId;
+                Title = title;
+            }
+        }
+
+        private static readonly DeployStepSpec[] _ubdOnlySteps = new[]
+        {
+            new DeployStepSpec(1, "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)"),
+            new DeployStepSpec(2, "Configuring Zone 2 Trusted Sites (State UBD Portal)"),
+            new DeployStepSpec(3, "Enabling Unsigned ActiveX Controls & Scripting"),
+            new DeployStepSpec(4, "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)"),
+            new DeployStepSpec(5, "Generating Sites.xml Enterprise Site List Policy"),
+            new DeployStepSpec(6, "Installing ProxKey / WD Key PKCS#11 Token Middleware"),
+            new DeployStepSpec(7, "Installing HYP2003 / ePass2003 Token Drivers"),
+            new DeployStepSpec(8, "Installing Longmai mToken (Class 3) K9/K7 Middleware"),
+            new DeployStepSpec(9, "Starting NIC DigiSigner WebSocket Local Service & ActiveX COM"),
+            new DeployStepSpec(10, "Configuring Local Loopback & Port 8080 Firewall Rule"),
+            new DeployStepSpec(11, "Importing Root & Intermediate Security Certificates"),
+            new DeployStepSpec(12, "Configuring Java Runtime Security Exceptions (UBD URLs)"),
+            new DeployStepSpec(13, "Clearing IE/Edge Web Cache & Temporary ActiveX Objects"),
+            new DeployStepSpec(14, "Creating Registry Safety Backup & Rollback Snapshot"),
+            new DeployStepSpec(15, "Verifying USB Token Hardware & Crypto API Handshake"),
+            new DeployStepSpec(16, "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)"),
+            new DeployStepSpec(17, "Final UBD Environment Readiness Validation")
         };
 
+        private static readonly DeployStepSpec[] _pfmsOnlySteps = new[]
+        {
+            new DeployStepSpec(101, "Detecting OS Architecture, Admin Privileges & Registry Safety Snapshot"),
+            new DeployStepSpec(102, "Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
+            new DeployStepSpec(103, "Configuring Chrome & Edge Localhost Bridge (127.0.0.1:8080/8081 & Pop-ups)"),
+            new DeployStepSpec(104, "Opening Windows Firewall Rules for Signer Ports (TCP 8080 & 8081)"),
+            new DeployStepSpec(105, "Verifying USB DSC Token Drivers, SmartCard Service & Dual-FIPS CSP/KSP"),
+            new DeployStepSpec(106, "Installing / Verifying jdk-8u191-windows-x64 (Java 8) & Exception Sites"),
+            new DeployStepSpec(107, "Installing / Starting DSCSigner & NICDSign + Importing rootCA Trust"),
+            new DeployStepSpec(108, "Purging Ghost / Expired DSC Certificates & Verifying Token Handshake"),
+            new DeployStepSpec(109, "Final e-Gramaswaraj PFMS Readiness Validation (4-Component Kit Verified)")
+        };
+
+        private static readonly DeployStepSpec[] _combinedSuiteSteps = new[]
+        {
+            new DeployStepSpec(1, "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)"),
+            new DeployStepSpec(2, "Configuring Zone 2 Trusted Sites (State UBD Portal)"),
+            new DeployStepSpec(3, "Enabling Unsigned ActiveX Controls & Scripting"),
+            new DeployStepSpec(4, "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)"),
+            new DeployStepSpec(5, "Generating Sites.xml Enterprise Site List Policy"),
+            new DeployStepSpec(6, "Installing ProxKey / WD Key PKCS#11 Token Middleware"),
+            new DeployStepSpec(7, "Installing HYP2003 / ePass2003 Token Drivers"),
+            new DeployStepSpec(8, "Installing Longmai mToken (Class 3) K9/K7 Middleware"),
+            new DeployStepSpec(9, "Starting NIC DigiSigner WebSocket Local Service & ActiveX COM"),
+            new DeployStepSpec(10, "Configuring Local Loopback & Port 8080 Firewall Rule"),
+            new DeployStepSpec(11, "Importing Root & Intermediate Security Certificates"),
+            new DeployStepSpec(12, "Configuring Java Security Exceptions (UBD + eGramSwaraj Combined)"),
+            new DeployStepSpec(13, "Clearing IE/Edge Web Cache & Temporary ActiveX Objects"),
+            new DeployStepSpec(14, "Creating Registry Safety Backup & Rollback Snapshot"),
+            new DeployStepSpec(15, "Verifying USB Token Hardware & Crypto API Handshake"),
+            new DeployStepSpec(16, "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)"),
+            new DeployStepSpec(17, "Verifying UBD Environment Readiness"),
+            new DeployStepSpec(102, "[PFMS] Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
+            new DeployStepSpec(103, "[PFMS] Configuring Chrome & Edge Localhost DSC Bridge (127.0.0.1:8080 & Pop-ups)"),
+            new DeployStepSpec(104, "[PFMS] Opening Windows Firewall Rules for Ports 8080 & 8081"),
+            new DeployStepSpec(107, "[PFMS] Checking jdk-8u191, DSCSigner, NICDSign & rootCA"),
+            new DeployStepSpec(205, "Final Combined Suite Readiness Validation (UBD + eGramSwaraj PFMS)")
+        };
+
+        private static DeployStepSpec[] GetActiveDeploymentPlan()
+        {
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return _pfmsOnlySteps;
+            if (SystemInfoHelper.IsCombinedSuiteMode()) return _combinedSuiteSteps;
+            return _ubdOnlySteps;
+        }
+
+        private static string GetServiceModeDisplayName()
+        {
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return "e-Gramaswaraj PFMS ONLY";
+            if (SystemInfoHelper.IsCombinedSuiteMode()) return "UBD + PFMS Combined Suite";
+            return "UBD ONLY";
+        }
+
+        private Label _lblSideStatus;
+        private Button _btnBannerOpenInApp;
+        private Button _btnHeaderPortal;
+        private Button _sidebarBtnDeploy;
+        private Button _btnSwitchServiceMode;
+        private Button _btnHubAction1;
+        private Button _btnHubAction2;
+        private Button _btnHubAction3;
+        private Button _btnHubAction4;
+        private Label _lblDeployEnvSummary;
+        private ToolStripMenuItem _itemTrayDeploy;
+
         private bool isStartSilent = false;
-        private NotifyIcon trayNotifyIcon;
-        private ContextMenuStrip trayContextMenu;
-        private bool isExitingFromTray = false;
-        private DateTime lastDscPlugTime = DateTime.MinValue;
-        private System.Windows.Forms.Timer dscPollTimer;
-        private string lastDscDetectedStatus = "";
-        private Panel _pnlLicenseLockBanner;
-        private Label _lblLicenseLockBanner;
-        private Button _btnUnlockSubscription;
-        private System.Windows.Forms.Timer _liveLicenseSyncTimer;
-        private bool _liveLicensePollBusy = false;
-        private bool? _lastKnownLicenseAllowed = null;
-        private bool _isSubscriptionModalOpen = false;
-        private Panel _pnlUbdLiveStatusBanner;
-        private Label _lblUbdLiveStatusText;
-        private Button _btnCheckUbdLiveNow;
-        private System.Windows.Forms.Timer _ubdWebsiteWatchTimer;
-        private bool? _lastKnownUbdWebsiteOnline = null;
-        private DateTime _lastUbdDownAlertUtc = DateTime.MinValue;
-        private bool _isProbingUbdWebsite = false;
-
-        // Native Desktop Live Support Chat & Waiting List controls
-        private TabPage tabLiveSupport;
-        private Panel _pnlSupportJoin;
-        private Panel _pnlSupportActive;
-        private Label _lblSupportDeskBadge;
-        private Label _lblSupportDeskNote;
-        private Label _lblSupportQueueBanner;
-        private CheckBox _chkSupportConfirm;
-        private TextBox _txtSupportName;
-        private TextBox _txtSupportOffice;
-        private TextBox _txtSupportDistrict;
-        private ComboBox _cmbSupportCategory;
-        private ComboBox _cmbSupportPriority;
-        private TextBox _txtSupportIssue;
-        private Button _btnJoinSupportQueue;
-        private TextBox _txtSupportTranscript;
-        private TextBox _txtSupportReply;
-        private Button _btnSendSupportReply;
-        private Button _btnLeaveSupportQueue;
-        private Button _btnNewSupportRequest;
-        private System.Windows.Forms.Timer _supportChatPollTimer;
-        private bool _supportPollBusy = false;
-        private string _activeSupportChatId = "";
-        private Helpers.DesktopSupportChatSession _activeSupportSession = null;
-
-        // Automatic Desktop Notifications & Unread Badges for Admin Posts/Polls & Support Replies
-        private Button _sidebarBtnLivePosts;
-        private Button _sidebarBtnLiveSupport;
-        private System.Windows.Forms.Timer _liveNotificationPollTimer;
-        private bool _isPollingLiveNotifications = false;
-        private string _lastBalloonActionTarget = "";
-        private readonly HashSet<string> _seenAdminPostIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private bool _seenPostsLoaded = false;
-        private int _lastNotifiedSupportUnread = 0;
-        private string _lastNotifiedSupportStatus = "";
-
-        // Embedded In-App UBD Live Workstation Browser + Floating Traffic Light HUD + Auto-PIN Focus
-        private TabPage tabUbdBrowser;
-        private WebBrowser _ubdWebBrowser;
-        private Label _lblBrowserTokenStatus;
-        private Button _sidebarBtnUbdBrowser;
-        private Helpers.FloatingTrafficHudForm _floatingHud;
-        private IntPtr _lastForegroundPinHwnd = IntPtr.Zero;
-        private volatile bool _isOneClickFixRunning = false;
-        private bool _ubdBrowserInitialNavigated = false;
-
-        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-        [DllImport("user32.dll")]
-        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-        [DllImport("user32.dll")]
-        private static extern bool IsWindowVisible(IntPtr hWnd);
-        [DllImport("user32.dll")]
-        private static extern bool SetForegroundWindow(IntPtr hWnd);
-        [DllImport("user32.dll")]`,
+        private NotifyIcon trayNotifyIcon;`,
     'AutoUpdateEngine.cs': `using System;
 using System.Collections.Generic;
 using System.Diagnostics;

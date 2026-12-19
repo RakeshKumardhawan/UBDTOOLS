@@ -12,6 +12,10 @@ obj/
 Output/
 *.exe
 !public/**/*.exe
+!csharp_solution/EVedhikaUBDDeploymentTool/Payload_eGramSwaraj_PFMS/*.exe
+!csharp_solution/EVedhikaUBDDeploymentTool/Payload_eGramSwaraj_PFMS/**/*.exe
+!csharp_solution/EVedhikaUBDDeploymentTool/Payload_eGramSwaraj_PFMS/*.part*
+!csharp_solution/EVedhikaUBDDeploymentTool/Payload_eGramSwaraj_PFMS/**/*.part*
 !csharp_solution/EVedhikaUBDDeploymentTool/Payload_PFMS/**/*.exe
 telegram_config.json
 *.secret.json

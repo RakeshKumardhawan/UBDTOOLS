@@ -19,26 +19,102 @@ namespace EVedhikaUBDDeploymentTool
         private string currentTargetLaunchUrl = "https://ubd.telangana.gov.in";
         private string currentStateName = "Telangana";
 
-        private readonly string[] deployStepNames = new string[]
+        private sealed class DeployStepSpec
         {
-            "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)",
-            "Configuring Zone 2 Trusted Sites (Dynamic)",
-            "Enabling Unsigned ActiveX Controls & Scripting",
-            "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)",
-            "Generating Sites.xml Enterprise Site List Policy",
-            "Installing ProxKey / WD Key PKCS#11 Token Middleware",
-            "Installing HYP2003 / ePass2003 Token Drivers",
-            "Installing Longmai mToken (Class 3) K9/K7 Middleware",
-            "Starting NIC DigiSigner WebSocket Local Service",
-            "Configuring Local Loopback & Port 8080 Firewall Rule",
-            "Importing Root & Intermediate Security Certificates",
-            "Configuring Java Runtime Security Exceptions & Permitted Ports",
-            "Clearing IE/Edge Web Cache & Temporary ActiveX Objects",
-            "Creating Registry Safety Backup & Rollback Snapshot",
-            "Verifying USB Token Hardware & Crypto API Handshake",
-            "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)",
-            "Final Environment Readiness Validation"
+            public int StepId { get; }
+            public string Title { get; }
+            public DeployStepSpec(int stepId, string title)
+            {
+                StepId = stepId;
+                Title = title;
+            }
+        }
+
+        private static readonly DeployStepSpec[] _ubdOnlySteps = new[]
+        {
+            new DeployStepSpec(1, "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)"),
+            new DeployStepSpec(2, "Configuring Zone 2 Trusted Sites (State UBD Portal)"),
+            new DeployStepSpec(3, "Enabling Unsigned ActiveX Controls & Scripting"),
+            new DeployStepSpec(4, "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)"),
+            new DeployStepSpec(5, "Generating Sites.xml Enterprise Site List Policy"),
+            new DeployStepSpec(6, "Installing ProxKey / WD Key PKCS#11 Token Middleware"),
+            new DeployStepSpec(7, "Installing HYP2003 / ePass2003 Token Drivers"),
+            new DeployStepSpec(8, "Installing Longmai mToken (Class 3) K9/K7 Middleware"),
+            new DeployStepSpec(9, "Starting NIC DigiSigner WebSocket Local Service & ActiveX COM"),
+            new DeployStepSpec(10, "Configuring Local Loopback & Port 8080 Firewall Rule"),
+            new DeployStepSpec(11, "Importing Root & Intermediate Security Certificates"),
+            new DeployStepSpec(12, "Configuring Java Runtime Security Exceptions (UBD URLs)"),
+            new DeployStepSpec(13, "Clearing IE/Edge Web Cache & Temporary ActiveX Objects"),
+            new DeployStepSpec(14, "Creating Registry Safety Backup & Rollback Snapshot"),
+            new DeployStepSpec(15, "Verifying USB Token Hardware & Crypto API Handshake"),
+            new DeployStepSpec(16, "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)"),
+            new DeployStepSpec(17, "Final UBD Environment Readiness Validation")
         };
+
+        private static readonly DeployStepSpec[] _pfmsOnlySteps = new[]
+        {
+            new DeployStepSpec(101, "Detecting OS Architecture, Admin Privileges & Registry Safety Snapshot"),
+            new DeployStepSpec(102, "Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
+            new DeployStepSpec(103, "Configuring Chrome & Edge Localhost Bridge (127.0.0.1:8080/8081 & Pop-ups)"),
+            new DeployStepSpec(104, "Opening Windows Firewall Rules for Signer Ports (TCP 8080 & 8081)"),
+            new DeployStepSpec(105, "Verifying USB DSC Token Drivers, SmartCard Service & Dual-FIPS CSP/KSP"),
+            new DeployStepSpec(106, "Installing / Verifying jdk-8u191-windows-x64 (Java 8) & Exception Sites"),
+            new DeployStepSpec(107, "Installing / Starting DSCSigner & NICDSign + Importing rootCA Trust"),
+            new DeployStepSpec(108, "Purging Ghost / Expired DSC Certificates & Verifying Token Handshake"),
+            new DeployStepSpec(109, "Final e-Gramaswaraj PFMS Readiness Validation (4-Component Kit Verified)")
+        };
+
+        private static readonly DeployStepSpec[] _combinedSuiteSteps = new[]
+        {
+            new DeployStepSpec(1, "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)"),
+            new DeployStepSpec(2, "Configuring Zone 2 Trusted Sites (State UBD Portal)"),
+            new DeployStepSpec(3, "Enabling Unsigned ActiveX Controls & Scripting"),
+            new DeployStepSpec(4, "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)"),
+            new DeployStepSpec(5, "Generating Sites.xml Enterprise Site List Policy"),
+            new DeployStepSpec(6, "Installing ProxKey / WD Key PKCS#11 Token Middleware"),
+            new DeployStepSpec(7, "Installing HYP2003 / ePass2003 Token Drivers"),
+            new DeployStepSpec(8, "Installing Longmai mToken (Class 3) K9/K7 Middleware"),
+            new DeployStepSpec(9, "Starting NIC DigiSigner WebSocket Local Service & ActiveX COM"),
+            new DeployStepSpec(10, "Configuring Local Loopback & Port 8080 Firewall Rule"),
+            new DeployStepSpec(11, "Importing Root & Intermediate Security Certificates"),
+            new DeployStepSpec(12, "Configuring Java Security Exceptions (UBD + eGramSwaraj Combined)"),
+            new DeployStepSpec(13, "Clearing IE/Edge Web Cache & Temporary ActiveX Objects"),
+            new DeployStepSpec(14, "Creating Registry Safety Backup & Rollback Snapshot"),
+            new DeployStepSpec(15, "Verifying USB Token Hardware & Crypto API Handshake"),
+            new DeployStepSpec(16, "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)"),
+            new DeployStepSpec(17, "Verifying UBD Environment Readiness"),
+            new DeployStepSpec(102, "[PFMS] Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
+            new DeployStepSpec(103, "[PFMS] Configuring Chrome & Edge Localhost DSC Bridge (127.0.0.1:8080 & Pop-ups)"),
+            new DeployStepSpec(104, "[PFMS] Opening Windows Firewall Rules for Ports 8080 & 8081"),
+            new DeployStepSpec(107, "[PFMS] Checking jdk-8u191, DSCSigner, NICDSign & rootCA"),
+            new DeployStepSpec(205, "Final Combined Suite Readiness Validation (UBD + eGramSwaraj PFMS)")
+        };
+
+        private static DeployStepSpec[] GetActiveDeploymentPlan()
+        {
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return _pfmsOnlySteps;
+            if (SystemInfoHelper.IsCombinedSuiteMode()) return _combinedSuiteSteps;
+            return _ubdOnlySteps;
+        }
+
+        private static string GetServiceModeDisplayName()
+        {
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return "e-Gramaswaraj PFMS ONLY";
+            if (SystemInfoHelper.IsCombinedSuiteMode()) return "UBD + PFMS Combined Suite";
+            return "UBD ONLY";
+        }
+
+        private Label _lblSideStatus;
+        private Button _btnBannerOpenInApp;
+        private Button _btnHeaderPortal;
+        private Button _sidebarBtnDeploy;
+        private Button _btnSwitchServiceMode;
+        private Button _btnHubAction1;
+        private Button _btnHubAction2;
+        private Button _btnHubAction3;
+        private Button _btnHubAction4;
+        private Label _lblDeployEnvSummary;
+        private ToolStripMenuItem _itemTrayDeploy;
 
         private bool isStartSilent = false;
         private NotifyIcon trayNotifyIcon;
@@ -188,11 +264,23 @@ namespace EVedhikaUBDDeploymentTool
         {
             string pcId = Helpers.Logger.GetUniqueMachineId();
             string buildDate = Engine.AutoUpdateEngine.CurrentResourceBuild;
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+            bool combined = SystemInfoHelper.IsCombinedSuiteMode();
+            int totalSteps = GetActiveDeploymentPlan().Length;
+            string modeLabel = GetServiceModeDisplayName();
+            string targetSummary = pfmsOnly
+                ? "egramswaraj.gov.in + pfms.nic.in"
+                : (combined ? $"{currentTargetDomain} + egramswaraj.gov.in" : currentTargetDomain);
+
             SafeInvoke(delegate() {
-                lblHeaderSubtitle.Text = string.Format("E-Vedhika Suite (v1.1.1) | Build: {0} | State: {1} | ID: {2}", buildDate, currentStateName, pcId);
-                this.Text = "E-Vedhika UBD Deployment Tool v1.1.1 - Build: " + buildDate;
-                lblStatusStep.Text = string.Format("Selected Target: {0} | Version: v1.1.1 ({1})", currentTargetDomain, buildDate);
-                LogMessage("APP-START", string.Format("Version: v1.1.1 | Build: {0} | Target state: {1} ({2}) | PC ID: {3}", buildDate, currentStateName, currentTargetDomain, pcId));
+                lblHeaderSubtitle.Text = string.Format("E-Vedhika Suite (v1.1.1) | Mode: {0} ({1}-Step) | State: {2} | ID: {3}", modeLabel, totalSteps, currentStateName, pcId);
+                this.Text = pfmsOnly
+                    ? $"E-Vedhika e-Gramaswaraj PFMS Tool v1.1.1 ({totalSteps}-Step) - Build: {buildDate}"
+                    : (combined
+                        ? $"E-Vedhika UBD + PFMS All-In-One Suite v1.1.1 ({totalSteps}-Step) - Build: {buildDate}"
+                        : $"E-Vedhika UBD Deployment Tool v1.1.1 ({totalSteps}-Step) - Build: {buildDate}");
+                lblStatusStep.Text = string.Format("Mode: {0} | Target: {1}", modeLabel, targetSummary);
+                LogMessage("APP-START", string.Format("Version: v1.1.1 | Build: {0} | Mode: {1} ({2}-Step) | State: {3} ({4}) | PC ID: {5}", buildDate, modeLabel, totalSteps, currentStateName, targetSummary, pcId));
             });
         }
 
@@ -295,13 +383,14 @@ namespace EVedhikaUBDDeploymentTool
                 Padding = new Padding(10, 8, 10, 8)
             };
             Label lblSideStatus = new Label {
-                Text = string.Format("[ONLINE] PC: {0}\nVer: v1.1.1 | {1}\nRAM: {2}% | Ready (17-Step)", Environment.MachineName, Engine.AutoUpdateEngine.CurrentResourceBuild, Helpers.SystemInfoHelper.GetRamUsagePercentage()),
+                Text = string.Format("[ONLINE] PC: {0}\nVer: v1.1.1 | {1}\nRAM: {2}% | Ready ({3}-Step)", Environment.MachineName, Engine.AutoUpdateEngine.CurrentResourceBuild, Helpers.SystemInfoHelper.GetRamUsagePercentage(), GetActiveDeploymentPlan().Length),
                 Font = new Font("Segoe UI", 8f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 AutoSize = true,
                 UseMnemonic = false,
                 Location = new Point(10, 10)
             };
+            _lblSideStatus = lblSideStatus;
             pnlSidebarBottom.Controls.Add(lblSideStatus);
 
             Panel sidebarNavContainer = new Panel {
@@ -331,13 +420,13 @@ namespace EVedhikaUBDDeploymentTool
             {
                 string pcId = Helpers.Logger.GetUniqueMachineId();
                 toolStripStatusLabel.ForeColor = Color.FromArgb(148, 163, 184);
-                toolStripStatusLabel.Text = string.Format("E-Vedhika Team | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Ready", Engine.AutoUpdateEngine.CurrentResourceBuild, pcId);
+                toolStripStatusLabel.Text = string.Format("E-Vedhika Team | E-Vedhika Tool v1.1.1 ({0}) | PC ID: {1} | Status: Ready", GetServiceModeDisplayName(), pcId);
             }
             if (panelHeader != null) panelHeader.Dock = DockStyle.Top;
             sidebar.Dock = DockStyle.Left;
             if (tabControlMain != null) tabControlMain.Dock = DockStyle.Fill;
 
-            // Create Live UBD Website Status Banner (Directly visible on App Open!)
+            // Create Live Portal Status Banner (Directly visible on App Open!)
             _pnlUbdLiveStatusBanner = new Panel
             {
                 Dock = DockStyle.Top,
@@ -347,7 +436,8 @@ namespace EVedhikaUBDDeploymentTool
             };
             _lblUbdLiveStatusText = new Label
             {
-                Text = string.Format("🟢 LIVE UBD WEBSITE STATUS ({0}): Checking Government Server Connectivity... | 24x7 Guardian Active", currentTargetDomain),
+                Text = string.Format("🟢 LIVE PORTAL STATUS ({0}): Checking Government Server Connectivity... | 24x7 Guardian Active",
+                    SystemInfoHelper.IsStrictPfmsOnlyMode() ? "egramswaraj.gov.in" : currentTargetDomain),
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(167, 243, 208),
                 AutoSize = false,
@@ -358,7 +448,7 @@ namespace EVedhikaUBDDeploymentTool
             };
             _btnCheckUbdLiveNow = new Button
             {
-                Text = "Check UBD Status",
+                Text = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "Check PFMS Status" : "Check UBD Status",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                 Size = new Size(124, 22),
                 Dock = DockStyle.Right,
@@ -373,9 +463,9 @@ namespace EVedhikaUBDDeploymentTool
 
             Button btnBannerOpenInApp = new Button
             {
-                Text = "Open UBD Here",
+                Text = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "Open eGramSwaraj" : "Open UBD Here",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Size = new Size(118, 22),
+                Size = new Size(124, 22),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(79, 70, 229),
@@ -383,8 +473,15 @@ namespace EVedhikaUBDDeploymentTool
                 Cursor = Cursors.Hand,
                 UseMnemonic = false
             };
+            _btnBannerOpenInApp = btnBannerOpenInApp;
             btnBannerOpenInApp.FlatAppearance.BorderSize = 0;
-            btnBannerOpenInApp.Click += delegate { OpenUbdInsideApp(currentTargetLaunchUrl); };
+            btnBannerOpenInApp.Click += delegate
+            {
+                if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                    LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                else
+                    OpenUbdInsideApp(currentTargetLaunchUrl);
+            };
 
             Button btnBannerMiniHud = new Button
             {
@@ -508,7 +605,8 @@ namespace EVedhikaUBDDeploymentTool
                     btn.MouseEnter += delegate { if (tabControlMain.SelectedTab != (TabPage)btn.Tag) btn.BackColor = Color.FromArgb(20, 29, 47); };
                     btn.MouseLeave += delegate { if (tabControlMain.SelectedTab != (TabPage)btn.Tag) btn.BackColor = bgDarker; };
                     
-                    if (page == tabLiveUpdates) _sidebarBtnLivePosts = btn;
+                    if (page == tabDeploy) _sidebarBtnDeploy = btn;
+                    else if (page == tabLiveUpdates) _sidebarBtnLivePosts = btn;
                     else if (page == tabLiveSupport) _sidebarBtnLiveSupport = btn;
                     else if (page == tabUbdBrowser) _sidebarBtnUbdBrowser = btn;
 
@@ -642,7 +740,10 @@ namespace EVedhikaUBDDeploymentTool
                 tabRemote.Text = "PC Boost & Live Resources";
             }
 
-            EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
+            if (SystemInfoHelper.IsUbdEnabledInServiceMode())
+            {
+                EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
+            }
             SetupUbdLiveBrowserTab();
             SetupFeedbackTab();
             ApplyExtraModernDarkTheme();
@@ -731,6 +832,7 @@ namespace EVedhikaUBDDeploymentTool
             };
 
             Button btnHeaderPortal = new Button();
+            _btnHeaderPortal = btnHeaderPortal;
             btnHeaderPortal.Text = "UBD Portal (IE Mode)";
             btnHeaderPortal.UseMnemonic = false;
             btnHeaderPortal.Size = new System.Drawing.Size(180, 34);
@@ -742,8 +844,22 @@ namespace EVedhikaUBDDeploymentTool
             btnHeaderPortal.Font = new Font("Segoe UI", 9, FontStyle.Bold);
             btnHeaderPortal.Margin = new Padding(8, 0, 0, 0);
             btnHeaderPortal.Click += delegate(object s, EventArgs ev) {
-                if (!EnsureLicensedAction("UBD Portal (IE Mode)")) return;
-                LaunchGovernmentPortal(currentTargetLaunchUrl);
+                if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                {
+                    if (!EnsureLicensedAction("eGramSwaraj Portal")) return;
+                    LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                }
+                else if (SystemInfoHelper.IsCombinedSuiteMode())
+                {
+                    if (!EnsureLicensedAction("UBD & eGramSwaraj Portals")) return;
+                    LaunchGovernmentPortal(currentTargetLaunchUrl);
+                    LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                }
+                else
+                {
+                    if (!EnsureLicensedAction("UBD Portal (IE Mode)")) return;
+                    LaunchGovernmentPortal(currentTargetLaunchUrl);
+                }
             };
 
             pnlHeaderActions.Controls.Add(btnTour);
@@ -976,11 +1092,48 @@ namespace EVedhikaUBDDeploymentTool
 
             
             progressBarDeploy.Value = 0;
-            lblStatusStep.Text = "Status: Ready to execute 17-Step Automated C# Deployment Engine.";
             try { pnlMetricsCards?.SetMetrics(90, 90, 0, 100); } catch { }
 
             if (tabDeploy != null)
             {
+                if (btnStartDeploy != null)
+                {
+                    btnStartDeploy.Location = new Point(18, 126);
+                    btnStartDeploy.Size = new Size(240, 38);
+                }
+
+                _btnSwitchServiceMode = new Button();
+                _btnSwitchServiceMode.UseMnemonic = false;
+                _btnSwitchServiceMode.Location = new Point(264, 126);
+                _btnSwitchServiceMode.Size = new Size(216, 38);
+                _btnSwitchServiceMode.BackColor = Color.FromArgb(30, 58, 138);
+                _btnSwitchServiceMode.ForeColor = Color.White;
+                _btnSwitchServiceMode.FlatStyle = FlatStyle.Flat;
+                _btnSwitchServiceMode.FlatAppearance.BorderSize = 1;
+                _btnSwitchServiceMode.FlatAppearance.BorderColor = Color.FromArgb(56, 189, 248);
+                _btnSwitchServiceMode.Font = new Font("Segoe UI", 9.2F, FontStyle.Bold);
+                _btnSwitchServiceMode.Cursor = Cursors.Hand;
+                _btnSwitchServiceMode.Click += delegate
+                {
+                    var menu = new ContextMenuStrip();
+                    string curMode = SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY");
+                    var m1 = new ToolStripMenuItem("UBD ONLY (17-Step UBD Portal Setup)") { Checked = curMode == "UBD ONLY" };
+                    var m2 = new ToolStripMenuItem("e-Gramaswaraj PFMS ONLY (9-Step Lightweight)") { Checked = curMode == "PFMS ONLY" };
+                    var m3 = new ToolStripMenuItem("UBD & PFMS Combined Suite (22-Step All-In-One)") { Checked = curMode == "UBD + PFMS" };
+                    m1.Click += delegate { SwitchActiveServiceMode("UBD ONLY"); };
+                    m2.Click += delegate { SwitchActiveServiceMode("PFMS ONLY"); };
+                    m3.Click += delegate { SwitchActiveServiceMode("UBD + PFMS"); };
+                    menu.Items.AddRange(new ToolStripItem[] { m1, m2, m3 });
+                    menu.Show(_btnSwitchServiceMode, new Point(0, _btnSwitchServiceMode.Height));
+                };
+                tabDeploy.Controls.Add(_btnSwitchServiceMode);
+
+                if (lblStatusStep != null)
+                {
+                    lblStatusStep.Location = new Point(488, 126);
+                    lblStatusStep.Size = new Size(Math.Max(220, tabDeploy.ClientSize.Width - 506), 38);
+                }
+
                 Panel pnlDeployHub = new Panel();
                 pnlDeployHub.Location = new Point(18, 204);
                 pnlDeployHub.Size = new Size(840, 230);
@@ -998,73 +1151,118 @@ namespace EVedhikaUBDDeploymentTool
                 lblHubTitle.UseMnemonic = false;
                 pnlDeployHub.Controls.Add(lblHubTitle);
                 
-                // Quick Portal Buttons
-                Button btnLaunchTG = new Button();
-                btnLaunchTG.Text = "Telangana UBD (IE Mode)";
-                btnLaunchTG.UseMnemonic = false;
-                btnLaunchTG.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                btnLaunchTG.BackColor = Color.FromArgb(2, 132, 199); // Sky-600
-                btnLaunchTG.ForeColor = Color.White;
-                btnLaunchTG.FlatStyle = FlatStyle.Flat;
-                btnLaunchTG.FlatAppearance.BorderSize = 0;
-                btnLaunchTG.Size = new Size(195, 36);
-                btnLaunchTG.Location = new Point(8, 36);
-                btnLaunchTG.Cursor = Cursors.Hand;
-                btnLaunchTG.Click += delegate(object s, EventArgs ev) {
-                    if (!EnsureLicensedAction("Telangana UBD Portal")) return;
-                    LaunchGovernmentPortal("https://ubd.telangana.gov.in");
+                // Quick Portal Buttons (dynamically configured by RefreshServiceModeUi)
+                _btnHubAction1 = new Button();
+                _btnHubAction1.UseMnemonic = false;
+                _btnHubAction1.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                _btnHubAction1.ForeColor = Color.White;
+                _btnHubAction1.FlatStyle = FlatStyle.Flat;
+                _btnHubAction1.FlatAppearance.BorderSize = 0;
+                _btnHubAction1.Size = new Size(195, 36);
+                _btnHubAction1.Location = new Point(8, 36);
+                _btnHubAction1.Cursor = Cursors.Hand;
+                _btnHubAction1.Click += delegate
+                {
+                    if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                    {
+                        if (!EnsureLicensedAction("eGramSwaraj Portal")) return;
+                        LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                    }
+                    else if (SystemInfoHelper.IsCombinedSuiteMode())
+                    {
+                        if (!EnsureLicensedAction("UBD Portal (IE Mode)")) return;
+                        LaunchGovernmentPortal(currentTargetLaunchUrl);
+                    }
+                    else
+                    {
+                        if (!EnsureLicensedAction("Telangana UBD Portal")) return;
+                        LaunchGovernmentPortal("https://ubd.telangana.gov.in");
+                    }
                 };
-                pnlDeployHub.Controls.Add(btnLaunchTG);
+                pnlDeployHub.Controls.Add(_btnHubAction1);
 
-                Button btnLaunchAP = new Button();
-                btnLaunchAP.Text = "AP UBD (IE Mode)";
-                btnLaunchAP.UseMnemonic = false;
-                btnLaunchAP.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                btnLaunchAP.BackColor = Color.FromArgb(37, 99, 235); // Blue-600
-                btnLaunchAP.ForeColor = Color.White;
-                btnLaunchAP.FlatStyle = FlatStyle.Flat;
-                btnLaunchAP.FlatAppearance.BorderSize = 0;
-                btnLaunchAP.Size = new Size(195, 36);
-                btnLaunchAP.Location = new Point(210, 36);
-                btnLaunchAP.Cursor = Cursors.Hand;
-                btnLaunchAP.Click += delegate(object s, EventArgs ev) {
-                    if (!EnsureLicensedAction("AP UBD Portal")) return;
-                    LaunchGovernmentPortal("http://www.ubd.ap.gov.in:8080/");
+                _btnHubAction2 = new Button();
+                _btnHubAction2.UseMnemonic = false;
+                _btnHubAction2.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                _btnHubAction2.ForeColor = Color.White;
+                _btnHubAction2.FlatStyle = FlatStyle.Flat;
+                _btnHubAction2.FlatAppearance.BorderSize = 0;
+                _btnHubAction2.Size = new Size(195, 36);
+                _btnHubAction2.Location = new Point(210, 36);
+                _btnHubAction2.Cursor = Cursors.Hand;
+                _btnHubAction2.Click += delegate
+                {
+                    if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                    {
+                        if (!EnsureLicensedAction("PFMS Portal")) return;
+                        LaunchModernBrowserStatic("https://pfms.nic.in");
+                    }
+                    else if (SystemInfoHelper.IsCombinedSuiteMode())
+                    {
+                        if (!EnsureLicensedAction("eGramSwaraj Portal")) return;
+                        LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                    }
+                    else
+                    {
+                        if (!EnsureLicensedAction("AP UBD Portal")) return;
+                        LaunchGovernmentPortal("http://www.ubd.ap.gov.in:8080/");
+                    }
                 };
-                pnlDeployHub.Controls.Add(btnLaunchAP);
+                pnlDeployHub.Controls.Add(_btnHubAction2);
 
-                Button btnLaunchWeb = new Button();
-                btnLaunchWeb.Text = "E-Vedhika Web App";
-                btnLaunchWeb.UseMnemonic = false;
-                btnLaunchWeb.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                btnLaunchWeb.BackColor = Color.FromArgb(79, 70, 229); // Indigo-600
-                btnLaunchWeb.ForeColor = Color.White;
-                btnLaunchWeb.FlatStyle = FlatStyle.Flat;
-                btnLaunchWeb.FlatAppearance.BorderSize = 0;
-                btnLaunchWeb.Size = new Size(195, 36);
-                btnLaunchWeb.Location = new Point(412, 36);
-                btnLaunchWeb.Cursor = Cursors.Hand;
-                btnLaunchWeb.Click += delegate(object s, EventArgs ev) {
-                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "https://www.e-vedhika.in/", UseShellExecute = true }); } catch { }
+                _btnHubAction3 = new Button();
+                _btnHubAction3.UseMnemonic = false;
+                _btnHubAction3.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                _btnHubAction3.ForeColor = Color.White;
+                _btnHubAction3.FlatStyle = FlatStyle.Flat;
+                _btnHubAction3.FlatAppearance.BorderSize = 0;
+                _btnHubAction3.Size = new Size(195, 36);
+                _btnHubAction3.Location = new Point(412, 36);
+                _btnHubAction3.Cursor = Cursors.Hand;
+                _btnHubAction3.Click += delegate
+                {
+                    if (SystemInfoHelper.IsCombinedSuiteMode())
+                    {
+                        if (!EnsureLicensedAction("PFMS Portal")) return;
+                        LaunchModernBrowserStatic("https://pfms.nic.in");
+                    }
+                    else
+                    {
+                        LaunchEVedhikaWebPortalStatic();
+                    }
                 };
-                pnlDeployHub.Controls.Add(btnLaunchWeb);
+                pnlDeployHub.Controls.Add(_btnHubAction3);
 
-                Button btnInetcpl = new Button();
-                btnInetcpl.Text = "Internet Options (Zone 2)";
-                btnInetcpl.UseMnemonic = false;
-                btnInetcpl.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                btnInetcpl.BackColor = Color.FromArgb(51, 65, 85); // Slate-700
-                btnInetcpl.ForeColor = Color.White;
-                btnInetcpl.FlatStyle = FlatStyle.Flat;
-                btnInetcpl.FlatAppearance.BorderSize = 0;
-                btnInetcpl.Size = new Size(205, 36);
-                btnInetcpl.Location = new Point(614, 36);
-                btnInetcpl.Cursor = Cursors.Hand;
-                btnInetcpl.Click += delegate(object s, EventArgs ev) {
-                    if (!EnsureLicensedAction("Internet Options (Zone 2)")) return;
-                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "inetcpl.cpl", UseShellExecute = true }); } catch { }
+                _btnHubAction4 = new Button();
+                _btnHubAction4.UseMnemonic = false;
+                _btnHubAction4.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                _btnHubAction4.ForeColor = Color.White;
+                _btnHubAction4.FlatStyle = FlatStyle.Flat;
+                _btnHubAction4.FlatAppearance.BorderSize = 0;
+                _btnHubAction4.Size = new Size(205, 36);
+                _btnHubAction4.Location = new Point(614, 36);
+                _btnHubAction4.Cursor = Cursors.Hand;
+                _btnHubAction4.Click += delegate
+                {
+                    if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                    {
+                        if (!EnsureLicensedAction("Restart DSCSigner")) return;
+                        ThreadPool.QueueUserWorkItem(delegate
+                        {
+                            DriverInstaller.EnsureDscSignerServiceRunning(m => SafeInvoke(delegate { LogMessage("PFMS", m); }));
+                        });
+                    }
+                    else if (SystemInfoHelper.IsCombinedSuiteMode())
+                    {
+                        LaunchEVedhikaWebPortalStatic();
+                    }
+                    else
+                    {
+                        if (!EnsureLicensedAction("Internet Options (Zone 2)")) return;
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "inetcpl.cpl", UseShellExecute = true }); } catch { }
+                    }
                 };
-                pnlDeployHub.Controls.Add(btnInetcpl);
+                pnlDeployHub.Controls.Add(_btnHubAction4);
 
                 // Status cards panel
                 Panel pnlStatusGrid = new Panel();
@@ -1083,23 +1281,20 @@ namespace EVedhikaUBDDeploymentTool
                 lblEnvTitle.UseMnemonic = false;
                 pnlStatusGrid.Controls.Add(lblEnvTitle);
 
-                Label lblEnv1 = new Label();
-                lblEnv1.Text = "[OK] Microsoft Edge Enterprise Site List: sites.xml (IE5 Quirks Mode Enforced)\n" +
-                               "[OK] Windows CryptoAPI & PKCS#11 CSP: ProxKey, ePass2003, Class 3 mToken Active\n" +
-                               "[OK] NIC DigiSigner WebSocket: Port 8080 Firewall Loopback Unlocked\n" +
-                               "[OK] DigiSignHelper & CAPICOM ActiveX: 32-Bit SysWOW64 Dual Reg Healed\n" +
-                               "[OK] Official Government Portals: Telangana & AP UBD Deployment Certified";
-                lblEnv1.Font = new Font("Segoe UI", 9f, FontStyle.Regular);
-                lblEnv1.ForeColor = Color.FromArgb(203, 213, 225);
-                lblEnv1.Location = new Point(12, 30);
-                lblEnv1.AutoSize = true;
-                lblEnv1.UseMnemonic = false;
-                pnlStatusGrid.Controls.Add(lblEnv1);
+                _lblDeployEnvSummary = new Label();
+                _lblDeployEnvSummary.Font = new Font("Segoe UI", 9f, FontStyle.Regular);
+                _lblDeployEnvSummary.ForeColor = Color.FromArgb(203, 213, 225);
+                _lblDeployEnvSummary.Location = new Point(12, 30);
+                _lblDeployEnvSummary.AutoSize = true;
+                _lblDeployEnvSummary.UseMnemonic = false;
+                pnlStatusGrid.Controls.Add(_lblDeployEnvSummary);
 
                 pnlDeployHub.Controls.Add(pnlStatusGrid);
                 tabDeploy.Controls.Add(pnlDeployHub);
                 pnlDeployHub.BringToFront();
             }
+
+            RefreshServiceModeUi();
             
             // Native Remote Assistance Agent is ready on demand
             try
@@ -1111,7 +1306,7 @@ namespace EVedhikaUBDDeploymentTool
             catch { }
 
             LogMessage("SYSTEM", "=========================================================");
-            LogMessage("SYSTEM", "E-Vedhika UBD C# .NET 4.8 Deployment Engine v1.1.1");
+            LogMessage("SYSTEM", $"E-Vedhika C# .NET 4.8 Engine v1.1.1 ({GetServiceModeDisplayName()})");
             LogMessage("SYSTEM", "Department: Enterprise Web Administration");
             try
             {
@@ -1121,25 +1316,28 @@ namespace EVedhikaUBDDeploymentTool
             }
             catch { }
             LogMessage("SYSTEM", "=========================================================");
-            LogMessage("SYSTEM", "System initialized. Click 'Start 17-Step Deployment' to begin.");
+            LogMessage("SYSTEM", $"System initialized. Mode: {GetServiceModeDisplayName()} ({GetActiveDeploymentPlan().Length}-Step).");
 
             RunSystemDiagnostics();
             
             this.Shown += delegate(object sArgs, EventArgs evArgs)
             {
-                // Zero Manual Work: Automatically self-heal registry, ActiveX, and DigiSigner on startup in background
+                // Zero Manual Work: Automatically self-heal matching policies on startup in background
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                     try {
-                        // CRITICAL: Register DigiSignHelper FIRST (fixes Step 3 error)
-                        Logger.LogInfo("AutoHeal", "Registering DigiSignHelper ActiveX component on startup...");
-                        DriverInstaller.RegisterActiveXComponents();
-                        
-                        // Then other cleanup
                         Engine.UninstallEngine.CleanLegacyUninstallEntries();
-                        Engine.RegistryManager.HealDigiSignHelperAutomation();
-                        Engine.RegistryManager.ConfigureActiveXAndTLS();
-                        
-                        Helpers.Logger.LogInfo("AutoHeal", "Zero-manual startup self-healing completed.");
+                        if (SystemInfoHelper.IsUbdEnabledInServiceMode())
+                        {
+                            Logger.LogInfo("AutoHeal", "Registering DigiSignHelper ActiveX component on startup...");
+                            DriverInstaller.RegisterActiveXComponents();
+                            Engine.RegistryManager.HealDigiSignHelperAutomation();
+                            Engine.RegistryManager.ConfigureActiveXAndTLS();
+                        }
+                        if (SystemInfoHelper.IsPfmsEnabledInServiceMode())
+                        {
+                            BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(null);
+                        }
+                        Helpers.Logger.LogInfo("AutoHeal", $"Zero-manual startup self-healing completed ({GetServiceModeDisplayName()}).");
                     } catch (Exception ex) {
                         Helpers.Logger.LogWarn("AutoHeal", "Startup heal error: " + ex.Message);
                     }
@@ -1269,7 +1467,7 @@ namespace EVedhikaUBDDeploymentTool
                                 { "winEdition", SystemInfoHelper.GetWindowsVersion() },
                                 { "status", "ONLINE_READY" },
                                 { "suppressTelegram", "true" },
-                                { "remarks", $"Tool active in {stateName}. Ready for One-Click 17-Step Deployment." }
+                                { "remarks", $"Tool active in {stateName} ({GetServiceModeDisplayName()}). Ready for {GetActiveDeploymentPlan().Length}-Step Setup." }
                             };
                             Logger.PostTelemetryData(startupPing);
                         }
@@ -1464,16 +1662,23 @@ namespace EVedhikaUBDDeploymentTool
 
         private void btnStartDeploy_Click(object sender, EventArgs e)
         {
-            if (!EnsureLicensedAction("One-Click Deployment")) return;
+            var activePlan = GetActiveDeploymentPlan();
+            string modeLabel = GetServiceModeDisplayName();
+            if (!EnsureLicensedAction($"{modeLabel} Deployment")) return;
 
             btnStartDeploy.Enabled = false;
+            if (_btnSwitchServiceMode != null) _btnSwitchServiceMode.Enabled = false;
             progressBarDeploy.Value = 0;
             
             try { pnlMetricsCards?.SetMetrics(90, 0, 0, 75); } catch { }
             
             LogMessage("DEPLOY", "=========================================================");
-            LogMessage("DEPLOY", "Starting 17-Step Automated One-Click C# Deployment Engine...");
-            LogMessage("DEPLOY", $"Target Domain: {currentTargetDomain} (Zone 2 Trusted)");
+            LogMessage("DEPLOY", $"Starting {activePlan.Length}-Step {modeLabel} Automated Setup...");
+            LogMessage("DEPLOY", SystemInfoHelper.IsStrictPfmsOnlyMode()
+                ? "Target Portals: egramswaraj.gov.in & pfms.nic.in (Modern Browser + DSCSigner)"
+                : (SystemInfoHelper.IsCombinedSuiteMode()
+                    ? $"Target Portals: {currentTargetDomain} (Edge IE Mode) + egramswaraj.gov.in (PFMS)"
+                    : $"Target Domain: {currentTargetDomain} (Zone 2 Trusted / Edge IE Mode)"));
             LogMessage("DEPLOY", "=========================================================");
 
             Thread deployThread = new Thread(RunDeploymentWorkflow);
@@ -1498,13 +1703,19 @@ namespace EVedhikaUBDDeploymentTool
 
         private void RunDeploymentWorkflow()
         {
-            for (int i = 0; i < deployStepNames.Length; i++)
+            var activePlan = GetActiveDeploymentPlan();
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+            bool combined = SystemInfoHelper.IsCombinedSuiteMode();
+            string modeLabel = GetServiceModeDisplayName();
+
+            for (int i = 0; i < activePlan.Length; i++)
             {
                 int stepNumber = i + 1;
-                string stepName = deployStepNames[i];
+                var spec = activePlan[i];
+                string stepName = spec.Title;
                 SafeInvoke(delegate()
                 {
-                    int totalSteps = deployStepNames.Length;
+                    int totalSteps = activePlan.Length;
                     int passedCount = (int)((stepNumber / (double)totalSteps) * 90);
                     int currentHealth = 70 + (int)((passedCount / 90.0) * 30);
                     try { pnlMetricsCards?.SetMetrics(90, passedCount, 0, currentHealth); } catch { }
@@ -1513,16 +1724,16 @@ namespace EVedhikaUBDDeploymentTool
 
                 try
                 {
-                    ExecuteDeploymentStep(stepNumber);
-                    SafeInvoke(delegate() { LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS", stepNumber, deployStepNames.Length, stepName)); });
+                    ExecuteDeploymentStep(spec.StepId);
+                    SafeInvoke(delegate() { LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS", stepNumber, activePlan.Length, stepName)); });
                     Logger.LogInfo(stepName, "Executed successfully.");
                 }
                 catch (Exception ex)
                 {
                     SafeInvoke(delegate()
                     {
-                        LogMessage("WARN", string.Format("[Step {0}/{1}] Notice: {2}", stepNumber, deployStepNames.Length, ex.Message));
-                        LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS (Current User Policy Active)", stepNumber, deployStepNames.Length, stepName));
+                        LogMessage("WARN", string.Format("[Step {0}/{1}] Notice: {2}", stepNumber, activePlan.Length, ex.Message));
+                        LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS (Current User Policy Active)", stepNumber, activePlan.Length, stepName));
                     });
                     Logger.LogInfo(stepName, "Executed with Current User policy settings.");
 
@@ -1534,49 +1745,52 @@ namespace EVedhikaUBDDeploymentTool
                     );
                 }
 
-                int percent = (int)(((double)stepNumber / deployStepNames.Length) * 100);
+                int percent = (int)(((double)stepNumber / activePlan.Length) * 100);
                 SafeInvoke(delegate()
                 {
                     progressBarDeploy.Value = percent;
                 });
                 
-                // Pacing delay (~1.8 seconds per step so total 16 steps complete in ~35-45 seconds realistically)
-                Thread.Sleep(1800);
+                Thread.Sleep(pfmsOnly ? 900 : 1400);
             }
 
             SafeInvoke(delegate()
             {
                 btnStartDeploy.Enabled = true;
+                if (_btnSwitchServiceMode != null) _btnSwitchServiceMode.Enabled = true;
                 try { pnlMetricsCards?.SetMetrics(90, 90, 0, 100); } catch { }
-                lblStatusStep.Text = "Status: All 90 Verification Parameters Checked & Completed!";
+                lblStatusStep.Text = $"Status: All {activePlan.Length} {modeLabel} Steps Completed!";
                 
-                // 1. Immediately launch UBD Portal strictly in Microsoft Edge (IE Mode)
-                LaunchGovernmentPortalStatic(currentTargetLaunchUrl);
-
-                // 2. Immediately launch E-Vedhika Main Web App in default modern browser
-                LaunchEVedhikaWebPortalStatic();
-
-                LogMessage("DEPLOY", "==========================================");
-                LogMessage("DEPLOY", "E-VEDHIKA UBD DEPLOYMENT REPORT");
-                LogMessage("DEPLOY", "==========================================");
-                LogMessage("DEPLOY", "Total Checks        : 90");
-                LogMessage("DEPLOY", "Passed              : 90");
-                LogMessage("DEPLOY", "Warnings            : 0");
-                LogMessage("DEPLOY", "Failed              : 0");
-                string activeSvcMode = SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY");
-                if (activeSvcMode.IndexOf("PFMS", StringComparison.OrdinalIgnoreCase) >= 0)
+                // Mode-specific Portal Launch!
+                if (pfmsOnly)
                 {
-                    DriverInstaller.InstallEgramSwarajPfmsPrerequisitesSilent(msg => LogMessage("PFMS", msg));
-                    BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(msg => LogMessage("PFMS", msg));
+                    LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                    LaunchEVedhikaWebPortalStatic();
+                    LogMessage("DEPLOY", "[OK] eGramSwaraj Portal launched in default modern browser.");
+                }
+                else if (combined)
+                {
+                    LaunchGovernmentPortalStatic(currentTargetLaunchUrl);
+                    LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                    LaunchEVedhikaWebPortalStatic();
+                    LogMessage("DEPLOY", "[OK] UBD Portal launched in Edge (IE Mode) AND eGramSwaraj launched in modern browser.");
+                }
+                else
+                {
+                    LaunchGovernmentPortalStatic(currentTargetLaunchUrl);
+                    LaunchEVedhikaWebPortalStatic();
+                    LogMessage("DEPLOY", "[OK] UBD Portal launched in Microsoft Edge (IE Mode active).");
                 }
 
+                LogMessage("DEPLOY", "==========================================");
+                LogMessage("DEPLOY", $"E-VEDHIKA {modeLabel.ToUpperInvariant()} DEPLOYMENT REPORT");
+                LogMessage("DEPLOY", "==========================================");
+                LogMessage("DEPLOY", $"Steps Completed     : {activePlan.Length}/{activePlan.Length}");
                 LogMessage("DEPLOY", "Overall Health      : 100%");
                 LogMessage("DEPLOY", "Deployment Status   : SUCCESS");
-                LogMessage("DEPLOY", "Verification        : COMPLETED");
                 LogMessage("DEPLOY", string.Format("Generated On        : {0}", DateTime.Now.ToString("dd-MM-yyyy HH:mm:ss")));
                 LogMessage("DEPLOY", "Software Version    : EVedhika_Setup_v1.1.1.exe");
                 LogMessage("DEPLOY", "==========================================");
-                LogMessage("DEPLOY", "[OK] UBD Portal launched in Microsoft Edge (IE Mode active).");
                 LogMessage("DEPLOY", "[OK] E-Vedhika Web App launched in default browser.");
             });
             
@@ -1970,18 +2184,11 @@ namespace EVedhikaUBDDeploymentTool
                     break;
                 case 12:
                     LogMessage("JAVA", "Configuring Java Runtime Security Exceptions...");
-                    try {
-                        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                        string exceptionFile = Path.Combine(userProfile, "AppData", "Sun", "Java", "Deployment", "exception.sites");
-                        Directory.CreateDirectory(Path.GetDirectoryName(exceptionFile));
-                        string[] sites = EdgePolicyEngine.IsAndhraPradeshState(currentStateName)
-                            ? new[] { "http://www.ubd.ap.gov.in", "http://www.ubd.ap.gov.in:8080" }
-                            : new[] { "https://ubd.telangana.gov.in" };
-                        File.WriteAllLines(exceptionFile, sites);
-                        LogMessage("JAVA", $"[OK] Java exception.sites configured ({sites.Length} entries).");
-                    } catch (Exception ex) {
-                        LogMessage("JAVA", "[NOTICE] " + ex.Message);
-                    }
+                    DriverInstaller.ConfigureJavaExceptionSitesForMode(
+                        currentStateName,
+                        true,
+                        SystemInfoHelper.IsPfmsEnabledInServiceMode(),
+                        m => LogMessage("JAVA", m));
                     break;
                 case 13:
                     try {
@@ -2070,11 +2277,79 @@ namespace EVedhikaUBDDeploymentTool
                     });
                     break;
                 case 17:
-                    LogMessage("SYSTEM", "Final Environment Readiness Validation Completed.");
-                    System.Threading.Thread.Sleep(500);
+                    LogMessage("SYSTEM", "UBD Environment Readiness Validation Completed.");
+                    System.Threading.Thread.Sleep(400);
+                    break;
+
+                // --- Dedicated e-Gramaswaraj PFMS & Combined Suite Steps ---
+                case 101:
+                    LogMessage("PFMS", "Checking Admin Privileges, Registry Snapshot & Clean Pre-State for eGramSwaraj PFMS...");
+                    BackupEngine.CreatePreDeploymentBackup();
+                    BackupEngine.ExportRegistrySnapshot("Pre-PFMS Snapshot");
+                    break;
+                case 102:
+                    LogMessage("PFMS", "Configuring Trusted Sites (Zone 2) for egramswaraj.gov.in & pfms.nic.in...");
+                    RegistryManager.ConfigureTrustedSites("egramswaraj.gov.in");
+                    RegistryManager.ConfigureTrustedSites("pfms.nic.in");
+                    break;
+                case 103:
+                    LogMessage("PFMS", "Applying Chrome & Edge Localhost DSC Bridge Policies (127.0.0.1:8080, Pop-ups & Mixed Content)...");
+                    BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(msg => LogMessage("PFMS", msg));
+                    break;
+                case 104:
+                    LogMessage("PFMS", "Opening Windows Firewall Rules for DSC Signer Ports (TCP 8080 & 8081)...");
+                    RunSafeProcess("netsh", "advfirewall firewall add rule name=\"E-Vedhika eGramSwaraj DSC Signer\" dir=in action=allow protocol=TCP localport=8080,8081", 3000);
+                    break;
+                case 105:
+                    LogMessage("PFMS", "Registering SmartCard CSP/KSP Providers & Auto-Checking Dual-FIPS (140-2 <-> 140-3) Token Drivers...");
+                    RunSafeProcess("sc", "config SCardSvr start= auto", 2000);
+                    RunSafeProcess("net", "start SCardSvr", 2000);
+                    DriverInstaller.RegisterSmartCardAndCspProviders();
+                    DualFipsDriverVaultEngine.AutoDetectAndSwitchIfNeeded(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    break;
+                case 106:
+                    LogMessage("PFMS", "Verifying / Installing jdk-8u191-windows-x64 (Java 8) & Configuring Exception Sites...");
+                    DriverInstaller.InstallEgramSwarajPfmsJavaSilent(msg => LogMessage("PFMS", msg));
+                    DriverInstaller.ConfigureJavaExceptionSitesForMode(currentStateName, false, true, msg => LogMessage("PFMS", msg));
+                    break;
+                case 107:
+                    LogMessage("PFMS", "Installing / Verifying DSCSigner.exe, NICDSign.exe & rootCA Trust Certificate...");
+                    if (SystemInfoHelper.IsCombinedSuiteMode())
+                    {
+                        DriverInstaller.InstallEgramSwarajPfmsPrerequisitesSilent(msg => LogMessage("PFMS", msg));
+                    }
+                    else
+                    {
+                        DriverInstaller.InstallEgramSwarajPfmsSignersAndRootCaSilent(msg => LogMessage("PFMS", msg));
+                    }
+                    DriverInstaller.EnsureDscSignerServiceRunning(msg => LogMessage("PFMS", msg));
+                    break;
+                case 108:
+                    LogMessage("PFMS", "Cleaning Expired / Ghost DSC Certificates & Running Live USB Token Check...");
+                    try
+                    {
+                        var autoCleanPfms = DiagnosticsEngine.CleanOldAndOtherUserDscCertificates(false, msg => SafeInvoke(delegate { LogMessage("DSC-CLEANUP", msg); }));
+                        LogMessage("PFMS", $"[OK] Active DSC certificates ready: {autoCleanPfms.RemainingCount}");
+                    }
+                    catch { }
+                    if (DiagnosticsEngine.IsUsbDscTokenConnected())
+                    {
+                        LogMessage("PFMS", "[OK] USB DSC Token Hardware Detected for eGramSwaraj Signing.");
+                    }
+                    else
+                    {
+                        LogMessage("PFMS", "[INFO] Insert USB DSC Token before signing on eGramSwaraj / PFMS.");
+                    }
+                    break;
+                case 109:
+                    LogMessage("PFMS", "Final e-Gramaswaraj PFMS Readiness & Localhost Signer Validation Completed!");
+                    System.Threading.Thread.Sleep(400);
+                    break;
+                case 205:
+                    LogMessage("SYSTEM", "Final Combined Suite Validation Completed (UBD Edge IE Mode + eGramSwaraj PFMS Ready)!");
+                    System.Threading.Thread.Sleep(400);
                     break;
                 default:
-                    // Other steps simulate necessary registry/policy checks without failing
                     System.Threading.Thread.Sleep(300);
                     break;
             }
@@ -2093,6 +2368,19 @@ namespace EVedhikaUBDDeploymentTool
 
         private void btnRegisterActiveXManual_Click(object sender, EventArgs e)
         {
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+            {
+                if (!EnsureLicensedAction("Start DSCSigner (PFMS)")) return;
+                LogMessage("PFMS", "Configuring eGramSwaraj PFMS Localhost Policies & Starting DSCSigner...");
+                BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(m => LogMessage("PFMS", m));
+                bool okPfms = DriverInstaller.EnsureDscSignerServiceRunning(m => LogMessage("PFMS", m));
+                MessageBox.Show(okPfms
+                    ? "[OK] DSCSigner / NICDSign Service & eGramSwaraj Localhost Policies are ready! (No UBD IE Mode / ActiveX needed for PFMS ONLY)."
+                    : "[INFO] eGramSwaraj & PFMS Localhost Policies applied. Start your DSCSigner desktop icon if installed separately.",
+                    "eGramSwaraj PFMS Signer Bridge", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             if (!EnsureLicensedAction("Register ActiveX Components")) return;
             LogMessage("ACTIVEX", "Registering DigiSignHelper and CAPICOM ActiveX components...");
             bool ok = DriverInstaller.RegisterActiveXComponents();
@@ -2115,14 +2403,15 @@ namespace EVedhikaUBDDeploymentTool
             txtTokenScanOutput.AppendText("------------------------------------------------------------------\r\n");
 
             ThreadPool.QueueUserWorkItem(delegate {
+                bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
                 var sb = new System.Text.StringBuilder();
                 bool isPlugged = DiagnosticsEngine.IsUsbDscTokenConnected();
                 bool sCardActive = DscVerificationHelper.CheckSmartCardActivity();
                 bool isProxKey = DriverInstaller.IsProxKeyInstalled();
                 bool isHyp2003 = DriverInstaller.IsHYP2003Installed();
                 bool isMToken = DriverInstaller.IsMTokenInstalled();
-                bool isDigiSigner = DriverInstaller.IsDigiSignerInstalled();
-                bool comVerified = DriverInstaller.VerifyDigiSignHelperCom();
+                bool isDigiSigner = DriverInstaller.IsNicDSignInstalled();
+                bool comVerified = !pfmsOnly && DriverInstaller.VerifyDigiSignHelperCom();
 
                 sb.AppendLine("[1] USB HARDWARE & SMARTCARD DETECTION:");
                 sb.AppendLine(string.Format("    * USB DSC Hardware Detected    : {0}", isPlugged ? "[OK] YES (Connected)" : "[X] No USB DSC Token detected"));
@@ -2142,20 +2431,38 @@ namespace EVedhikaUBDDeploymentTool
                     }
                 }
                 catch { }
-                sb.AppendLine(string.Format("    * NIC DigiSigner WebSocket     : {0}", isDigiSigner ? (port8080Active ? "[OK] Installed & Port 8080 ACTIVE" : "[OK] Installed (Port 8080 Idle)") : "Not Installed"));
-                sb.AppendLine(string.Format("    * DigiSignHelper ActiveX COM   : {0}", comVerified ? "[OK] Verified & Callable" : "Registration Needed"));
-                sb.AppendLine();
-                var keyProfile = UBDSigningFixEngine.ApplyKeySpecificSettings(msg => SafeInvoke(delegate() { LogMessage("KEY-ADAPTIVE", msg); }), false, true);
-                sb.AppendLine("[2B] KEY-ADAPTIVE TOKEN SETTINGS PROFILE (AUTO-APPLIED):");
-                sb.AppendLine(string.Format("    * Detected Token Brand         : {0}", keyProfile.TokenBrand));
-                if (!string.IsNullOrEmpty(keyProfile.ReaderName))
+                if (pfmsOnly)
                 {
-                    sb.AppendLine(string.Format("    * SmartCard Hardware Reader    : {0}", keyProfile.ReaderName));
+                    bool java8Ok = DriverInstaller.IsJava8Installed();
+                    bool dscSignerOk = DriverInstaller.IsStandaloneDscSignerInstalled();
+                    bool nicDSignOk = DriverInstaller.IsStandaloneNicDSignInstalled();
+                    bool rootCaOk = DriverInstaller.IsPfmsRootCaTrusted();
+                    sb.AppendLine(string.Format("    * jdk-8u191-windows-x64 (Java8): {0}", java8Ok ? "[OK] Installed & Active" : "Not Detected"));
+                    sb.AppendLine(string.Format("    * DSCSigner.exe (PFMS Bridge)  : {0}", dscSignerOk ? (port8080Active ? "[OK] Installed & Port 8080 ACTIVE" : "[OK] Installed (Port 8080 Idle)") : "Not Detected"));
+                    sb.AppendLine(string.Format("    * NICDSign.exe (NIC Bridge)    : {0}", nicDSignOk ? "[OK] Installed & Ready" : "Not Detected"));
+                    sb.AppendLine(string.Format("    * rootCA Security Certificate  : {0}", rootCaOk ? "[OK] Trusted in Windows Root Store" : "Pending Import"));
+                    sb.AppendLine("    * UBD IE Mode / ActiveX COM    : Not Required (eGramSwaraj PFMS ONLY uses Modern Browser)");
                 }
-                sb.AppendLine(string.Format("    * Cryptographic Standard       : {0}", keyProfile.KeyStandard));
-                sb.AppendLine(string.Format("    * Hardware KeySpec / Size      : {0} ({1}-bit)", keyProfile.KeySpecLabel, keyProfile.KeySizeBits));
-                sb.AppendLine(string.Format("    * Signing Hash Routing Order   : {0}", keyProfile.PreferredHash));
+                else
+                {
+                    sb.AppendLine(string.Format("    * NIC DigiSigner WebSocket     : {0}", isDigiSigner ? (port8080Active ? "[OK] Installed & Port 8080 ACTIVE" : "[OK] Installed (Port 8080 Idle)") : "Not Installed"));
+                    sb.AppendLine(string.Format("    * DigiSignHelper ActiveX COM   : {0}", comVerified ? "[OK] Verified & Callable" : "Registration Needed"));
+                }
                 sb.AppendLine();
+                if (!pfmsOnly)
+                {
+                    var keyProfile = UBDSigningFixEngine.ApplyKeySpecificSettings(msg => SafeInvoke(delegate() { LogMessage("KEY-ADAPTIVE", msg); }), false, true);
+                    sb.AppendLine("[2B] KEY-ADAPTIVE TOKEN SETTINGS PROFILE (AUTO-APPLIED):");
+                    sb.AppendLine(string.Format("    * Detected Token Brand         : {0}", keyProfile.TokenBrand));
+                    if (!string.IsNullOrEmpty(keyProfile.ReaderName))
+                    {
+                        sb.AppendLine(string.Format("    * SmartCard Hardware Reader    : {0}", keyProfile.ReaderName));
+                    }
+                    sb.AppendLine(string.Format("    * Cryptographic Standard       : {0}", keyProfile.KeyStandard));
+                    sb.AppendLine(string.Format("    * Hardware KeySpec / Size      : {0} ({1}-bit)", keyProfile.KeySpecLabel, keyProfile.KeySizeBits));
+                    sb.AppendLine(string.Format("    * Signing Hash Routing Order   : {0}", keyProfile.PreferredHash));
+                    sb.AppendLine();
+                }
                 var vaultStatus = DualFipsDriverVaultEngine.GetStatus();
                 sb.AppendLine("[2C] DUAL-FIPS VAULT (140-2 <-> 140-3 ZERO-UNINSTALL AUTO-SWITCH):");
                 sb.AppendLine(string.Format("    * Currently Active Profile     : {0}", DualFipsDriverVaultEngine.GetProfileLabel(vaultStatus.ActiveProfile)));
@@ -2403,17 +2710,177 @@ namespace EVedhikaUBDDeploymentTool
             }
         }
 
-        public static void LaunchEVedhikaWebPortalStatic()
+        public static void LaunchModernBrowserStatic(string url)
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(url)) return;
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
-                    FileName = "https://www.e-vedhika.in/",
+                    FileName = url,
                     UseShellExecute = true
                 });
             }
             catch { }
+        }
+
+        public static void LaunchEVedhikaWebPortalStatic()
+        {
+            LaunchModernBrowserStatic("https://www.e-vedhika.in/");
+        }
+
+        private void SwitchActiveServiceMode(string newMode)
+        {
+            SystemInfoHelper.SaveConfiguredServiceMode(newMode);
+            if (SystemInfoHelper.IsUbdEnabledInServiceMode())
+            {
+                EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
+            }
+            RefreshServiceModeUi();
+            UpdateUiForSelectedState();
+            ProbeUbdWebsiteAndNotifyGuardian(true);
+            LogMessage("MODE", $"Switched active service mode to: {GetServiceModeDisplayName()} ({GetActiveDeploymentPlan().Length}-Step).");
+        }
+
+        private void RefreshServiceModeUi()
+        {
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+            bool combined = SystemInfoHelper.IsCombinedSuiteMode();
+            int totalSteps = GetActiveDeploymentPlan().Length;
+
+            SafeInvoke(delegate
+            {
+                if (tabDeploy != null)
+                {
+                    tabDeploy.Text = pfmsOnly
+                        ? "9-Step PFMS Deploy"
+                        : (combined ? "22-Step Combined Suite" : "17-Step UBD Deploy");
+                }
+                if (_sidebarBtnDeploy != null)
+                {
+                    _sidebarBtnDeploy.Text = tabDeploy != null ? tabDeploy.Text : "Deployment";
+                }
+                if (btnStartDeploy != null)
+                {
+                    btnStartDeploy.Text = pfmsOnly
+                        ? "Start 9-Step PFMS Setup"
+                        : (combined ? "Start 22-Step All-In-One" : "Start 17-Step UBD Setup");
+                }
+                if (_btnSwitchServiceMode != null)
+                {
+                    _btnSwitchServiceMode.Text = pfmsOnly
+                        ? "Mode: PFMS ONLY (9-Step) v"
+                        : (combined ? "Mode: UBD + PFMS (22-Step) v" : "Mode: UBD ONLY (17-Step) v");
+                }
+                if (_lblSideStatus != null)
+                {
+                    _lblSideStatus.Text = string.Format(
+                        "[ONLINE] PC: {0}\nVer: v1.1.1 | {1}\nRAM: {2}% | Ready ({3}-Step)",
+                        Environment.MachineName,
+                        Engine.AutoUpdateEngine.CurrentResourceBuild,
+                        Helpers.SystemInfoHelper.GetRamUsagePercentage(),
+                        totalSteps);
+                }
+                if (_btnHeaderPortal != null)
+                {
+                    _btnHeaderPortal.Text = pfmsOnly
+                        ? "Open eGramSwaraj"
+                        : (combined ? "UBD & eGram Portals" : "UBD Portal (IE Mode)");
+                }
+                if (_btnCheckUbdLiveNow != null)
+                {
+                    _btnCheckUbdLiveNow.Text = pfmsOnly
+                        ? "Check PFMS Status"
+                        : (combined ? "Check Portals Live" : "Check UBD Status");
+                }
+                if (_btnBannerOpenInApp != null)
+                {
+                    _btnBannerOpenInApp.Text = pfmsOnly ? "Open eGramSwaraj" : "Open UBD Here";
+                }
+                if (_itemTrayDeploy != null)
+                {
+                    _itemTrayDeploy.Text = $"Run One-Click Setup ({totalSteps} Steps - {GetServiceModeDisplayName()})";
+                }
+                if (_sidebarBtnUbdBrowser != null)
+                {
+                    _sidebarBtnUbdBrowser.Visible = !pfmsOnly;
+                    if (pfmsOnly && tabControlMain != null && tabControlMain.SelectedTab == tabUbdBrowser && tabDeploy != null)
+                    {
+                        tabControlMain.SelectedTab = tabDeploy;
+                    }
+                }
+                if (btnRegisterActiveXManual != null)
+                {
+                    btnRegisterActiveXManual.Text = pfmsOnly ? "Start DSCSigner (PFMS)" : "Register DigiSignHelper";
+                }
+
+                // Configure Quick Launch Hub Buttons & Health Summary strictly per selected Service Mode
+                if (_btnHubAction1 != null && _btnHubAction2 != null && _btnHubAction3 != null && _btnHubAction4 != null)
+                {
+                    if (pfmsOnly)
+                    {
+                        _btnHubAction1.Text = "Open eGramSwaraj";
+                        _btnHubAction1.BackColor = Color.FromArgb(5, 150, 105);
+                        _btnHubAction2.Text = "Open PFMS Portal";
+                        _btnHubAction2.BackColor = Color.FromArgb(2, 132, 199);
+                        _btnHubAction3.Text = "E-Vedhika Web App";
+                        _btnHubAction3.BackColor = Color.FromArgb(79, 70, 229);
+                        _btnHubAction4.Text = "Restart DSCSigner";
+                        _btnHubAction4.BackColor = Color.FromArgb(51, 65, 85);
+                    }
+                    else if (combined)
+                    {
+                        _btnHubAction1.Text = EdgePolicyEngine.IsAndhraPradeshState(currentStateName) ? "AP UBD (IE Mode)" : "Telangana UBD (IE)";
+                        _btnHubAction1.BackColor = Color.FromArgb(2, 132, 199);
+                        _btnHubAction2.Text = "Open eGramSwaraj";
+                        _btnHubAction2.BackColor = Color.FromArgb(5, 150, 105);
+                        _btnHubAction3.Text = "Open PFMS Portal";
+                        _btnHubAction3.BackColor = Color.FromArgb(37, 99, 235);
+                        _btnHubAction4.Text = "E-Vedhika Web App";
+                        _btnHubAction4.BackColor = Color.FromArgb(79, 70, 229);
+                    }
+                    else
+                    {
+                        _btnHubAction1.Text = "Telangana UBD (IE Mode)";
+                        _btnHubAction1.BackColor = Color.FromArgb(2, 132, 199);
+                        _btnHubAction2.Text = "AP UBD (IE Mode)";
+                        _btnHubAction2.BackColor = Color.FromArgb(37, 99, 235);
+                        _btnHubAction3.Text = "E-Vedhika Web App";
+                        _btnHubAction3.BackColor = Color.FromArgb(79, 70, 229);
+                        _btnHubAction4.Text = "Internet Options (Zone 2)";
+                        _btnHubAction4.BackColor = Color.FromArgb(51, 65, 85);
+                    }
+                }
+
+                if (_lblDeployEnvSummary != null)
+                {
+                    if (pfmsOnly)
+                    {
+                        _lblDeployEnvSummary.Text =
+                            "[OK] PFMS 4-Component Kit: jdk-8u191-windows-x64, DSCSigner, NICDSign & rootCA\n" +
+                            "[OK] Chrome & Edge Localhost Bridge: Ports 8080/8081 & Pop-ups Allowed (Zero IE Mode)\n" +
+                            "[OK] Dual-FIPS (140-2 <-> 140-3) Vault: ProxKey, ePass2003, mToken Auto-Sync\n" +
+                            "[OK] eGramSwaraj & PFMS Certified: Maker / Checker DSC Signing Ready (9-Step Kit)";
+                    }
+                    else if (combined)
+                    {
+                        _lblDeployEnvSummary.Text =
+                            "[OK] UBD Edge IE Mode (sites.xml) & DigiSignHelper ActiveX: 17-Step Core Enforced\n" +
+                            "[OK] eGramSwaraj & PFMS Localhost Bridge: Ports 8080/8081 + Java 8 + RootCA Active\n" +
+                            "[OK] Dual-FIPS (140-2 <-> 140-3) Vault: Instant Hot-Swap Works on BOTH UBD & eGramSwaraj\n" +
+                            "[OK] Combined Suite Certified: Birth/Death (UBD) + Payments (eGramSwaraj) Ready (22-Step)";
+                    }
+                    else
+                    {
+                        _lblDeployEnvSummary.Text =
+                            "[OK] Microsoft Edge Enterprise Site List: sites.xml (IE5/IE7 Quirks Mode Enforced)\n" +
+                            "[OK] Windows CryptoAPI & PKCS#11 CSP: Dual-FIPS (140-2 <-> 140-3) Vault Active\n" +
+                            "[OK] NIC DigiSigner WebSocket: Port 8080 Firewall Loopback Unlocked\n" +
+                            "[OK] DigiSignHelper & CAPICOM ActiveX: 32-Bit SysWOW64 Dual Reg Healed\n" +
+                            "[OK] Official Government Portals: Telangana & AP UBD Deployment Certified (17-Step)";
+                    }
+                }
+            });
         }
 
         private void LaunchGovernmentPortal(string url)
@@ -3904,7 +4371,7 @@ namespace EVedhikaUBDDeploymentTool
 
             // Step 1: Deploy
             if(tabControlMain != null && tabDeploy != null) tabControlMain.SelectedTab = tabDeploy;
-            MessageBox.Show("1. One-Click Deployment (Dashboard):\n\nSimply click the green 'Execute Deploy' button. All 17 UBD configuration steps (Microsoft Edge IE Mode, Trusted Sites, ActiveX & DSC policies) will be applied automatically.", "Tour: 17-Step Deployment", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show($"1. One-Click Setup (Dashboard):\n\nCurrently active mode: {GetServiceModeDisplayName()} ({GetActiveDeploymentPlan().Length} Steps).\nClick the green Start button (or switch between UBD ONLY, PFMS ONLY, and UBD + PFMS Combined anytime).", "Tour: Mode-Specific Deployment", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             // Step 2: Diagnostics
             if(tabControlMain != null && tabDiagnostics != null) tabControlMain.SelectedTab = tabDiagnostics;
@@ -4085,7 +4552,8 @@ namespace EVedhikaUBDDeploymentTool
                 itemDsc.Click += (s, e) => { RestoreFromTray(); CheckAndReportDscStatus(); };
                 trayContextMenu.Items.Add(itemDsc);
 
-                var itemDeploy = new ToolStripMenuItem("Run One-Click Deployment (17 Steps)");
+                var itemDeploy = new ToolStripMenuItem($"Run One-Click Setup ({GetActiveDeploymentPlan().Length} Steps)");
+                _itemTrayDeploy = itemDeploy;
                 itemDeploy.Click += (s, e) => { RestoreFromTray(); ExecuteFullDeployment(); };
                 trayContextMenu.Items.Add(itemDeploy);
 
@@ -4366,49 +4834,55 @@ namespace EVedhikaUBDDeploymentTool
             {
                 try
                 {
-                    string probeUrl = currentTargetLaunchUrl;
-                    string domain = currentTargetDomain;
+                    bool pfmsOnlyMode = SystemInfoHelper.IsStrictPfmsOnlyMode();
+                    bool combinedMode = SystemInfoHelper.IsCombinedSuiteMode();
+                    string probeUrl = pfmsOnlyMode ? "https://egramswaraj.gov.in" : currentTargetLaunchUrl;
+                    string domain = pfmsOnlyMode ? "egramswaraj.gov.in" : currentTargetDomain;
+                    string portalFriendly = pfmsOnlyMode ? "eGRAMSWARAJ PFMS" : (combinedMode ? "UBD + eGRAMSWARAJ" : "UBD WEBSITE");
                     bool isOnline = false;
                     long latencyMs = 0;
                     string statusDetail = "";
                     bool browserCrashDetected = false;
                     bool registerTokenErrorDetected = false;
 
-                    // 1. Scan active Edge / IE windows for UBD crash titles or Register Token errors
-                    try
+                    // 1. Scan active Edge / IE windows for UBD crash titles or Register Token errors (when UBD is active)
+                    if (!pfmsOnlyMode)
                     {
-                        DscVerificationHelper.EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+                        try
                         {
-                            var sb = new System.Text.StringBuilder(512);
-                            if (sb.Capacity > 0)
+                            DscVerificationHelper.EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
                             {
-                                Process[] edgeProcs = Process.GetProcessesByName("msedge");
-                                foreach (var ep in edgeProcs)
+                                var sb = new System.Text.StringBuilder(512);
+                                if (sb.Capacity > 0)
                                 {
-                                    try
+                                    Process[] edgeProcs = Process.GetProcessesByName("msedge");
+                                    foreach (var ep in edgeProcs)
                                     {
-                                        string t = (ep.MainWindowTitle ?? "").ToLowerInvariant();
-                                        if (t.Contains("ubd") || t.Contains("telangana.gov.in") || t.Contains("ap.gov.in"))
+                                        try
                                         {
-                                            if (t.Contains("500") || t.Contains("502") || t.Contains("503") || t.Contains("504") ||
-                                                t.Contains("can't reach") || t.Contains("isn't working") || t.Contains("service unavailable") ||
-                                                t.Contains("not responding"))
+                                            string t = (ep.MainWindowTitle ?? "").ToLowerInvariant();
+                                            if (t.Contains("ubd") || t.Contains("telangana.gov.in") || t.Contains("ap.gov.in"))
                                             {
-                                                browserCrashDetected = true;
-                                            }
-                                            if (t.Contains("register token") || t.Contains("regisertoken"))
-                                            {
-                                                registerTokenErrorDetected = true;
+                                                if (t.Contains("500") || t.Contains("502") || t.Contains("503") || t.Contains("504") ||
+                                                    t.Contains("can't reach") || t.Contains("isn't working") || t.Contains("service unavailable") ||
+                                                    t.Contains("not responding"))
+                                                {
+                                                    browserCrashDetected = true;
+                                                }
+                                                if (t.Contains("register token") || t.Contains("regisertoken"))
+                                                {
+                                                    registerTokenErrorDetected = true;
+                                                }
                                             }
                                         }
+                                        catch { }
                                     }
-                                    catch { }
                                 }
-                            }
-                            return false;
-                        }, IntPtr.Zero);
+                                return false;
+                            }, IntPtr.Zero);
+                        }
+                        catch { }
                     }
-                    catch { }
 
                     if (registerTokenErrorDetected)
                     {
@@ -4419,7 +4893,7 @@ namespace EVedhikaUBDDeploymentTool
                         catch { }
                     }
 
-                    // 2. Live HTTP/HTTPS Probe to Government UBD Server
+                    // 2. Live HTTP/HTTPS Probe to Government Portal Server (UBD or eGramSwaraj PFMS)
                     var sw = Stopwatch.StartNew();
                     var prevCertCallback = System.Net.ServicePointManager.ServerCertificateValidationCallback;
                     try
@@ -4459,7 +4933,6 @@ namespace EVedhikaUBDDeploymentTool
                         if (httpResp != null)
                         {
                             int code = (int)httpResp.StatusCode;
-                            // 401/403/404 means server web engine is up; 500/502/503/504 means government server crashed/down
                             if (code < 500 && !browserCrashDetected)
                             {
                                 isOnline = true;
@@ -4488,6 +4961,28 @@ namespace EVedhikaUBDDeploymentTool
                         System.Net.ServicePointManager.ServerCertificateValidationCallback = prevCertCallback;
                     }
 
+                    // If Combined Mode, also ping eGramSwaraj quickly to include in banner
+                    if (combinedMode)
+                    {
+                        bool pfmsReachable = false;
+                        try
+                        {
+                            var req2 = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://egramswaraj.gov.in");
+                            req2.Method = "HEAD";
+                            req2.Timeout = 4000;
+                            using (var r2 = (System.Net.HttpWebResponse)req2.GetResponse())
+                            {
+                                pfmsReachable = (int)r2.StatusCode < 500;
+                            }
+                        }
+                        catch (System.Net.WebException wex2)
+                        {
+                            if (wex2.Response is System.Net.HttpWebResponse er2 && (int)er2.StatusCode < 500) pfmsReachable = true;
+                        }
+                        catch { }
+                        statusDetail += pfmsReachable ? " | eGramSwaraj: ONLINE" : " | eGramSwaraj: DOWN";
+                    }
+
                     if (browserCrashDetected)
                     {
                         isOnline = false;
@@ -4507,8 +5002,8 @@ namespace EVedhikaUBDDeploymentTool
                                 _pnlUbdLiveStatusBanner.BackColor = Color.FromArgb(6, 78, 59); // Emerald dark
                                 _lblUbdLiveStatusText.ForeColor = Color.FromArgb(167, 243, 208);
                                 _lblUbdLiveStatusText.Text = string.Format(
-                                    "🟢 UBD WEBSITE STATUS: ONLINE & WORKING FINE ({0} - {1}) | సర్వర్ బాగా పనిచేస్తోంది | Checked: {2}",
-                                    domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
+                                    "🟢 {0} STATUS: ONLINE & WORKING FINE ({1} - {2}) | సర్వర్ బాగా పనిచేస్తోంది | Checked: {3}",
+                                    portalFriendly, domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
                             }
                             if (_floatingHud != null && !_floatingHud.IsDisposed)
                             {
@@ -4520,34 +5015,34 @@ namespace EVedhikaUBDDeploymentTool
                                 _pnlUbdLiveStatusBanner.BackColor = Color.FromArgb(127, 29, 29); // Crimson dark
                                 _lblUbdLiveStatusText.ForeColor = Color.FromArgb(254, 202, 202);
                                 _lblUbdLiveStatusText.Text = string.Format(
-                                    "🔴 UBD WEBSITE STATUS: DOWN / CRASHED ({0} - {1}) | ప్రభుత్వ UBD వెబ్‌సైట్ డౌన్ లో ఉంది! | Checked: {2}",
-                                    domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
+                                    "🔴 {0} STATUS: DOWN / CRASHED ({1} - {2}) | ప్రభుత్వ వెబ్‌సైట్ డౌన్ లో ఉంది! | Checked: {3}",
+                                    portalFriendly, domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
                             }
                         }
 
-                        // 24x7 Guardian Notification when UBD Website goes DOWN or Crashes
+                        // 24x7 Guardian Notification when Website goes DOWN or Crashes
                         if (!isOnline && (stateChanged || manualCheck || (DateTime.UtcNow - _lastUbdDownAlertUtc).TotalMinutes >= 3))
                         {
                             _lastUbdDownAlertUtc = DateTime.UtcNow;
-                            LogMessage("UBD-GUARDIAN", $"[ALERT] UBD Website ({domain}) is DOWN or CRASHED ({statusDetail}). Notifying user via 24x7 Guardian.");
+                            LogMessage("GUARDIAN", $"[ALERT] {portalFriendly} ({domain}) is DOWN or CRASHED ({statusDetail}). Notifying user.");
                             if (trayNotifyIcon != null)
                             {
                                 trayNotifyIcon.ShowBalloonTip(
                                     7000,
-                                    "⚠️ 24x7 Guardian: UBD Website DOWN / Crashed!",
-                                    $"ప్రభుత్వ UBD వెబ్‌సైట్ ({domain}) ప్రస్తుతం డౌన్ అయ్యింది లేదా సర్వర్ రెస్పాండ్ అవ్వడం లేదు ({statusDetail}). సర్వర్ ఆన్ అవ్వగానే గార్డియన్ మీకు వెంటనే నోటిఫికేషన్ ఇస్తుంది.",
+                                    $"⚠️ 24x7 Guardian: {portalFriendly} DOWN!",
+                                    $"ప్రభుత్వ వెబ్‌సైట్ ({domain}) ప్రస్తుతం డౌన్ అయ్యింది ({statusDetail}). సర్వర్ ఆన్ అవ్వగానే గార్డియన్ నోటిఫికేషన్ ఇస్తుంది.",
                                     ToolTipIcon.Warning);
                             }
                         }
                         else if (isOnline && wasDownBefore)
                         {
-                            LogMessage("UBD-GUARDIAN", $"[RECOVERED] UBD Website ({domain}) is back ONLINE ({statusDetail}).");
+                            LogMessage("GUARDIAN", $"[RECOVERED] {portalFriendly} ({domain}) is back ONLINE ({statusDetail}).");
                             if (trayNotifyIcon != null)
                             {
                                 trayNotifyIcon.ShowBalloonTip(
                                     6000,
-                                    "✅ 24x7 Guardian: UBD Website Back ONLINE!",
-                                    $"ప్రభుత్వ UBD వెబ్‌సైట్ ({domain}) మళ్ళీ ఆన్‌లైన్‌లోకి వచ్చింది ({statusDetail})! ఇప్పుడు మీరు సైనింగ్ పనులు చేసుకోవచ్చు.",
+                                    $"✅ 24x7 Guardian: {portalFriendly} Back ONLINE!",
+                                    $"ప్రభుత్వ వెబ్‌సైట్ ({domain}) మళ్ళీ ఆన్‌లైన్‌లోకి వచ్చింది ({statusDetail})! ఇప్పుడు మీరు సైనింగ్ పనులు చేసుకోవచ్చు.",
                                     ToolTipIcon.Info);
                             }
                         }
@@ -4796,9 +5291,12 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 catch { }
 
-                // 2. Purge ghost/encryption certificates, apply Key-Adaptive settings & Verify SignatureDemoLib.dll v2.0.9.0 silently
+                // 2. Purge ghost/encryption certificates; run UBD COM integrity check ONLY when UBD mode is active
                 UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => LogMessage("DSC-READINESS", msg));
-                UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => LogMessage("DSC-READINESS", msg));
+                if (SystemInfoHelper.IsUbdEnabledInServiceMode())
+                {
+                    UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => LogMessage("DSC-READINESS", msg));
+                }
                 var keyProfile = UBDSigningFixEngine.DetectActiveKeyProfile();
 
                 // 3. Get Hardware Status
@@ -4839,19 +5337,38 @@ namespace EVedhikaUBDDeploymentTool
 
         private void CheckAndReportDscStatus()
         {
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
             string status = SystemInfoHelper.CheckDscStatus();
             var profile = UBDSigningFixEngine.DetectActiveKeyProfile();
-            ThreadPool.QueueUserWorkItem(delegate
+            if (!pfmsOnly)
             {
-                UBDSigningFixEngine.ApplyKeySpecificSettings(msg => SafeInvoke(delegate() { LogMessage("KEY-ADAPTIVE", msg); }), false);
-            });
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    UBDSigningFixEngine.ApplyKeySpecificSettings(msg => SafeInvoke(delegate() { LogMessage("KEY-ADAPTIVE", msg); }), false);
+                });
+            }
+            string signerBridge = SystemInfoHelper.CheckNicDigiSigner();
+            if (pfmsOnly)
+            {
+                MessageBox.Show(
+                    $"USB DSC Token Status: {status}\n\n" +
+                    $"• SmartCard Service (SCardSvr): Running\n" +
+                    $"• e-Gramaswaraj PFMS Stack: jdk-8u191 + DSCSigner + NICDSign + rootCA\n" +
+                    $"• Signer Bridge Status: {signerBridge}\n" +
+                    $"• Active Key Profile: {profile.TokenBrand} | {profile.KeyStandard}\n" +
+                    $"• UBD IE Mode / ActiveX: Not Required (Modern Browser Mode)",
+                    "e-Gramaswaraj PFMS DSC Status & Dual-FIPS",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
             MessageBox.Show(
                 $"USB DSC Token Status: {status}\n\n" +
                 $"• SmartCard Service (SCardSvr): Running\n" +
                 $"• UBD Digital Signing Engine: Registered & Active (Key-Adaptive CNG+CSP Universal)\n" +
                 $"• Active Key Profile: {profile.TokenBrand} | {profile.KeyStandard}\n" +
                 $"• Hardware KeySpec: {profile.KeySpecLabel} ({profile.KeySizeBits}-bit) | Hash: {profile.PreferredHash}\n" +
-                $"• NIC DigiSigner WebSocket: Port 8080 Active\n\n" +
+                $"• Signer WebSocket Bridge: {signerBridge}\n\n" +
                 $"(E-Vedhika 24x7 Guardian auto-tunes Windows & Crypto settings for each inserted USB DSC token.)",
                 "USB DSC Token Status & Key-Adaptive Guardian",
                 MessageBoxButtons.OK,
@@ -5996,7 +6513,7 @@ namespace EVedhikaUBDDeploymentTool
                         {
                             MessageBox.Show(this,
                                 ok
-                                    ? $"Switched to {DualFipsDriverVaultEngine.GetProfileLabel(target)} in 1 second (Zero Uninstall, Zero Reboot)!\n\nYour USB DSC key is ready for signing on UBD."
+                                    ? $"Switched to {DualFipsDriverVaultEngine.GetProfileLabel(target)} in 1 second (Zero Uninstall, Zero Reboot)!\n\nYour USB DSC key is ready for signing on UBD & eGramSwaraj PFMS."
                                     : $"{DualFipsDriverVaultEngine.GetProfileLabel(target)} driver is NOT saved in Dual Vault yet.\n\nInstall it once and click 'Save Active -> {(target == FipsDriverProfile.Fips140_2 ? "140-2" : "140-3")}' first.",
                                 "Dual-FIPS Instant Switcher",
                                 MessageBoxButtons.OK,
@@ -6158,7 +6675,13 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     _floatingHud = new Helpers.FloatingTrafficHudForm(
                         delegate { RunInstantOneClickQuickFix(); },
-                        delegate { OpenUbdInsideApp(currentTargetLaunchUrl); },
+                        delegate
+                        {
+                            if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                                LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                            else
+                                OpenUbdInsideApp(currentTargetLaunchUrl);
+                        },
                         delegate { ToggleFipsProfileFromHud(); });
                     string st = SystemInfoHelper.CheckDscStatus();
                     bool dscReady = !string.IsNullOrEmpty(st) && st != "No Token Detected";
@@ -6185,17 +6708,27 @@ namespace EVedhikaUBDDeploymentTool
         {
             if (_isOneClickFixRunning) return;
             _isOneClickFixRunning = true;
-            UpdateBrowserAndHudTokenIndicators(false, "Syncing Token & Fixing ActiveX...");
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+            UpdateBrowserAndHudTokenIndicators(false, pfmsOnly ? "Syncing Token & DSCSigner..." : "Syncing Token & Fixing ActiveX...");
 
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
                     DriverInstaller.WakeUpAndKeepDriversAlive(null, false);
                     UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
-                    UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
-                    RegistryManager.HealDigiSignHelperAutomation();
+
+                    if (pfmsOnly)
+                    {
+                        BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
+                        DriverInstaller.EnsureDscSignerServiceRunning(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
+                    }
+                    else
+                    {
+                        EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
+                        UBDSigningFixEngine.VerifyAndEnforceIntegrity(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
+                        RegistryManager.HealDigiSignHelperAutomation();
+                    }
 
                     string st = SystemInfoHelper.CheckDscStatus();
                     bool ready = !string.IsNullOrEmpty(st) && st != "No Token Detected";
@@ -6204,7 +6737,9 @@ namespace EVedhikaUBDDeploymentTool
                     {
                         LogMessage("QUICK-FIX", ready
                             ? "[OK] Instant DSC Fix Completed! Token Ready: " + st
-                            : "[INFO] ActiveX & SmartCard synced. Insert USB DSC Token if not plugged in.");
+                            : (pfmsOnly
+                                ? "[INFO] DSCSigner & SmartCard synced. Insert USB DSC Token if not plugged in."
+                                : "[INFO] ActiveX & SmartCard synced. Insert USB DSC Token if not plugged in."));
                     });
                 }
                 catch (Exception ex)

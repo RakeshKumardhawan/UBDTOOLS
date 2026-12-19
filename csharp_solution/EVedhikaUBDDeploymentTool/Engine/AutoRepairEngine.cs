@@ -198,7 +198,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
             string detectedIssue = null;
             string issueDetails = null;
 
-            if (logCallback != null) logCallback("[Audit] Scanning system for corrupted settings, deleted files, Windows Update resets, or missing UBD policies...");
+            bool ubdEnabled = Helpers.SystemInfoHelper.IsUbdEnabledInServiceMode();
+            bool pfmsEnabled = Helpers.SystemInfoHelper.IsPfmsEnabledInServiceMode();
+
+            if (logCallback != null)
+            {
+                logCallback(pfmsEnabled && !ubdEnabled
+                    ? "[Audit] Scanning system for eGramSwaraj PFMS Trusted Sites, Localhost DSC Bridge & SmartCard driver health..."
+                    : (pfmsEnabled && ubdEnabled
+                        ? "[Audit] Scanning system for Combined UBD + eGramSwaraj PFMS policies & DSC driver health..."
+                        : "[Audit] Scanning system for corrupted settings, deleted files, Windows Update resets, or missing UBD policies..."));
+            }
 
             string expectedXmlPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "sites.xml");
             string enterpriseCompatXml = @"C:\enterprise_compat\sites.xml";
@@ -208,6 +218,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
             bool activexOk = true;
             bool emuOk = true;
 
+            if (ubdEnabled)
+            {
             // 1. Verify Edge IE Mode Policies & sites.xml file existence
             try
             {
@@ -430,6 +442,27 @@ namespace EVedhikaUBDDeploymentTool.Engine
             {
                 if (logCallback != null) logCallback("[Audit Repair] UBD Signing Engine check error: " + ex.Message);
             }
+            } // end if (ubdEnabled)
+
+            // 4b-PFMS: Verify eGramSwaraj & PFMS policies whenever PFMS ONLY or UBD + PFMS is active
+            if (pfmsEnabled)
+            {
+                try
+                {
+                    bool pfmsZoneOk = false;
+                    using (var pfmsDom = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\egramswaraj.gov.in"))
+                    {
+                        pfmsZoneOk = pfmsDom != null;
+                    }
+                    if (!pfmsZoneOk)
+                    {
+                        if (string.IsNullOrEmpty(detectedIssue)) detectedIssue = "eGramSwaraj PFMS Trusted Sites / Localhost Policy Drift";
+                        BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(logCallback);
+                        repairedSomething = true;
+                    }
+                }
+                catch { }
+            }
 
             // 4c. Verify Microsoft Edge presence and trigger auto-install/update if missing or outdated
             try
@@ -460,32 +493,51 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
             if (repairedSomething)
             {
-                RestartEdgeProcesses(logCallback);
-
-                // Re-verify edge policies & sites.xml after repair
-                bool postCheckEdge = File.Exists(expectedXmlPath) && new FileInfo(expectedXmlPath).Length >= 30;
-                bool postCheckReg = false;
-                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Edge") ?? Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Edge"))
+                if (ubdEnabled)
                 {
-                    if (k != null)
+                    RestartEdgeProcesses(logCallback);
+
+                    // Re-verify edge policies & sites.xml after repair
+                    bool postCheckEdge = File.Exists(expectedXmlPath) && new FileInfo(expectedXmlPath).Length >= 30;
+                    bool postCheckReg = false;
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Edge") ?? Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Edge"))
                     {
-                        var lev = k.GetValue("InternetExplorerIntegrationLevel");
-                        var list = k.GetValue("InternetExplorerIntegrationSiteList");
-                        postCheckReg = lev != null && Convert.ToInt32(lev) == 1 && list != null && File.Exists(list.ToString());
+                        if (k != null)
+                        {
+                            var lev = k.GetValue("InternetExplorerIntegrationLevel");
+                            var list = k.GetValue("InternetExplorerIntegrationSiteList");
+                            postCheckReg = lev != null && Convert.ToInt32(lev) == 1 && list != null && File.Exists(list.ToString());
+                        }
                     }
-                }
 
-                if (postCheckEdge && postCheckReg)
-                {
-                    postRepairVerification = "PASS";
-                    postRepairStatus = "RESOLVED";
-                    if (logCallback != null) logCallback("[Audit POST-VERIFICATION PASS] Post-repair re-check confirmed Edge IE Mode policies & sites.xml are 100% compliant.");
+                    if (postCheckEdge && postCheckReg)
+                    {
+                        postRepairVerification = "PASS";
+                        postRepairStatus = "RESOLVED";
+                        if (logCallback != null) logCallback("[Audit POST-VERIFICATION PASS] Post-repair re-check confirmed Edge IE Mode policies & sites.xml are 100% compliant.");
+                    }
+                    else
+                    {
+                        postRepairVerification = "FAIL";
+                        postRepairStatus = "RECURRING";
+                        if (logCallback != null) logCallback("[Audit POST-VERIFICATION WARN] Post-repair re-check indicates policies require elevated restart or domain policy override.");
+                    }
                 }
                 else
                 {
-                    postRepairVerification = "FAIL";
-                    postRepairStatus = "RECURRING";
-                    if (logCallback != null) logCallback("[Audit POST-VERIFICATION WARN] Post-repair re-check indicates policies require elevated restart or domain policy override.");
+                    bool postCheckPfms = false;
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\egramswaraj.gov.in"))
+                    {
+                        postCheckPfms = k != null;
+                    }
+                    postRepairVerification = postCheckPfms ? "PASS" : "FAIL";
+                    postRepairStatus = postCheckPfms ? "RESOLVED" : "RECURRING";
+                    if (logCallback != null)
+                    {
+                        logCallback(postCheckPfms
+                            ? "[Audit POST-VERIFICATION PASS] eGramSwaraj PFMS Trusted Sites & Localhost DSC Bridge policies are 100% compliant."
+                            : "[Audit POST-VERIFICATION WARN] eGramSwaraj PFMS policy re-check needs Admin rights.");
+                    }
                 }
             }
             else

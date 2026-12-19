@@ -242,7 +242,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     "https://pfms.nic.in",
                     "https://*.pfms.nic.in",
                     "http://127.0.0.1:8080",
-                    "http://localhost:8080"
+                    "https://127.0.0.1:8080",
+                    "http://localhost:8080",
+                    "https://localhost:8080",
+                    "http://127.0.0.1:8081",
+                    "https://127.0.0.1:8081",
+                    "http://localhost:8081",
+                    "https://localhost:8081"
                 };
 
                 foreach (string browserRoot in browserPolicyRoots)
@@ -275,17 +281,35 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     catch { }
                 }
 
-                // 3. Ensure Windows Firewall allows eGramSwaraj DSC Signer Ports (8080, 8081)
+                // 3. Ensure Windows Firewall allows eGramSwaraj DSC Signer Ports (8080, 8081) without duplicate rules
                 try
                 {
-                    var psi = new System.Diagnostics.ProcessStartInfo
+                    bool ruleExists = false;
+                    var chkPsi = new System.Diagnostics.ProcessStartInfo
                     {
                         FileName = "netsh.exe",
-                        Arguments = "advfirewall firewall add rule name=\"E-Vedhika eGramSwaraj DSC Signer\" dir=in action=allow protocol=TCP localport=8080,8081",
+                        Arguments = "advfirewall firewall show rule name=\"E-Vedhika eGramSwaraj DSC Signer\"",
                         CreateNoWindow = true,
                         UseShellExecute = false
                     };
-                    System.Diagnostics.Process.Start(psi)?.WaitForExit(3000);
+                    using (var chkProc = System.Diagnostics.Process.Start(chkPsi))
+                    {
+                        if (chkProc != null && chkProc.WaitForExit(2000))
+                        {
+                            ruleExists = chkProc.ExitCode == 0;
+                        }
+                    }
+                    if (!ruleExists)
+                    {
+                        var psi = new System.Diagnostics.ProcessStartInfo
+                        {
+                            FileName = "netsh.exe",
+                            Arguments = "advfirewall firewall add rule name=\"E-Vedhika eGramSwaraj DSC Signer\" dir=in action=allow protocol=TCP localport=8080,8081",
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        };
+                        System.Diagnostics.Process.Start(psi)?.WaitForExit(3000);
+                    }
                 }
                 catch { }
 

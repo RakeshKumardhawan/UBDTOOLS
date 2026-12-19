@@ -86,6 +86,30 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             return defaultMode;
         }
 
+        public static bool IsStrictPfmsOnlyMode()
+        {
+            string mode = GetConfiguredServiceMode("UBD ONLY") ?? "UBD ONLY";
+            return mode.Equals("PFMS ONLY", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsCombinedSuiteMode()
+        {
+            string mode = GetConfiguredServiceMode("UBD ONLY") ?? "UBD ONLY";
+            return mode.IndexOf("UBD", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                   mode.IndexOf("PFMS", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsUbdEnabledInServiceMode()
+        {
+            return !IsStrictPfmsOnlyMode();
+        }
+
+        public static bool IsPfmsEnabledInServiceMode()
+        {
+            string mode = GetConfiguredServiceMode("UBD ONLY") ?? "UBD ONLY";
+            return mode.IndexOf("PFMS", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public static void SaveConfiguredOfficeProfile(string state, string district, string officeName, string operatorName, string mandalName = "")
         {
             try
@@ -787,10 +811,18 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             double stepScore = (effectivePassed / (double)effectiveTotal) * 40.0;
 
             double edgeScore = 0;
-            bool edgeOk = !string.IsNullOrEmpty(edgeIeStatus) && !edgeIeStatus.ToUpper().Contains("FAIL") && !edgeIeStatus.ToUpper().Contains("RESET");
-            bool sitesOk = !string.IsNullOrEmpty(sitesXmlStatus) && !sitesXmlStatus.ToUpper().Contains("FAIL") && !sitesXmlStatus.ToUpper().Contains("MISSING");
-            if (edgeOk && sitesOk) edgeScore = 20.0;
-            else if (edgeOk || sitesOk) edgeScore = 10.0;
+            bool pfmsOnlyMode = IsStrictPfmsOnlyMode();
+            if (pfmsOnlyMode)
+            {
+                edgeScore = 20.0; // e-Gramaswaraj PFMS ONLY uses modern Chrome/Edge directly (no UBD IE Mode / sites.xml)
+            }
+            else
+            {
+                bool edgeOk = !string.IsNullOrEmpty(edgeIeStatus) && !edgeIeStatus.ToUpper().Contains("FAIL") && !edgeIeStatus.ToUpper().Contains("RESET");
+                bool sitesOk = !string.IsNullOrEmpty(sitesXmlStatus) && !sitesXmlStatus.ToUpper().Contains("FAIL") && !sitesXmlStatus.ToUpper().Contains("MISSING");
+                if (edgeOk && sitesOk) edgeScore = 20.0;
+                else if (edgeOk || sitesOk) edgeScore = 10.0;
+            }
 
             double dscScore = 0;
             string dscLower = (dscStatus ?? "").ToLowerInvariant();
@@ -838,23 +870,31 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
             if (healthScore >= 95)
             {
-                healthStatus = "Excellent - Ready for UBD & DSC Signing";
-                healthDiagnosis = string.Format("All {0}/{1} deployment steps passed; Edge IE Mode, DigiSigner (Port 8080) & DSC services are active.", effectivePassed, effectiveTotal);
+                healthStatus = pfmsOnlyMode ? "Excellent - Ready for eGramSwaraj PFMS Signing" : "Excellent - Ready for UBD & DSC Signing";
+                healthDiagnosis = pfmsOnlyMode
+                    ? string.Format("All {0}/{1} PFMS steps passed; Java jdk-8u191, DSCSigner/NICDSign (Port 8080), RootCA & DSC services are active.", effectivePassed, effectiveTotal)
+                    : string.Format("All {0}/{1} deployment steps passed; Edge IE Mode, DigiSigner (Port 8080) & DSC services are active.", effectivePassed, effectiveTotal);
             }
             else if (healthScore >= 80)
             {
                 healthStatus = "Good - System Operational";
-                healthDiagnosis = string.Format("{0}/{1} deployment steps passed; core UBD portal settings are active.", effectivePassed, effectiveTotal);
+                healthDiagnosis = pfmsOnlyMode
+                    ? string.Format("{0}/{1} PFMS steps passed; core eGramSwaraj localhost & DSC settings are active.", effectivePassed, effectiveTotal)
+                    : string.Format("{0}/{1} deployment steps passed; core UBD portal settings are active.", effectivePassed, effectiveTotal);
             }
             else if (healthScore >= 65)
             {
-                healthStatus = "Needs Attention - Check DSC Token or Port 8080";
-                healthDiagnosis = string.Format("{0}/{1} deployment steps passed; please verify USB DSC token or Port 8080 DigiSigner bridge.", effectivePassed, effectiveTotal);
+                healthStatus = pfmsOnlyMode ? "Needs Attention - Check DSC Token or DSCSigner" : "Needs Attention - Check DSC Token or Port 8080";
+                healthDiagnosis = pfmsOnlyMode
+                    ? string.Format("{0}/{1} PFMS steps passed; please verify USB DSC token or DSCSigner/NICDSign Port 8080 bridge.", effectivePassed, effectiveTotal)
+                    : string.Format("{0}/{1} deployment steps passed; please verify USB DSC token or Port 8080 DigiSigner bridge.", effectivePassed, effectiveTotal);
             }
             else
             {
-                healthStatus = "Action Required - UBD Policy Incomplete";
-                healthDiagnosis = "One or more Edge IE Mode or Trusted Site policies failed verification; please re-run One-Click Deploy.";
+                healthStatus = pfmsOnlyMode ? "Action Required - PFMS Setup Incomplete" : "Action Required - UBD Policy Incomplete";
+                healthDiagnosis = pfmsOnlyMode
+                    ? "One or more eGramSwaraj PFMS localhost, Java, or Signer checks need attention; please re-run One-Click Setup."
+                    : "One or more Edge IE Mode or Trusted Site policies failed verification; please re-run One-Click Deploy.";
             }
         }
 
@@ -964,14 +1004,23 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         {
             try
             {
-                var processes = System.Diagnostics.Process.GetProcessesByName("DigiSigner");
-                if (processes.Length > 0) return "Port 8080 Active (Process Running)";
-
-                using (var client = new System.Net.Sockets.TcpClient())
+                string[] procNames = IsStrictPfmsOnlyMode()
+                    ? new[] { "DSCSigner", "DSCSignerService", "NICDSign", "NIC_DigiSigner" }
+                    : new[] { "DigiSigner", "DSCSigner", "DSCSignerService", "NICDSign", "NIC_DigiSigner" };
+                foreach (var pname in procNames)
                 {
-                    var result = client.BeginConnect("127.0.0.1", 8080, null, null);
-                    bool success = result.AsyncWaitHandle.WaitOne(500);
-                    if (success) return "Port 8080 Active";
+                    if (System.Diagnostics.Process.GetProcessesByName(pname).Length > 0)
+                        return $"Port 8080 Active ({pname} Running)";
+                }
+
+                foreach (int port in new[] { 8080, 8081 })
+                {
+                    using (var client = new System.Net.Sockets.TcpClient())
+                    {
+                        var result = client.BeginConnect("127.0.0.1", port, null, null);
+                        if (result.AsyncWaitHandle.WaitOne(400) && client.Connected)
+                            return $"Port {port} Active";
+                    }
                 }
             }
             catch { }

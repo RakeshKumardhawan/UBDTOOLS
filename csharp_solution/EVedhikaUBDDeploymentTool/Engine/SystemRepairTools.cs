@@ -10,19 +10,25 @@ namespace EVedhikaUBDDeploymentTool.Engine
     {
         public static void FixDscObjectError(Action<string> logCallback)
         {
-            logCallback("Starting DSC USB Token / Windows 7 [object Error] Auto-Repair...");
+            bool pfmsOnly = Helpers.SystemInfoHelper.IsStrictPfmsOnlyMode();
+            logCallback(pfmsOnly
+                ? "Starting eGramSwaraj PFMS USB DSC & Localhost Bridge Auto-Repair..."
+                : "Starting DSC USB Token / Windows 7 [object Error] Auto-Repair...");
             try
             {
-                // 1. Force kill Edge & IE to clear locked sessions and reload registry/COM cleanly
-                logCallback("Closing active Microsoft Edge and Internet Explorer sessions...");
-                RunCommand("taskkill", "/F /IM msedge.exe /T", logCallback);
-                RunCommand("taskkill", "/F /IM iexplore.exe /T", logCallback);
-                
-                // 2. Clear IE Cache & Cookies
-                logCallback("Clearing expired IE Mode cache and blocking cookies...");
-                RunCommand("RunDll32.exe", "InetCpl.cpl,ClearMyTracksByProcess 8", logCallback);
-                RunCommand("RunDll32.exe", "InetCpl.cpl,ClearMyTracksByProcess 2", logCallback);
-                
+                if (!pfmsOnly)
+                {
+                    // 1. Force kill Edge & IE to clear locked sessions and reload registry/COM cleanly
+                    logCallback("Closing active Microsoft Edge and Internet Explorer sessions...");
+                    RunCommand("taskkill", "/F /IM msedge.exe /T", logCallback);
+                    RunCommand("taskkill", "/F /IM iexplore.exe /T", logCallback);
+
+                    // 2. Clear IE Cache & Cookies
+                    logCallback("Clearing expired IE Mode cache and blocking cookies...");
+                    RunCommand("RunDll32.exe", "InetCpl.cpl,ClearMyTracksByProcess 8", logCallback);
+                    RunCommand("RunDll32.exe", "InetCpl.cpl,ClearMyTracksByProcess 2", logCallback);
+                }
+
                 // 3. Fix Smart Card & Certificate Propagation Services (SCardSvr, CertPropSvc)
                 logCallback("Re-configuring Smart Card Services (SCardSvr & CertPropSvc) for automatic startup...");
                 RunCommand("sc", "config SCardSvr start= auto", logCallback);
@@ -30,6 +36,18 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 RunCommand("net", "start SCardSvr", logCallback);
                 RunCommand("sc", "config CertPropSvc start= auto", logCallback);
                 RunCommand("net", "start CertPropSvc", logCallback);
+
+                if (pfmsOnly)
+                {
+                    logCallback("Configuring eGramSwaraj & PFMS Trusted Sites, Chrome/Edge Localhost Bridge & Firewall (8080/8081)...");
+                    OSCompatibilityEngine.ApplyCompatibilityShims();
+                    DriverInstaller.RegisterSmartCardAndCspProviders();
+                    UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(logCallback);
+                    BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(logCallback);
+                    DriverInstaller.EnsureDscSignerServiceRunning(logCallback);
+                    logCallback("eGramSwaraj PFMS USB DSC & Signer repair completed (Zero IE Mode / Zero ActiveX needed)!");
+                    return;
+                }
 
                 // 4. Windows 7 OS-level TLS 1.2, .NET Strong Crypto & IE11 Protected Mode / 64-bit Isolation fixes
                 logCallback("Applying Windows 7 TLS 1.2, SCHANNEL, IE11 Protected Mode OFF (2500=3) & 32-bit ActiveX fixes...");

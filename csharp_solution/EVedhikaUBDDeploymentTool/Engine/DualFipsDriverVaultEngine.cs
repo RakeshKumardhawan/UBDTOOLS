@@ -942,8 +942,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     logCallback?.Invoke($"[DUAL-FIPS] Switching system drivers to {GetProfileLabel(target)} (Zero-Uninstall Hot-Swap)...");
 
-                    // 1. Stop vendor tray tools that may lock CSP/PKCS11 DLLs
+                    // 1. Stop vendor tray tools & remember any active DSCSigner / NICDSign bridge for PFMS restart
                     StopVendorTrayTools();
+                    var activeSignerExes = CaptureAndStopDscSignerProcesses();
 
                     // 2. Briefly pause SCardSvr to release SmartCard DLL locks cleanly
                     bool scardWasStopped = StopSmartCardServiceBriefly();
@@ -973,7 +974,11 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                     DriverInstaller.RegisterSmartCardAndCspProviders();
                     UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(logCallback);
-                    UBDSigningFixEngine.VerifyAndEnforceIntegrity(logCallback);
+                    if (SystemInfoHelper.IsUbdEnabledInServiceMode())
+                    {
+                        UBDSigningFixEngine.VerifyAndEnforceIntegrity(logCallback);
+                    }
+                    RestartCapturedDscSignerProcesses(activeSignerExes, logCallback);
 
                     File.WriteAllText(ActiveModeFile, target == FipsDriverProfile.Fips140_2 ? "FIPS_140_2" : "FIPS_140_3");
                     logCallback?.Invoke($"[DUAL-FIPS OK] Switched to {GetProfileLabel(target)} ({restored} system driver files updated, 0 reboot needed)!");
@@ -1182,6 +1187,55 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 catch { }
             }
             Thread.Sleep(250);
+        }
+
+        private static List<string> CaptureAndStopDscSignerProcesses()
+        {
+            var capturedExes = new List<string>();
+            string[] signerNames = new[] { "DSCSigner", "NICDSign", "NIC_DigiSigner" };
+            foreach (var name in signerNames)
+            {
+                try
+                {
+                    foreach (var p in Process.GetProcessesByName(name))
+                    {
+                        try
+                        {
+                            string exePath = null;
+                            try { exePath = p.MainModule != null ? p.MainModule.FileName : null; } catch { }
+                            if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath) && !capturedExes.Contains(exePath))
+                            {
+                                capturedExes.Add(exePath);
+                            }
+                            p.Kill();
+                            p.WaitForExit(1500);
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+            return capturedExes;
+        }
+
+        private static void RestartCapturedDscSignerProcesses(List<string> exePaths, Action<string> logCallback)
+        {
+            if (exePaths == null || exePaths.Count == 0) return;
+            foreach (var exe in exePaths)
+            {
+                try
+                {
+                    if (!File.Exists(exe)) continue;
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = exe,
+                        WorkingDirectory = Path.GetDirectoryName(exe),
+                        UseShellExecute = true
+                    });
+                    logCallback?.Invoke($"[DUAL-FIPS] Refreshed PFMS DSC Signer bridge: {Path.GetFileName(exe)}");
+                }
+                catch { }
+            }
         }
 
         private static bool StopSmartCardServiceBriefly()
