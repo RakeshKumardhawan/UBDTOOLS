@@ -21,6 +21,8 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         private static readonly object _offlineQueueLock = new object();
 
         private static System.Threading.Timer _60SecHeartbeatTimer = null;
+        private static int _firestoreCommitFailureStreak = 0;
+        private static DateTime _firestoreCommitBackoffUntilUtc = DateTime.MinValue;
 
         static Logger()
         {
@@ -48,7 +50,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             try
             {
                 if (_60SecHeartbeatTimer != null) return;
-                // 15-minute quota-friendly live presence interval (cuts Firestore writes by 93% vs 60s!)
+                // 15-minute quota-friendly live presence interval (MainForm sends startup ping immediately)
                 _60SecHeartbeatTimer = new System.Threading.Timer(delegate
                 {
                     try
@@ -56,7 +58,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                         Send60SecondHeartbeatPing();
                     }
                     catch { }
-                }, null, 120000, 900000); // First run after 2m, then every 15m
+                }, null, 900000, 900000);
             }
             catch { }
         }
@@ -468,26 +470,50 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             bool deliveredToCloud = false;
 
             // PRIMARY: Live 24/7 Google Cloud Firestore Ingestion Endpoint (Zero Login Wall, Persistent Cloud DB)
-            try
+            if (DateTime.UtcNow >= _firestoreCommitBackoffUntilUtc)
             {
-                string commitPayload = BuildFirestoreCommitPayload(jsonPayload);
-                using (var wc = new TimeoutWebClient(8000))
+                try
                 {
-                    wc.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json";
-                    wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.1";
-                    wc.Encoding = Encoding.UTF8;
-                    wc.Proxy = System.Net.WebRequest.GetSystemWebProxy();
-                    if (wc.Proxy != null) wc.Proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
-                    string resp = wc.UploadString(FirestoreCommitUrl, "POST", commitPayload);
-                    if (!string.IsNullOrEmpty(resp) && (resp.Contains("\"commitTime\"") || resp.Contains("\"writeResults\"")))
+                    string commitPayload = BuildFirestoreCommitPayload(jsonPayload);
+                    using (var wc = new TimeoutWebClient(8000))
                     {
-                        deliveredToCloud = true;
+                        wc.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json";
+                        wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.1";
+                        wc.Encoding = Encoding.UTF8;
+                        wc.Proxy = System.Net.WebRequest.GetSystemWebProxy();
+                        if (wc.Proxy != null) wc.Proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
+                        string resp = wc.UploadString(FirestoreCommitUrl, "POST", commitPayload);
+                        if (!string.IsNullOrEmpty(resp) && (resp.Contains("\"commitTime\"") || resp.Contains("\"writeResults\"")))
+                        {
+                            deliveredToCloud = true;
+                            _firestoreCommitFailureStreak = 0;
+                            _firestoreCommitBackoffUntilUtc = DateTime.MinValue;
+                        }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                if (string.IsNullOrEmpty(lastError)) lastError = ex.Message;
+                catch (System.Net.WebException wex)
+                {
+                    int statusCode = 0;
+                    try
+                    {
+                        var hwr = wex.Response as System.Net.HttpWebResponse;
+                        if (hwr != null) statusCode = (int)hwr.StatusCode;
+                    }
+                    catch { }
+                    _firestoreCommitFailureStreak++;
+                    int waitSec = statusCode == 429
+                        ? (int)Math.Min(600, 120 * Math.Pow(2, Math.Min(3, _firestoreCommitFailureStreak - 1)))
+                        : (int)Math.Min(300, 15 * Math.Pow(2, Math.Min(4, _firestoreCommitFailureStreak - 1)));
+                    _firestoreCommitBackoffUntilUtc = DateTime.UtcNow.AddSeconds(waitSec);
+                    if (string.IsNullOrEmpty(lastError)) lastError = wex.Message;
+                }
+                catch (Exception ex)
+                {
+                    _firestoreCommitFailureStreak++;
+                    int waitSec = (int)Math.Min(300, 15 * Math.Pow(2, Math.Min(4, _firestoreCommitFailureStreak - 1)));
+                    _firestoreCommitBackoffUntilUtc = DateTime.UtcNow.AddSeconds(waitSec);
+                    if (string.IsNullOrEmpty(lastError)) lastError = ex.Message;
+                }
             }
 
             // SECONDARY RELAY: Central Express Hub (if accessible on local/direct session)

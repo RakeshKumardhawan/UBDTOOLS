@@ -28,6 +28,14 @@ const DEFAULT_POLICY = {
 };
 
 let jwksCache = { keys: null, expiresAt: 0 };
+const ISOLATE_CACHE_TTL_MS = 15 * 1000;
+let policyIsolateCache = { value: null, expiresAt: 0 };
+let adminStateIsolateCache = { value: null, expiresAt: 0 };
+
+function invalidateIsolateCaches() {
+  policyIsolateCache = { value: null, expiresAt: 0 };
+  adminStateIsolateCache = { value: null, expiresAt: 0 };
+}
 
 function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '*';
@@ -205,11 +213,19 @@ async function safeKvDelete(kv, key) {
   }
 }
 
-async function readPolicy(kv) {
+async function readPolicy(kv, forceFresh = false) {
   if (!kv) return { ...DEFAULT_POLICY };
+  const now = Date.now();
+  if (!forceFresh && policyIsolateCache.value && now < policyIsolateCache.expiresAt) {
+    return { ...policyIsolateCache.value };
+  }
   const raw = await safeKvGet(kv, 'policy:licensing', 'json');
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_POLICY };
-  return {
+  if (!raw || typeof raw !== 'object') {
+    const def = { ...DEFAULT_POLICY };
+    policyIsolateCache = { value: def, expiresAt: now + ISOLATE_CACHE_TTL_MS };
+    return { ...def };
+  }
+  const parsed = {
     policyId: 'licensing',
     mode: raw.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL',
     monthlyPriceInr: Number.isFinite(Number(raw.monthlyPriceInr)) ? Number(raw.monthlyPriceInr) : 10,
@@ -223,6 +239,8 @@ async function readPolicy(kv) {
     telegramChatId: String(raw.telegramChatId || DEFAULT_POLICY.telegramChatId).trim(),
     updatedAt: String(raw.updatedAt || '')
   };
+  policyIsolateCache = { value: parsed, expiresAt: now + ISOLATE_CACHE_TTL_MS };
+  return { ...parsed };
 }
 
 function evaluatePcAccess(policy, pcLicense, nowMs = Date.now()) {
@@ -339,15 +357,29 @@ function evaluatePcAccess(policy, pcLicense, nowMs = Date.now()) {
 
 async function appendIndexKey(kv, indexKey, value, maxItems) {
   const existing = (await safeKvGet(kv, indexKey, 'json')) || [];
-  const list = Array.isArray(existing) ? existing.filter((k) => k !== value) : [];
-  list.unshift(value);
-  await safeKvPut(kv, indexKey, JSON.stringify(list.slice(0, maxItems)));
+  if (Array.isArray(existing) && existing[0] === value && existing.length <= maxItems) {
+    return;
+  }
+  const seen = new Set([value]);
+  const list = [value];
+  if (Array.isArray(existing)) {
+    for (const k of existing) {
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        list.push(k);
+        if (list.length >= maxItems) break;
+      }
+    }
+  }
+  await safeKvPut(kv, indexKey, JSON.stringify(list));
 }
 
 async function removeIndexKey(kv, indexKey, valuesToRemove) {
   const removeSet = new Set(Array.isArray(valuesToRemove) ? valuesToRemove : [valuesToRemove]);
   const existing = (await safeKvGet(kv, indexKey, 'json')) || [];
-  const list = Array.isArray(existing) ? existing.filter((k) => !removeSet.has(k)) : [];
+  if (!Array.isArray(existing) || existing.length === 0) return;
+  const list = existing.filter((k) => !removeSet.has(k));
+  if (list.length === existing.length) return;
   await safeKvPut(kv, indexKey, JSON.stringify(list));
 }
 
@@ -418,7 +450,7 @@ export default {
         version: '1.2.0',
         kvBound: Boolean(kv),
         timestamp: new Date().toISOString(),
-        hint: kv ? 'UBD_LICENSES KV Ready (100,000 free reads/day • Live 3s Sync & Direct QR Unlock)' : 'Bind KV Namespace named UBD_LICENSES in Worker Settings -> Bindings'
+        hint: kv ? 'UBD_LICENSES KV Ready (100,000 free reads/day • 60s Smart Sync & Direct QR Unlock)' : 'Bind KV Namespace named UBD_LICENSES in Worker Settings -> Bindings'
       });
     }
 
@@ -555,6 +587,7 @@ export default {
         await safeKvPut(kv, `pc:${keyUpper}`, JSON.stringify(activatedPc));
         await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
       }
+      invalidateIsolateCaches();
 
       if (body.skipTelegram !== true) {
         const p = notifyTelegramClaim(env, claim, policy.durationDays, shouldDirectUnlock, policy);
@@ -633,6 +666,7 @@ export default {
       };
       await kv.put(`pc:${keyUpper}`, JSON.stringify(activatedPc));
       await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
+      invalidateIsolateCaches();
       return jsonResponse(request, { ok: true, unlocked: true, pcLicense: activatedPc });
     }
 
@@ -654,14 +688,20 @@ export default {
 
       // 5. Admin Load Full State (Policy + PC Licenses + UTR Claims)
       if (request.method === 'GET' && pathname === '/api/admin/state') {
-        const policy = await readPolicy(kv);
+        const forceFresh = url.searchParams.get('force') === '1' || url.searchParams.get('fresh') === '1';
+        const now = Date.now();
+        if (!forceFresh && adminStateIsolateCache.value && now < adminStateIsolateCache.expiresAt) {
+          return jsonResponse(request, adminStateIsolateCache.value);
+        }
 
-        const pcKeys = (await safeKvGet(kv, 'pcs:index', 'json')) || [];
-        const claimKeys = (await safeKvGet(kv, 'claims:index', 'json')) || [];
+        const policy = await readPolicy(kv, forceFresh);
 
-        const pcList = await Promise.all(
-          (Array.isArray(pcKeys) ? pcKeys.slice(0, 500) : []).map((k) => safeKvGet(kv, `pc:${k}`, 'json'))
-        );
+        const rawPcKeys = (await safeKvGet(kv, 'pcs:index', 'json')) || [];
+        const rawClaimKeys = (await safeKvGet(kv, 'claims:index', 'json')) || [];
+        const pcKeys = Array.from(new Set(Array.isArray(rawPcKeys) ? rawPcKeys : [])).slice(0, 500);
+        const claimKeys = Array.from(new Set(Array.isArray(rawClaimKeys) ? rawClaimKeys : [])).slice(0, 300);
+
+        const pcList = await Promise.all(pcKeys.map((k) => safeKvGet(kv, `pc:${k}`, 'json')));
         const pcLicenses = {};
         for (const rec of pcList) {
           if (rec && rec.pcId) {
@@ -669,20 +709,20 @@ export default {
           }
         }
 
-        const rawClaims = await Promise.all(
-          (Array.isArray(claimKeys) ? claimKeys.slice(0, 300) : []).map((k) => safeKvGet(kv, `claim:${k}`, 'json'))
-        );
+        const rawClaims = await Promise.all(claimKeys.map((k) => safeKvGet(kv, `claim:${k}`, 'json')));
         const claims = rawClaims
           .filter((c) => c && c.claimId)
           .sort((a, b) => Date.parse(b.createdAtIso || '0') - Date.parse(a.createdAtIso || '0'));
 
-        return jsonResponse(request, {
+        const statePayload = {
           ok: true,
           policy,
           pcLicenses,
           claims,
           syncedAt: new Date().toISOString()
-        });
+        };
+        adminStateIsolateCache = { value: statePayload, expiresAt: Date.now() + ISOLATE_CACHE_TTL_MS };
+        return jsonResponse(request, statePayload);
       }
 
       // 6. Admin Update Global Licensing Policy (FREE_FOR_ALL / PAID_MONTHLY)
@@ -718,6 +758,7 @@ export default {
         };
 
         await safeKvPut(kv, 'policy:licensing', JSON.stringify(nextPolicy));
+        invalidateIsolateCaches();
         return jsonResponse(request, { ok: true, policy: nextPolicy });
       }
 
@@ -739,6 +780,7 @@ export default {
         if (String(body.action || '').toUpperCase() === 'RESET' || body.reset === true) {
           await safeKvDelete(kv, `pc:${keyUpper}`);
           await removeIndexKey(kv, 'pcs:index', keyUpper);
+          invalidateIsolateCaches();
           return jsonResponse(request, { ok: true, reset: true, pcId: cleanPcId });
         }
 
@@ -757,6 +799,7 @@ export default {
 
         await safeKvPut(kv, `pc:${keyUpper}`, JSON.stringify(record));
         await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
+        invalidateIsolateCaches();
         return jsonResponse(request, { ok: true, pcLicense: record });
       }
 
@@ -781,6 +824,7 @@ export default {
 
         await Promise.all(resetKeys.map((k) => safeKvDelete(kv, `pc:${k}`)));
         await removeIndexKey(kv, 'pcs:index', resetKeys);
+        invalidateIsolateCaches();
         return jsonResponse(request, { ok: true, reset: true, resetCount: resetKeys.length, resetPcIds: resetKeys });
       }
 
@@ -801,6 +845,7 @@ export default {
 
         await Promise.all(deleteIds.map((id) => safeKvDelete(kv, `claim:${id}`)));
         await removeIndexKey(kv, 'claims:index', deleteIds);
+        invalidateIsolateCaches();
         return jsonResponse(request, { ok: true, deleted: true, deletedCount: deleteIds.length, deletedClaimIds: deleteIds });
       }
 
@@ -869,6 +914,7 @@ export default {
           await appendIndexKey(kv, 'pcs:index', keyUpper, 5000);
         }
 
+        invalidateIsolateCaches();
         return jsonResponse(request, { ok: true, claim: updatedClaim, pcLicense: activatedPc });
       }
     }

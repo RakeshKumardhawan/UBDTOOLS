@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CreditCard, ShieldCheck, ExternalLink, CheckCircle2, AlertTriangle, Copy, Send, RefreshCw, Clock } from 'lucide-react';
 import { doc, getDocFromServer, setDoc, serverTimestamp } from 'firebase/firestore';
@@ -19,7 +19,12 @@ import {
   fetchWorkerPublicCheck,
   submitWorkerUtrClaim
 } from '../utils/cloudflareWorkerClient';
+import { computeExponentialBackoffMs } from '../utils/requestOptimizer';
 import { getSavedLocalTelegramConfig } from './TelegramNotificationCard';
+
+const PUBLIC_UTR_FAST_POLL_MS = 10_000;
+const PUBLIC_UTR_BASELINE_POLL_MS = 60_000;
+const PUBLIC_UTR_FAST_WINDOW_MS = 5 * 60_000;
 
 export const PublicPaymentCheckout: React.FC = () => {
   const { showSuccess, showError, showInfo } = useToast();
@@ -43,15 +48,28 @@ export const PublicPaymentCheckout: React.FC = () => {
   const [submittedUtrTracking, setSubmittedUtrTracking] = useState<{ utr: string; pcId: string; approved: boolean } | null>(null);
   const [submitState, setSubmitState] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [workerUrl, setWorkerUrl] = useState<string>('');
+  const lastFetchedPcIdRef = useRef<string | null>(
+    (() => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const initial = (params.get('pcId') || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-');
+        return initial || null;
+      } catch {
+        return null;
+      }
+    })()
+  );
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        const initialPcId = pcIdInput.trim().replace(/[^a-zA-Z0-9_-]/g, '-');
+        if (initialPcId) lastFetchedPcIdRef.current = initialPcId;
         const discoveredWorker = await discoverCloudflareWorkerUrl();
         if (active && discoveredWorker) {
           setWorkerUrl(discoveredWorker);
-          const workerCheck = await fetchWorkerPublicCheck(discoveredWorker, pcIdInput.trim() || undefined);
+          const workerCheck = await fetchWorkerPublicCheck(discoveredWorker, initialPcId || undefined);
           if (active && workerCheck) {
             setPolicy(workerCheck.policy);
             if (workerCheck.pcLicense) {
@@ -83,20 +101,23 @@ export const PublicPaymentCheckout: React.FC = () => {
     return () => {
       active = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchPcLicenseFromServer = useCallback(async (rawPcId: string, showFeedback: boolean = false) => {
     const cleanPcId = rawPcId.trim().replace(/[^a-zA-Z0-9_-]/g, '-');
     if (!cleanPcId) {
+      lastFetchedPcIdRef.current = null;
       setPcLicense(null);
       return null;
     }
+    lastFetchedPcIdRef.current = cleanPcId;
     setRefreshingLicense(true);
     try {
       const activeWorker = workerUrl || (await discoverCloudflareWorkerUrl());
       if (activeWorker) {
         try {
-          const workerRes = await fetchWorkerPublicCheck(activeWorker, cleanPcId);
+          const workerRes = await fetchWorkerPublicCheck(activeWorker, cleanPcId, { force: showFeedback });
           if (workerRes) {
             setPolicy(workerRes.policy);
             setPcLicense(workerRes.pcLicense);
@@ -148,7 +169,11 @@ export const PublicPaymentCheckout: React.FC = () => {
   useEffect(() => {
     const cleanPcId = pcIdInput.trim().replace(/[^a-zA-Z0-9_-]/g, '-');
     if (!cleanPcId) {
+      lastFetchedPcIdRef.current = null;
       setPcLicense(null);
+      return;
+    }
+    if (lastFetchedPcIdRef.current === cleanPcId) {
       return;
     }
     const timer = window.setTimeout(() => {
@@ -157,23 +182,90 @@ export const PublicPaymentCheckout: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [pcIdInput, fetchPcLicenseFromServer]);
 
-  // Live auto-poll pc_licenses/{pcId} every 12 seconds after UTR submission until Admin approves
+  // Temporary 10s auto-poll after pending UTR submission (pauses when tab hidden, backs off on error, stops on approval)
   useEffect(() => {
     if (!submittedUtrTracking || submittedUtrTracking.approved) return;
-    const interval = window.setInterval(async () => {
-      const rec = await fetchPcLicenseFromServer(submittedUtrTracking.pcId, false);
-      if (!rec) return;
-      const expiryMs = Date.parse(rec.validUntilIso || '');
-      const matchesUtr = String(rec.paymentRef || '').toUpperCase().includes(submittedUtrTracking.utr.toUpperCase());
-      const isActiveNow =
-        isPcPaymentExempt(rec) ||
-        (rec.status === 'ACTIVE' && !Number.isNaN(expiryMs) && expiryMs > Date.now() && matchesUtr);
-      if (isActiveNow) {
-        setSubmittedUtrTracking((prev) => (prev ? { ...prev, approved: true } : prev));
-        showSuccess('Admin has approved your UTR! Your PC license is now active.', 'Subscription Activated');
+
+    let cancelled = false;
+    let timerId: number | null = null;
+    let failureCount = 0;
+    const startedAtMs = Date.now();
+    let inFlight = false;
+
+    const clearScheduled = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
       }
-    }, 12000);
-    return () => window.clearInterval(interval);
+    };
+
+    const getNextDelayMs = () => {
+      const elapsed = Date.now() - startedAtMs;
+      const baseMs = elapsed < PUBLIC_UTR_FAST_WINDOW_MS ? PUBLIC_UTR_FAST_POLL_MS : PUBLIC_UTR_BASELINE_POLL_MS;
+      if (failureCount > 0) {
+        return Math.max(baseMs, computeExponentialBackoffMs(failureCount, baseMs, 300_000));
+      }
+      return baseMs;
+    };
+
+    const scheduleNext = () => {
+      clearScheduled();
+      if (cancelled) return;
+      timerId = window.setTimeout(() => {
+        void runCheck();
+      }, getNextDelayMs());
+    };
+
+    const runCheck = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        scheduleNext();
+        return;
+      }
+      inFlight = true;
+      try {
+        const rec = await fetchPcLicenseFromServer(submittedUtrTracking.pcId, false);
+        if (cancelled) return;
+        if (rec) {
+          failureCount = 0;
+          const expiryMs = Date.parse(rec.validUntilIso || '');
+          const matchesUtr = String(rec.paymentRef || '').toUpperCase().includes(submittedUtrTracking.utr.toUpperCase());
+          const isActiveNow =
+            isPcPaymentExempt(rec) ||
+            (rec.status === 'ACTIVE' && !Number.isNaN(expiryMs) && expiryMs > Date.now() && matchesUtr);
+          if (isActiveNow) {
+            setSubmittedUtrTracking((prev) => (prev ? { ...prev, approved: true } : prev));
+            showSuccess('Admin has approved your UTR! Your PC license is now active.', 'Subscription Activated');
+            return;
+          }
+        } else {
+          failureCount += 1;
+        }
+      } catch {
+        failureCount += 1;
+      } finally {
+        inFlight = false;
+      }
+      scheduleNext();
+    };
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void runCheck();
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+    scheduleNext();
+
+    return () => {
+      cancelled = true;
+      clearScheduled();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
   }, [submittedUtrTracking, fetchPcLicenseFromServer, showSuccess]);
 
   const upiUri = policy.upiId ? buildUpiPaymentUri(policy.upiId, policy.monthlyPriceInr, pcIdInput) : '';
@@ -241,6 +333,7 @@ export const PublicPaymentCheckout: React.FC = () => {
         }
 
         if (workerSubmit.ok) {
+          const isDirectUnlock = Boolean(workerSubmit.unlocked);
           // Best-effort Firestore mirror (never fails if Firestore is on 429 quota limit)
           setDoc(doc(db, 'payment_claims', claimId), {
             claimId,
@@ -251,17 +344,27 @@ export const PublicPaymentCheckout: React.FC = () => {
             district: cleanDistrict,
             state: stateInput,
             amountInr: Math.max(1, Math.min(10000, Number(policy.monthlyPriceInr || 10))),
-            status: 'PENDING',
+            status: isDirectUnlock ? 'APPROVED' : 'PENDING',
             note: `Submitted via QR Checkout Portal (?pay=1) for ₹${policy.monthlyPriceInr}/${policy.durationDays}d`,
             createdAt: serverTimestamp()
           }).catch(() => {});
 
-          setSubmittedUtrTracking({ utr: cleanUtr, pcId: safePcId, approved: false });
+          if (isDirectUnlock && workerSubmit.pcLicense) {
+            setPcLicense(workerSubmit.pcLicense);
+          }
+          setSubmittedUtrTracking({ utr: cleanUtr, pcId: safePcId, approved: isDirectUnlock });
           setSubmitState({
             type: 'success',
-            text: `UTR (${cleanUtr}) submitted to Admin queue (Cloudflare)! This page and your desktop app will auto-check every 10–12 seconds.`
+            text: isDirectUnlock
+              ? `UTR (${cleanUtr}) verified & auto-unlocked! Your PC (${safePcId}) subscription is now active.`
+              : `UTR (${cleanUtr}) submitted to Admin queue (Cloudflare)! This page and your desktop app will auto-check every 10 seconds.`
           });
-          showSuccess(`UTR ${cleanUtr} submitted for verification!`, 'UTR Submitted');
+          showSuccess(
+            isDirectUnlock
+              ? `UTR ${cleanUtr} verified — subscription activated!`
+              : `UTR ${cleanUtr} submitted for verification!`,
+            isDirectUnlock ? 'Subscription Activated' : 'UTR Submitted'
+          );
           setUtrInput('');
           return;
         }

@@ -1421,7 +1421,7 @@ namespace EVedhikaUBDDeploymentTool
                                 {
                                     _isSubscriptionModalOpen = false;
                                 }
-                                var postModalLic = LicenseManager.CheckRemoteLicenseStatus(true);
+                                var postModalLic = LicenseManager.CheckRemoteLicenseStatusIfStale(15);
                                 _lastKnownLicenseAllowed = postModalLic.IsAllowed;
                                 ApplyLicenseLockUi(postModalLic);
                                 if (postModalLic.IsAllowed)
@@ -1493,6 +1493,7 @@ namespace EVedhikaUBDDeploymentTool
             try
             {
                 if (_liveLicenseSyncTimer != null) return;
+                _lastBackgroundLicensePollUtc = DateTime.UtcNow;
                 _liveLicenseSyncTimer = new System.Windows.Forms.Timer();
                 _liveLicenseSyncTimer.Interval = 900000; // Quota-Saver: 15 min when visible (60 min when minimized in tray) - cuts 98% Firestore reads
                 _liveLicenseSyncTimer.Tick += delegate
@@ -1532,7 +1533,7 @@ namespace EVedhikaUBDDeploymentTool
                                     {
                                         _isSubscriptionModalOpen = false;
                                     }
-                                    var afterLic = LicenseManager.CheckRemoteLicenseStatus(true);
+                                    var afterLic = LicenseManager.CheckRemoteLicenseStatusIfStale(15);
                                     _lastKnownLicenseAllowed = afterLic.IsAllowed;
                                     ApplyLicenseLockUi(afterLic);
                                 }
@@ -1590,7 +1591,7 @@ namespace EVedhikaUBDDeploymentTool
                             {
                                 _isSubscriptionModalOpen = false;
                             }
-                            var fresh = LicenseManager.CheckRemoteLicenseStatus(true);
+                            var fresh = LicenseManager.CheckRemoteLicenseStatusIfStale(15);
                             _lastKnownLicenseAllowed = fresh.IsAllowed;
                             ApplyLicenseLockUi(fresh);
                         };

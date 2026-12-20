@@ -68,8 +68,8 @@ try {
     # Verify version synchronization across manifests & source
     foreach ($manifestPath in @("public/version.json", "public/api/version.json", "public/exe/api/version.json")) {
         $m = Get-Content $manifestPath -Raw | ConvertFrom-Json
-        Assert-Condition ($m.latestVersion -eq "v1.1.1" -and $m.versionCode -eq 10101 -and $m.latestResourceBuild -eq "2026.12.R99") `
-            "$manifestPath synced (v1.1.1 / 10101 / 2026.12.R99)" `
+        Assert-Condition ($m.latestVersion -eq "v1.1.1" -and $m.versionCode -eq 10101 -and $m.latestResourceBuild -eq "2026.13.R1") `
+            "$manifestPath synced (v1.1.1 / 10101 / 2026.13.R1)" `
             "$manifestPath out of sync: $($m.latestVersion) / $($m.versionCode) / $($m.latestResourceBuild)"
     }
 

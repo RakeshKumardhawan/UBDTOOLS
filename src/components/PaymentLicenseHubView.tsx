@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CreditCard, ShieldCheck, LogOut, QrCode, SlidersHorizontal, Copy, Search, Download, Link2, Cloud, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, RotateCcw, Trash2, Bot, Send, Eye, EyeOff, Key, Sparkles } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
@@ -57,6 +57,10 @@ import {
   saveWorkerPolicy
 } from '../utils/cloudflareWorkerClient';
 import { CLOUDFLARE_WORKER_SOURCE } from '../utils/cloudflareWorkerSource';
+import { computeExponentialBackoffMs } from '../utils/requestOptimizer';
+
+const ADMIN_REFRESH_INTERVAL_MS = 60_000;
+const FS_QUOTA_BACKOFF_STORAGE_KEY = 'evedhika_fs_quota_backoff_until_v1';
 
 interface PaymentLicenseHubViewProps {
   defaultSubTab?: 'qr-checkout' | 'admin-controls';
@@ -109,6 +113,10 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const [cfWorkerMessage, setCfWorkerMessage] = useState<string>('');
   const [cfSyncing, setCfSyncing] = useState<boolean>(false);
   const [showCfWorkerSettings, setShowCfWorkerSettings] = useState<boolean>(false);
+  const syncInFlightRef = useRef<boolean>(false);
+  const lastWorkerSyncAtRef = useRef<number>(0);
+  const workerFailureCountRef = useRef<number>(0);
+  const workerNextAllowedSyncAtRef = useRef<number>(0);
 
   // Live Telegram Bot Token & Username Manager State
   const initialTg = getSavedLocalTelegramConfig();
@@ -224,10 +232,21 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
   const syncFromCloudflareWorker = useCallback(
     async (workerBaseUrl: string, showToastOnSuccess: boolean = false) => {
       if (!workerBaseUrl || !firebaseUser) return false;
+      const isManual = Boolean(showToastOnSuccess);
+      if (!isManual) {
+        if (syncInFlightRef.current) return false;
+        if (Date.now() < workerNextAllowedSyncAtRef.current) return false;
+      }
+
+      syncInFlightRef.current = true;
       setCfSyncing(true);
       try {
         const idToken = await firebaseUser.getIdToken();
-        const state = await fetchWorkerAdminState(workerBaseUrl, idToken);
+        const state = await fetchWorkerAdminState(workerBaseUrl, idToken, { force: isManual });
+        workerFailureCountRef.current = 0;
+        workerNextAllowedSyncAtRef.current = 0;
+        lastWorkerSyncAtRef.current = Date.now();
+
         setLicensePolicy(state.policy);
         if (state.policy.telegramBotToken) {
           setTgBotTokenInput(state.policy.telegramBotToken);
@@ -256,6 +275,9 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         }
         return true;
       } catch (err: any) {
+        workerFailureCountRef.current += 1;
+        const backoffMs = computeExponentialBackoffMs(workerFailureCountRef.current, ADMIN_REFRESH_INTERVAL_MS, 300_000);
+        workerNextAllowedSyncAtRef.current = Date.now() + backoffMs;
         const msg = String(err?.message || 'Worker sync failed');
         if (msg.includes('KV_NOT_BOUND')) {
           setCfWorkerStatus('kv-missing');
@@ -266,6 +288,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         }
         return false;
       } finally {
+        syncInFlightRef.current = false;
         setCfSyncing(false);
       }
     },
@@ -298,44 +321,36 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
     };
   }, []);
 
-  // Load Admin state from Cloudflare Worker whenever verified Admin + Worker URL are ready (plus live 3s auto-refresh)
+  // Single 60-second Admin refresh timer (pauses cleanly when browser tab is hidden)
   useEffect(() => {
     if (!isVerifiedAdmin || !activeCfWorkerUrl) return;
-    void syncFromCloudflareWorker(activeCfWorkerUrl, false);
-    const interval = window.setInterval(() => {
+    if (typeof document === 'undefined' || !document.hidden) {
       void syncFromCloudflareWorker(activeCfWorkerUrl, false);
-    }, 3000);
-    return () => window.clearInterval(interval);
-  }, [isVerifiedAdmin, activeCfWorkerUrl, syncFromCloudflareWorker]);
+    }
 
-  // Additional 3-second polling fallback for Firestore payment claims / pc_licenses when Worker URL is direct or in local dev
-  useEffect(() => {
-    if (!isVerifiedAdmin) return;
-    const pollInterval = window.setInterval(async () => {
-      if (activeCfWorkerUrl && firebaseUser) {
-        try {
-          const idToken = await firebaseUser.getIdToken();
-          const state = await fetchWorkerAdminState(activeCfWorkerUrl, idToken);
-          if (state && Array.isArray(state.claims)) {
-            setPaymentClaims((prev) => {
-              const map = new Map<string, PaymentClaimRecord>();
-              state.claims.forEach((c) => map.set(c.claimId, c));
-              prev.forEach((c) => {
-                if (!map.has(c.claimId)) map.set(c.claimId, c);
-              });
-              return Array.from(map.values()).sort(
-                (a, b) => Date.parse(b.createdAtIso || '0') - Date.parse(a.createdAtIso || '0')
-              );
-            });
-          }
-          if (state && state.pcLicenses) {
-            setPcLicensesMap((prev) => ({ ...state.pcLicenses, ...prev }));
-          }
-        } catch {}
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const now = Date.now();
+      if (now - lastWorkerSyncAtRef.current < ADMIN_REFRESH_INTERVAL_MS) return;
+      if (now < workerNextAllowedSyncAtRef.current) return;
+      void syncFromCloudflareWorker(activeCfWorkerUrl, false);
+    };
+
+    const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void syncFromCloudflareWorker(activeCfWorkerUrl, false);
+    }, ADMIN_REFRESH_INTERVAL_MS);
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    return () => {
+      window.clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
-    }, 3000);
-    return () => window.clearInterval(pollInterval);
-  }, [isVerifiedAdmin, activeCfWorkerUrl, firebaseUser]);
+    };
+  }, [isVerifiedAdmin, activeCfWorkerUrl, syncFromCloudflareWorker]);
 
   const handleTestAndSaveCloudflareWorker = async () => {
     if (isDashboardLinkNotWorkerUrl(cfWorkerUrlInput)) {
@@ -461,10 +476,18 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         }
       } catch {}
 
+      try {
+        const fsBackoffUntil = Number(localStorage.getItem(FS_QUOTA_BACKOFF_STORAGE_KEY) || 0);
+        if (Number.isFinite(fsBackoffUntil) && Date.now() < fsBackoffUntil) {
+          return;
+        }
+      } catch {}
+
+      const workerActive = Boolean(activeCfWorkerUrl);
       const [pcsRes, licRes, claimsRes] = await Promise.allSettled([
         getDocs(query(collection(db, 'installed_pcs'), orderBy('updatedAt', 'desc'), limit(200))),
-        getDocs(query(collection(db, 'pc_licenses'), limit(200))),
-        getDocs(query(collection(db, 'payment_claims'), orderBy('createdAt', 'desc'), limit(120)))
+        workerActive ? Promise.resolve(null) : getDocs(query(collection(db, 'pc_licenses'), limit(200))),
+        workerActive ? Promise.resolve(null) : getDocs(query(collection(db, 'payment_claims'), orderBy('createdAt', 'desc'), limit(120)))
       ]);
 
       if (cancelled) return;
@@ -491,7 +514,7 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         quotaHit = true;
       }
 
-      if (licRes.status === 'fulfilled') {
+      if (licRes.status === 'fulfilled' && licRes.value) {
         const map: Record<string, PcLicenseRecord> = {};
         licRes.value.docs.forEach((d) => {
           const data: any = d.data();
@@ -508,11 +531,11 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         });
         nextLicenses = map;
         setPcLicensesMap((prev) => ({ ...map, ...prev }));
-      } else if (/quota|resource-exhausted/i.test(String(licRes.reason || ''))) {
+      } else if (licRes.status === 'rejected' && /quota|resource-exhausted/i.test(String(licRes.reason || ''))) {
         quotaHit = true;
       }
 
-      if (claimsRes.status === 'fulfilled') {
+      if (claimsRes.status === 'fulfilled' && claimsRes.value) {
         const list: PaymentClaimRecord[] = claimsRes.value.docs.map((d) => {
           const data: any = d.data();
           const createdMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : 0;
@@ -539,11 +562,16 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
             (a, b) => Date.parse(b.createdAtIso || '0') - Date.parse(a.createdAtIso || '0')
           );
         });
-      } else if (/quota|resource-exhausted/i.test(String(claimsRes.reason || ''))) {
+      } else if (claimsRes.status === 'rejected' && /quota|resource-exhausted/i.test(String(claimsRes.reason || ''))) {
         quotaHit = true;
       }
 
-      if (pcsRes.status === 'fulfilled' || licRes.status === 'fulfilled' || claimsRes.status === 'fulfilled') {
+      const anyFsFulfilled =
+        pcsRes.status === 'fulfilled' ||
+        (licRes.status === 'fulfilled' && Boolean(licRes.value)) ||
+        (claimsRes.status === 'fulfilled' && Boolean(claimsRes.value));
+
+      if (anyFsFulfilled) {
         try {
           localStorage.setItem(
             ADMIN_PAY_CACHE_KEY,
@@ -557,8 +585,13 @@ export const PaymentLicenseHubView: React.FC<PaymentLicenseHubViewProps> = ({
         } catch {}
       }
 
-      if (quotaHit && !activeCfWorkerUrl) {
-        setAuthNotice('Firestore Daily Free Quota temporarily reached — displaying cached data. Quota resets daily at midnight Pacific Time.');
+      if (quotaHit) {
+        try {
+          localStorage.setItem(FS_QUOTA_BACKOFF_STORAGE_KEY, String(Date.now() + 5 * 60 * 1000));
+        } catch {}
+        if (!activeCfWorkerUrl) {
+          setAuthNotice('Firestore Daily Free Quota temporarily reached — displaying cached data. Quota resets daily at midnight Pacific Time.');
+        }
       }
     })();
 

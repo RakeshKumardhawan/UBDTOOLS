@@ -38,6 +38,19 @@ namespace EVedhikaUBDDeploymentTool.Engine
         private static LicenseStatusResult _memCachedResult = null;
         private static DateTime _memCachedUtc = DateTime.MinValue;
         private const int MemoryCacheTtlSeconds = 1800; // 30-minute memory cache to stay strictly inside Free Tier Firestore quota
+        private const int ModalBaselinePollIntervalMs = 60000; // 60-second baseline subscription auto-check
+        private const int ModalUtrPollIntervalMs = 10000;      // Temporary 10-second poll right after UTR submission
+        private const int ModalUtrFastPollWindowSeconds = 300; // Revert to 60s baseline after 5 minutes if still pending
+        private static readonly object _networkCheckLock = new object();
+        private static int _workerFailureStreak = 0;
+        private static DateTime _workerBackoffUntilUtc = DateTime.MinValue;
+        private static int _firestoreFailureStreak = 0;
+        private static DateTime _firestoreBackoffUntilUtc = DateTime.MinValue;
+        private static bool _lastQuotaExceededState = false;
+        private static int _manifestFailureStreak = 0;
+        private static DateTime _manifestBackoffUntilUtc = DateTime.MinValue;
+        private static DateTime _fallbackManifestCachedUtc = DateTime.MinValue;
+        private static string _fallbackManifestCachedJson = "";
         private static string _cachedWorkerBaseUrl = DefaultCloudflareWorkerUrl;
         private static DateTime _cachedWorkerCheckUtc = DateTime.MinValue;
         private const int WorkerUrlDiscoveryTtlHours = 6;
@@ -77,6 +90,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 _memCachedResult = null;
                 _memCachedUtc = DateTime.MinValue;
             }
+        }
+
+        public static int ComputeExponentialBackoffSeconds(int failureCount, int baseSeconds = 10, int maxSeconds = 300)
+        {
+            if (failureCount <= 0) return 0;
+            int shift = Math.Min(10, failureCount - 1);
+            double raw = baseSeconds * Math.Pow(2, shift);
+            return (int)Math.Min(maxSeconds, Math.Max(baseSeconds, Math.Round(raw)));
         }
 
         private static string GetLicenseCachePath()
@@ -283,7 +304,30 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     }
                 }
 
+                if (DateTime.UtcNow < _manifestBackoffUntilUtc)
+                {
+                    if (!string.IsNullOrEmpty(localPath) && File.Exists(localPath))
+                    {
+                        string cachedFileVal = NormalizeWorkerBaseUrl(File.ReadAllText(localPath, Encoding.UTF8));
+                        if (!string.IsNullOrEmpty(cachedFileVal)) return cachedFileVal;
+                    }
+                    return string.IsNullOrEmpty(_cachedWorkerBaseUrl) ? DefaultCloudflareWorkerUrl : _cachedWorkerBaseUrl;
+                }
+
                 string manifestJson = DownloadJsonSafe(FallbackVersionManifestUrl + "?t=" + DateTime.UtcNow.Ticks);
+                if (!string.IsNullOrWhiteSpace(manifestJson))
+                {
+                    _manifestFailureStreak = 0;
+                    _manifestBackoffUntilUtc = DateTime.MinValue;
+                    _fallbackManifestCachedJson = manifestJson;
+                    _fallbackManifestCachedUtc = DateTime.UtcNow;
+                }
+                else
+                {
+                    _manifestFailureStreak++;
+                    _manifestBackoffUntilUtc = DateTime.UtcNow.AddSeconds(ComputeExponentialBackoffSeconds(_manifestFailureStreak, 30, 300));
+                }
+
                 string discovered = NormalizeWorkerBaseUrl(ExtractFlatString(manifestJson, "cloudflareWorkerUrl"));
                 if (!string.IsNullOrEmpty(discovered))
                 {
@@ -320,7 +364,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
             if (string.IsNullOrEmpty(workerBaseUrl)) return false;
             try
             {
-                string url = workerBaseUrl + "/api/license/check?pcId=" + Uri.EscapeDataString(pcId) + "&t=" + DateTime.UtcNow.Ticks;
+                string url = workerBaseUrl + "/api/license/check?pcId=" + Uri.EscapeDataString(pcId);
                 bool notFound;
                 bool quotaExceeded;
                 string json = DownloadJsonWithStatus(url, out notFound, out quotaExceeded);
@@ -381,7 +425,25 @@ namespace EVedhikaUBDDeploymentTool.Engine
             payLink = "";
             try
             {
-                string json = DownloadJsonSafe(FallbackVersionManifestUrl + "?t=" + DateTime.UtcNow.Ticks);
+                string json = _fallbackManifestCachedJson;
+                bool cacheFresh = !string.IsNullOrWhiteSpace(json) && (DateTime.UtcNow - _fallbackManifestCachedUtc).TotalMinutes < 15;
+                if (!cacheFresh && DateTime.UtcNow >= _manifestBackoffUntilUtc)
+                {
+                    string fetched = DownloadJsonSafe(FallbackVersionManifestUrl + "?t=" + DateTime.UtcNow.Ticks);
+                    if (!string.IsNullOrWhiteSpace(fetched))
+                    {
+                        json = fetched;
+                        _fallbackManifestCachedJson = fetched;
+                        _fallbackManifestCachedUtc = DateTime.UtcNow;
+                        _manifestFailureStreak = 0;
+                        _manifestBackoffUntilUtc = DateTime.MinValue;
+                    }
+                    else
+                    {
+                        _manifestFailureStreak++;
+                        _manifestBackoffUntilUtc = DateTime.UtcNow.AddSeconds(ComputeExponentialBackoffSeconds(_manifestFailureStreak, 30, 300));
+                    }
+                }
                 if (string.IsNullOrWhiteSpace(json)) return false;
 
                 mode = ExtractFlatString(json, "paymentMode");
@@ -447,10 +509,31 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         public static LicenseStatusResult CheckRemoteLicenseStatus()
         {
-            return CheckRemoteLicenseStatus(false);
+            return CheckRemoteLicenseStatus(false, false);
         }
 
         public static LicenseStatusResult CheckRemoteLicenseStatus(bool forceRefresh)
+        {
+            return CheckRemoteLicenseStatus(forceRefresh, false);
+        }
+
+        public static LicenseStatusResult CheckRemoteLicenseStatusIfStale(int maxCacheAgeSeconds)
+        {
+            if (maxCacheAgeSeconds > 0)
+            {
+                lock (_memCacheLock)
+                {
+                    if (_memCachedResult != null &&
+                        (DateTime.UtcNow - _memCachedUtc).TotalSeconds < maxCacheAgeSeconds)
+                    {
+                        return _memCachedResult;
+                    }
+                }
+            }
+            return CheckRemoteLicenseStatus(true, false);
+        }
+
+        public static LicenseStatusResult CheckRemoteLicenseStatus(bool forceRefresh, bool bypassBackoff)
         {
             if (!forceRefresh)
             {
@@ -464,207 +547,279 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
             }
 
-            LicenseStatusResult res = new LicenseStatusResult();
-            string pcId = Logger.SanitizeFirestoreId(Logger.GetUniqueMachineId(), "EVD-PC");
-            try
+            lock (_networkCheckLock)
             {
-                OSCompatibilityEngine.ConfigureResilientTls();
-
-                // 0. Zero-Quota Primary Engine: Cloudflare Worker (`ubdtools`) if configured in version.json / local cache
-                string workerBaseUrl = GetConfiguredCloudflareWorkerUrl(forceRefresh);
-                if (!string.IsNullOrEmpty(workerBaseUrl))
+                lock (_memCacheLock)
                 {
-                    LicenseStatusResult workerRes;
-                    if (TryCheckLicenseViaCloudflareWorker(workerBaseUrl, pcId, out workerRes) && workerRes != null)
+                    if (!forceRefresh && _memCachedResult != null &&
+                        (DateTime.UtcNow - _memCachedUtc).TotalSeconds < MemoryCacheTtlSeconds)
                     {
-                        return StoreMemoryCache(workerRes);
+                        return _memCachedResult;
+                    }
+                    // Coalesce concurrent back-to-back forced refreshes triggered within 2 seconds
+                    if (forceRefresh && !bypassBackoff && _memCachedResult != null &&
+                        (DateTime.UtcNow - _memCachedUtc).TotalSeconds < 2.0)
+                    {
+                        return _memCachedResult;
                     }
                 }
 
-                string policyUrl = $"https://firestore.googleapis.com/v1/{Logger.FirestoreDocBase}/app_settings/licensing{FirestoreApiKeyParam}";
-                bool policyNotFound;
-                bool policyQuotaExceeded;
-                string policyJson = DownloadJsonWithStatus(policyUrl, out policyNotFound, out policyQuotaExceeded);
-
-                if (policyQuotaExceeded || string.IsNullOrEmpty(policyJson) || policyJson.IndexOf("\"error\"", StringComparison.OrdinalIgnoreCase) >= 0)
+                LicenseStatusResult res = new LicenseStatusResult();
+                string pcId = Logger.SanitizeFirestoreId(Logger.GetUniqueMachineId(), "EVD-PC");
+                try
                 {
-                    if (!policyQuotaExceeded && !string.IsNullOrEmpty(policyJson) &&
-                        (policyJson.IndexOf("RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         policyJson.IndexOf("Quota exceeded", StringComparison.OrdinalIgnoreCase) >= 0))
+                    OSCompatibilityEngine.ConfigureResilientTls();
+
+                    DateTime nowUtc = DateTime.UtcNow;
+                    if (!bypassBackoff &&
+                        nowUtc < _workerBackoffUntilUtc &&
+                        nowUtc < _firestoreBackoffUntilUtc)
                     {
-                        policyQuotaExceeded = true;
+                        DateTime cachedUtcFast;
+                        LicenseStatusResult cachedFast = TryReadOfflineCache(pcId, out cachedUtcFast);
+                        if (cachedFast != null)
+                        {
+                            cachedFast.IsQuotaExceeded = _lastQuotaExceededState;
+                            return StoreMemoryCache(cachedFast);
+                        }
+                        lock (_memCacheLock)
+                        {
+                            if (_memCachedResult != null) return _memCachedResult;
+                        }
                     }
 
+                    // 0. Zero-Quota Primary Engine: Cloudflare Worker (`ubdtools`) from cached URL discovery
+                    string workerBaseUrl = GetConfiguredCloudflareWorkerUrl(false);
+                    if (!string.IsNullOrEmpty(workerBaseUrl) && (bypassBackoff || nowUtc >= _workerBackoffUntilUtc))
+                    {
+                        LicenseStatusResult workerRes;
+                        if (TryCheckLicenseViaCloudflareWorker(workerBaseUrl, pcId, out workerRes) && workerRes != null)
+                        {
+                            _workerFailureStreak = 0;
+                            _workerBackoffUntilUtc = DateTime.MinValue;
+                            _firestoreFailureStreak = 0;
+                            _firestoreBackoffUntilUtc = DateTime.MinValue;
+                            _lastQuotaExceededState = false;
+                            return StoreMemoryCache(workerRes);
+                        }
+                        _workerFailureStreak++;
+                        _workerBackoffUntilUtc = DateTime.UtcNow.AddSeconds(ComputeExponentialBackoffSeconds(_workerFailureStreak, 10, 300));
+                    }
+
+                    if (!bypassBackoff && DateTime.UtcNow < _firestoreBackoffUntilUtc)
+                    {
+                        DateTime cachedUtcSkip;
+                        LicenseStatusResult cachedSkip = TryReadOfflineCache(pcId, out cachedUtcSkip);
+                        if (cachedSkip != null)
+                        {
+                            cachedSkip.IsQuotaExceeded = _lastQuotaExceededState;
+                            return StoreMemoryCache(cachedSkip);
+                        }
+                    }
+
+                    string policyUrl = $"https://firestore.googleapis.com/v1/{Logger.FirestoreDocBase}/app_settings/licensing{FirestoreApiKeyParam}";
+                    bool policyNotFound;
+                    bool policyQuotaExceeded;
+                    string policyJson = DownloadJsonWithStatus(policyUrl, out policyNotFound, out policyQuotaExceeded);
+
+                    if (policyQuotaExceeded || string.IsNullOrEmpty(policyJson) || policyJson.IndexOf("\"error\"", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        if (!policyQuotaExceeded && !string.IsNullOrEmpty(policyJson) &&
+                            (policyJson.IndexOf("RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             policyJson.IndexOf("Quota exceeded", StringComparison.OrdinalIgnoreCase) >= 0))
+                        {
+                            policyQuotaExceeded = true;
+                        }
+
+                        _firestoreFailureStreak++;
+                        _lastQuotaExceededState = policyQuotaExceeded;
+                        int fsBackoffSec = policyQuotaExceeded
+                            ? ComputeExponentialBackoffSeconds(_firestoreFailureStreak, 120, 300)
+                            : ComputeExponentialBackoffSeconds(_firestoreFailureStreak, 15, 300);
+                        _firestoreBackoffUntilUtc = DateTime.UtcNow.AddSeconds(fsBackoffSec);
+
+                        DateTime cachedUtc;
+                        LicenseStatusResult cached = TryReadOfflineCache(pcId, out cachedUtc);
+
+                        // Zero-quota fallback mirror from GitHub public/version.json (only if explicitly configured)
+                        string fbMode;
+                        DateTime fbUpdatedUtc;
+                        double fbPrice;
+                        int fbDays;
+                        string fbUpi;
+                        string fbPayLink;
+                        bool hasFallbackManifest = TryReadFallbackVersionPolicy(out fbMode, out fbUpdatedUtc, out fbPrice, out fbDays, out fbUpi, out fbPayLink);
+
+                        if (hasFallbackManifest &&
+                            string.Equals(fbMode, "PAID_MONTHLY", StringComparison.OrdinalIgnoreCase) &&
+                            (cached == null || fbUpdatedUtc > cachedUtc || !string.Equals(cached.Mode, "FREE_FOR_ALL", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            var fbRes = BuildPaidFallbackDecision(pcId, cached, fbPrice, fbDays, fbUpi, fbPayLink);
+                            fbRes.IsQuotaExceeded = policyQuotaExceeded;
+                            if (policyQuotaExceeded && !fbRes.IsAllowed)
+                            {
+                                fbRes.SummaryText = "Firebase Cloud Quota Exceeded (HTTP 429) - Admin approval cannot sync until Firebase daily quota resets or is upgraded.";
+                            }
+                            return StoreMemoryCache(fbRes);
+                        }
+
+                        if (cached != null)
+                        {
+                            cached.IsQuotaExceeded = policyQuotaExceeded;
+                            if (policyQuotaExceeded && !cached.IsAllowed)
+                            {
+                                cached.SummaryText = "Firebase Cloud Quota Exceeded (HTTP 429) - Admin approval cannot sync until Firebase daily quota resets or is upgraded.";
+                            }
+                            return StoreMemoryCache(cached);
+                        }
+
+                        res.Mode = "FREE_FOR_ALL";
+                        res.StatusCode = policyQuotaExceeded ? "QUOTA_EXCEEDED_GRACE" : "OFFLINE_GRACE";
+                        res.IsAllowed = true;
+                        res.IsQuotaExceeded = policyQuotaExceeded;
+                        res.DaysRemaining = 999;
+                        res.SummaryText = policyQuotaExceeded
+                            ? "Cloud Quota Limit Reached (HTTP 429) - Temporary Grace Access Active"
+                            : "Free Early Access Active (Offline Mode)";
+                        return StoreMemoryCache(res);
+                    }
+
+                    _firestoreFailureStreak = 0;
+                    _firestoreBackoffUntilUtc = DateTime.MinValue;
+                    _lastQuotaExceededState = false;
+
+                    string mode = ExtractFirestoreString(policyJson, "mode");
+                    if (!string.IsNullOrEmpty(mode)) res.Mode = mode;
+
+                    double price = ExtractFirestoreNumber(policyJson, "monthlyPriceInr", 10);
+                    if (price >= 0) res.MonthlyPriceInr = price;
+
+                    int days = (int)ExtractFirestoreNumber(policyJson, "durationDays", 30);
+                    if (days >= 1) res.DurationDays = days;
+
+                    string upi = ExtractFirestoreString(policyJson, "upiId");
+                    if (!string.IsNullOrEmpty(upi)) res.UpiId = upi;
+
+                    string payLink = ExtractFirestoreString(policyJson, "paymentLinkUrl");
+                    if (!string.IsNullOrEmpty(payLink)) res.PaymentLinkUrl = payLink;
+
+                    string note = ExtractFirestoreString(policyJson, "paymentNote");
+                    if (!string.IsNullOrEmpty(note)) res.PaymentNote = note;
+
+                    if (string.Equals(res.Mode, "FREE_FOR_ALL", StringComparison.OrdinalIgnoreCase))
+                    {
+                        res.IsAllowed = true;
+                        res.StatusCode = "FREE_FOR_ALL";
+                        res.DaysRemaining = 999;
+                        res.SummaryText = $"Free Early Access Active (Future Rate: Rs.{res.MonthlyPriceInr:0}/Month)";
+                        SaveLicenseCache(pcId, res, "FREE_ACCESS", "ACTIVE");
+                        return StoreMemoryCache(res);
+                    }
+
+                    // PAID_MONTHLY is enabled by Admin -> validate pc_licenses/{pcId}
+                    string pcUrl = $"https://firestore.googleapis.com/v1/{Logger.FirestoreDocBase}/pc_licenses/{Uri.EscapeDataString(pcId)}{FirestoreApiKeyParam}";
+                    bool pcDocNotFound;
+                    bool pcQuotaExceeded;
+                    string pcJson = DownloadJsonWithStatus(pcUrl, out pcDocNotFound, out pcQuotaExceeded);
+
+                    // Network glitch or 429 while checking pc_licenses (not a 404): honor ONLY valid active paid/bypass cache; NEVER fall back to FREE!
+                    if ((pcQuotaExceeded || string.IsNullOrEmpty(pcJson) || pcJson.IndexOf("\"error\"", StringComparison.OrdinalIgnoreCase) >= 0) && !pcDocNotFound)
+                    {
+                        _firestoreFailureStreak++;
+                        _lastQuotaExceededState = pcQuotaExceeded;
+                        _firestoreBackoffUntilUtc = DateTime.UtcNow.AddSeconds(
+                            pcQuotaExceeded
+                                ? ComputeExponentialBackoffSeconds(_firestoreFailureStreak, 120, 300)
+                                : ComputeExponentialBackoffSeconds(_firestoreFailureStreak, 15, 300));
+
+                        DateTime cachedUtc;
+                        LicenseStatusResult cached = TryReadOfflineCache(pcId, out cachedUtc);
+                        var pcFallback = BuildPaidFallbackDecision(pcId, cached, res.MonthlyPriceInr, res.DurationDays, res.UpiId, res.PaymentLinkUrl);
+                        pcFallback.IsQuotaExceeded = pcQuotaExceeded;
+                        if (pcQuotaExceeded && !pcFallback.IsAllowed)
+                        {
+                            pcFallback.SummaryText = "Firebase Cloud Quota Exceeded (HTTP 429) - Admin approval cannot sync until Firebase daily quota resets or is upgraded.";
+                        }
+                        return StoreMemoryCache(pcFallback);
+                    }
+
+                    if (pcDocNotFound || string.IsNullOrEmpty(pcJson) || pcJson.IndexOf("\"fields\"", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        res.IsAllowed = false;
+                        res.StatusCode = "PAYMENT_REQUIRED";
+                        res.DaysRemaining = 0;
+                        res.SummaryText = $"Subscription Required (Rs.{res.MonthlyPriceInr:0} / {res.DurationDays} Days)";
+                        SaveLicenseCache(pcId, res, "PAID_30_DAYS", "EXPIRED");
+                        return StoreMemoryCache(res);
+                    }
+
+                    string pcPlanType = ExtractFirestoreString(pcJson, "planType");
+                    string pcStatus = ExtractFirestoreString(pcJson, "status");
+                    string validUntilIso = ExtractFirestoreString(pcJson, "validUntilIso");
+                    res.ValidUntilIso = validUntilIso;
+
+                    if (string.Equals(pcStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(pcPlanType, "FREE_ACCESS", StringComparison.OrdinalIgnoreCase))
+                    {
+                        res.IsAllowed = true;
+                        res.StatusCode = "FREE_BYPASS";
+                        res.DaysRemaining = 9999;
+                        res.SummaryText = "Admin Free Access Active (Payment Mode OFF for this PC)";
+                        SaveLicenseCache(pcId, res, pcPlanType, pcStatus);
+                        return StoreMemoryCache(res);
+                    }
+
+                    if (string.Equals(pcStatus, "REVOKED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        res.IsAllowed = false;
+                        res.StatusCode = "REVOKED";
+                        res.DaysRemaining = 0;
+                        res.SummaryText = "Access Revoked by Admin - Subscription Renewal Required";
+                        SaveLicenseCache(pcId, res, pcPlanType, pcStatus);
+                        return StoreMemoryCache(res);
+                    }
+
+                    DateTime expiryUtc;
+                    bool validDate = DateTime.TryParse(
+                        validUntilIso,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                        out expiryUtc);
+
+                    if (string.Equals(pcStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase) && validDate && expiryUtc > DateTime.UtcNow)
+                    {
+                        int daysLeft = Math.Max(1, (int)Math.Ceiling((expiryUtc - DateTime.UtcNow).TotalDays));
+                        res.IsAllowed = true;
+                        res.DaysRemaining = daysLeft;
+                        res.StatusCode = daysLeft <= 5 ? "EXPIRING_SOON" : "ACTIVE_PAID";
+                        res.SummaryText = daysLeft <= 5
+                            ? $"Active Subscription (Rs.{res.MonthlyPriceInr:0}/Mo | {daysLeft} Days Left - Renew Soon)"
+                            : $"Active Subscription (Rs.{res.MonthlyPriceInr:0}/Mo | {daysLeft} Days Left)";
+                        SaveLicenseCache(pcId, res, pcPlanType, pcStatus);
+                    }
+                    else
+                    {
+                        res.IsAllowed = false;
+                        res.StatusCode = "EXPIRED";
+                        res.DaysRemaining = 0;
+                        res.SummaryText = $"Subscription Expired - Renew Rs.{res.MonthlyPriceInr:0} for {res.DurationDays} Days";
+                        SaveLicenseCache(pcId, res, pcPlanType, "EXPIRED");
+                    }
+                }
+                catch
+                {
                     DateTime cachedUtc;
                     LicenseStatusResult cached = TryReadOfflineCache(pcId, out cachedUtc);
+                    if (cached != null) return StoreMemoryCache(cached);
 
-                    // Zero-quota fallback mirror from GitHub public/version.json (only if explicitly configured)
-                    string fbMode;
-                    DateTime fbUpdatedUtc;
-                    double fbPrice;
-                    int fbDays;
-                    string fbUpi;
-                    string fbPayLink;
-                    bool hasFallbackManifest = TryReadFallbackVersionPolicy(out fbMode, out fbUpdatedUtc, out fbPrice, out fbDays, out fbUpi, out fbPayLink);
-
-                    if (hasFallbackManifest &&
-                        string.Equals(fbMode, "PAID_MONTHLY", StringComparison.OrdinalIgnoreCase) &&
-                        (cached == null || fbUpdatedUtc > cachedUtc || !string.Equals(cached.Mode, "FREE_FOR_ALL", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        var fbRes = BuildPaidFallbackDecision(pcId, cached, fbPrice, fbDays, fbUpi, fbPayLink);
-                        fbRes.IsQuotaExceeded = policyQuotaExceeded;
-                        if (policyQuotaExceeded && !fbRes.IsAllowed)
-                        {
-                            fbRes.SummaryText = "Firebase Cloud Quota Exceeded (HTTP 429) - Admin approval cannot sync until Firebase daily quota resets or is upgraded.";
-                        }
-                        return StoreMemoryCache(fbRes);
-                    }
-
-                    if (cached != null)
-                    {
-                        cached.IsQuotaExceeded = policyQuotaExceeded;
-                        if (policyQuotaExceeded && !cached.IsAllowed)
-                        {
-                            cached.SummaryText = "Firebase Cloud Quota Exceeded (HTTP 429) - Admin approval cannot sync until Firebase daily quota resets or is upgraded.";
-                        }
-                        return StoreMemoryCache(cached);
-                    }
-
-                    res.Mode = "FREE_FOR_ALL";
-                    res.StatusCode = policyQuotaExceeded ? "QUOTA_EXCEEDED_GRACE" : "OFFLINE_GRACE";
                     res.IsAllowed = true;
-                    res.IsQuotaExceeded = policyQuotaExceeded;
+                    res.StatusCode = "OFFLINE_GRACE";
                     res.DaysRemaining = 999;
-                    res.SummaryText = policyQuotaExceeded
-                        ? "Cloud Quota Limit Reached (HTTP 429) - Temporary Grace Access Active"
-                        : "Free Early Access Active (Offline Mode)";
-                    return StoreMemoryCache(res);
+                    res.SummaryText = "Free Early Access Active (Offline Mode)";
                 }
 
-                string mode = ExtractFirestoreString(policyJson, "mode");
-                if (!string.IsNullOrEmpty(mode)) res.Mode = mode;
-
-                double price = ExtractFirestoreNumber(policyJson, "monthlyPriceInr", 10);
-                if (price >= 0) res.MonthlyPriceInr = price;
-
-                int days = (int)ExtractFirestoreNumber(policyJson, "durationDays", 30);
-                if (days >= 1) res.DurationDays = days;
-
-                string upi = ExtractFirestoreString(policyJson, "upiId");
-                if (!string.IsNullOrEmpty(upi)) res.UpiId = upi;
-
-                string payLink = ExtractFirestoreString(policyJson, "paymentLinkUrl");
-                if (!string.IsNullOrEmpty(payLink)) res.PaymentLinkUrl = payLink;
-
-                string note = ExtractFirestoreString(policyJson, "paymentNote");
-                if (!string.IsNullOrEmpty(note)) res.PaymentNote = note;
-
-                if (string.Equals(res.Mode, "FREE_FOR_ALL", StringComparison.OrdinalIgnoreCase))
-                {
-                    res.IsAllowed = true;
-                    res.StatusCode = "FREE_FOR_ALL";
-                    res.DaysRemaining = 999;
-                    res.SummaryText = $"Free Early Access Active (Future Rate: Rs.{res.MonthlyPriceInr:0}/Month)";
-                    SaveLicenseCache(pcId, res, "FREE_ACCESS", "ACTIVE");
-                    return StoreMemoryCache(res);
-                }
-
-                // PAID_MONTHLY is enabled by Admin -> validate pc_licenses/{pcId}
-                string pcUrl = $"https://firestore.googleapis.com/v1/{Logger.FirestoreDocBase}/pc_licenses/{Uri.EscapeDataString(pcId)}{FirestoreApiKeyParam}";
-                bool pcDocNotFound;
-                bool pcQuotaExceeded;
-                string pcJson = DownloadJsonWithStatus(pcUrl, out pcDocNotFound, out pcQuotaExceeded);
-
-                // Network glitch or 429 while checking pc_licenses (not a 404): honor ONLY valid active paid/bypass cache; NEVER fall back to FREE!
-                if ((pcQuotaExceeded || string.IsNullOrEmpty(pcJson) || pcJson.IndexOf("\"error\"", StringComparison.OrdinalIgnoreCase) >= 0) && !pcDocNotFound)
-                {
-                    DateTime cachedUtc;
-                    LicenseStatusResult cached = TryReadOfflineCache(pcId, out cachedUtc);
-                    var pcFallback = BuildPaidFallbackDecision(pcId, cached, res.MonthlyPriceInr, res.DurationDays, res.UpiId, res.PaymentLinkUrl);
-                    pcFallback.IsQuotaExceeded = pcQuotaExceeded;
-                    if (pcQuotaExceeded && !pcFallback.IsAllowed)
-                    {
-                        pcFallback.SummaryText = "Firebase Cloud Quota Exceeded (HTTP 429) - Admin approval cannot sync until Firebase daily quota resets or is upgraded.";
-                    }
-                    return StoreMemoryCache(pcFallback);
-                }
-
-                if (pcDocNotFound || string.IsNullOrEmpty(pcJson) || pcJson.IndexOf("\"fields\"", StringComparison.OrdinalIgnoreCase) < 0)
-                {
-                    res.IsAllowed = false;
-                    res.StatusCode = "PAYMENT_REQUIRED";
-                    res.DaysRemaining = 0;
-                    res.SummaryText = $"Subscription Required (Rs.{res.MonthlyPriceInr:0} / {res.DurationDays} Days)";
-                    SaveLicenseCache(pcId, res, "PAID_30_DAYS", "EXPIRED");
-                    return StoreMemoryCache(res);
-                }
-
-                string pcPlanType = ExtractFirestoreString(pcJson, "planType");
-                string pcStatus = ExtractFirestoreString(pcJson, "status");
-                string validUntilIso = ExtractFirestoreString(pcJson, "validUntilIso");
-                res.ValidUntilIso = validUntilIso;
-
-                if (string.Equals(pcStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(pcPlanType, "FREE_ACCESS", StringComparison.OrdinalIgnoreCase))
-                {
-                    res.IsAllowed = true;
-                    res.StatusCode = "FREE_BYPASS";
-                    res.DaysRemaining = 9999;
-                    res.SummaryText = "Admin Free Access Active (Payment Mode OFF for this PC)";
-                    SaveLicenseCache(pcId, res, pcPlanType, pcStatus);
-                    return StoreMemoryCache(res);
-                }
-
-                if (string.Equals(pcStatus, "REVOKED", StringComparison.OrdinalIgnoreCase))
-                {
-                    res.IsAllowed = false;
-                    res.StatusCode = "REVOKED";
-                    res.DaysRemaining = 0;
-                    res.SummaryText = "Access Revoked by Admin - Subscription Renewal Required";
-                    SaveLicenseCache(pcId, res, pcPlanType, pcStatus);
-                    return StoreMemoryCache(res);
-                }
-
-                DateTime expiryUtc;
-                bool validDate = DateTime.TryParse(
-                    validUntilIso,
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
-                    out expiryUtc);
-
-                if (string.Equals(pcStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase) && validDate && expiryUtc > DateTime.UtcNow)
-                {
-                    int daysLeft = Math.Max(1, (int)Math.Ceiling((expiryUtc - DateTime.UtcNow).TotalDays));
-                    res.IsAllowed = true;
-                    res.DaysRemaining = daysLeft;
-                    res.StatusCode = daysLeft <= 5 ? "EXPIRING_SOON" : "ACTIVE_PAID";
-                    res.SummaryText = daysLeft <= 5
-                        ? $"Active Subscription (Rs.{res.MonthlyPriceInr:0}/Mo | {daysLeft} Days Left - Renew Soon)"
-                        : $"Active Subscription (Rs.{res.MonthlyPriceInr:0}/Mo | {daysLeft} Days Left)";
-                    SaveLicenseCache(pcId, res, pcPlanType, pcStatus);
-                }
-                else
-                {
-                    res.IsAllowed = false;
-                    res.StatusCode = "EXPIRED";
-                    res.DaysRemaining = 0;
-                    res.SummaryText = $"Subscription Expired - Renew Rs.{res.MonthlyPriceInr:0} for {res.DurationDays} Days";
-                    SaveLicenseCache(pcId, res, pcPlanType, "EXPIRED");
-                }
+                return StoreMemoryCache(res);
             }
-            catch
-            {
-                DateTime cachedUtc;
-                LicenseStatusResult cached = TryReadOfflineCache(pcId, out cachedUtc);
-                if (cached != null) return StoreMemoryCache(cached);
-
-                res.IsAllowed = true;
-                res.StatusCode = "OFFLINE_GRACE";
-                res.DaysRemaining = 999;
-                res.SummaryText = "Free Early Access Active (Offline Mode)";
-            }
-
-            return StoreMemoryCache(res);
         }
 
         public static bool EnsureAllowedOrShowSubscriptionDialog(Form owner)
@@ -673,13 +828,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
             if (status.IsAllowed) return true;
 
             ShowSubscriptionModal(owner, status);
-            LicenseStatusResult recheck = CheckRemoteLicenseStatus(true);
+            LicenseStatusResult recheck = CheckRemoteLicenseStatusIfStale(15);
             return recheck.IsAllowed;
         }
 
         public static void OpenSubscriptionCenter(Form owner)
         {
-            LicenseStatusResult status = CheckRemoteLicenseStatus(true);
+            LicenseStatusResult status = CheckRemoteLicenseStatus(true, true);
             ShowSubscriptionModal(owner, status);
         }
 
@@ -1180,7 +1335,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 };
 
                 Label lblLiveStatus = new Label();
-                lblLiveStatus.Text = "Live Auto-Check: Active (auto-checks Admin approval every 10 seconds)";
+                lblLiveStatus.Text = "Live Auto-Check: Active (auto-checks Admin approval every 60 seconds)";
                 lblLiveStatus.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
                 lblLiveStatus.ForeColor = Color.FromArgb(56, 189, 248);
                 lblLiveStatus.UseMnemonic = false;
@@ -1217,14 +1372,34 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 bool checkInFlight = false;
                 bool unlocked = false;
+                bool dialogClosing = false;
+                int consecutivePollFailures = 0;
+                DateTime utrFastPollUntilUtc = DateTime.MinValue;
                 System.Windows.Forms.Timer autoPollTimer = new System.Windows.Forms.Timer();
-                autoPollTimer.Interval = 1000;
+                autoPollTimer.Interval = ModalBaselinePollIntervalMs;
+
+                Action updatePollTimerInterval = delegate {
+                    if (unlocked || dialogClosing || dlg.IsDisposed) return;
+                    bool inFastUtrWindow = DateTime.UtcNow < utrFastPollUntilUtc;
+                    int baseMs = inFastUtrWindow ? ModalUtrPollIntervalMs : ModalBaselinePollIntervalMs;
+                    int backoffMs = baseMs;
+                    if (consecutivePollFailures > 0)
+                    {
+                        int mult = 1 << Math.Min(4, consecutivePollFailures);
+                        backoffMs = Math.Min(300000, Math.Max(baseMs, baseMs * mult));
+                    }
+                    if (autoPollTimer.Interval != backoffMs)
+                    {
+                        autoPollTimer.Interval = backoffMs;
+                    }
+                };
 
                 Action<bool> triggerLicenseCheck = delegate(bool manualClick) {
-                    if (checkInFlight || unlocked || dlg.IsDisposed) return;
+                    if (checkInFlight || unlocked || dialogClosing || dlg.IsDisposed) return;
                     checkInFlight = true;
                     if (manualClick)
                     {
+                        consecutivePollFailures = 0;
                         btnRecheck.Enabled = false;
                         btnSubmitUtr.Enabled = false;
                         btnRecheck.Text = "Checking License...";
@@ -1236,16 +1411,26 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                     System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                         LicenseStatusResult fresh = null;
+                        bool callFailed = false;
                         try
                         {
-                            fresh = CheckRemoteLicenseStatus(true);
+                            fresh = CheckRemoteLicenseStatus(true, manualClick);
+                            if (fresh == null || fresh.IsQuotaExceeded ||
+                                string.Equals(fresh.StatusCode, "QUOTA_EXCEEDED_GRACE", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(fresh.StatusCode, "OFFLINE_GRACE", StringComparison.OrdinalIgnoreCase))
+                            {
+                                callFailed = true;
+                            }
                         }
-                        catch { }
-                        if (!dlg.IsDisposed && dlg.IsHandleCreated)
+                        catch
+                        {
+                            callFailed = true;
+                        }
+                        if (!dialogClosing && !dlg.IsDisposed && dlg.IsHandleCreated)
                         {
                             dlg.BeginInvoke((MethodInvoker)delegate {
                                 checkInFlight = false;
-                                if (dlg.IsDisposed) return;
+                                if (dialogClosing || dlg.IsDisposed) return;
                                 if (manualClick)
                                 {
                                     btnRecheck.Enabled = true;
@@ -1265,12 +1450,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 }
                                 else
                                 {
+                                    if (callFailed) consecutivePollFailures++;
+                                    else consecutivePollFailures = 0;
+
+                                    updatePollTimerInterval();
+                                    int nextSec = Math.Max(10, autoPollTimer.Interval / 1000);
                                     string sum = fresh != null ? fresh.SummaryText : status.SummaryText;
                                     bool quotaHit = fresh != null && fresh.IsQuotaExceeded;
                                     lblLiveStatus.ForeColor = quotaHit ? Color.FromArgb(251, 191, 36) : Color.FromArgb(56, 189, 248);
                                     lblLiveStatus.Text = quotaHit
-                                        ? $"[HTTP 429 QUOTA LIMIT] Firebase daily free quota reached - retrying automatically..."
-                                        : $"Live Auto-Check ({DateTime.Now:HH:mm:ss}): Waiting for Admin approval (checks every 10s)";
+                                        ? $"[HTTP 429 QUOTA LIMIT] Backing off - retrying in {nextSec}s..."
+                                        : $"Live Auto-Check ({DateTime.Now:HH:mm:ss}): Waiting for Admin approval (next check in {nextSec}s)";
                                     if (manualClick)
                                     {
                                         string title = quotaHit ? "Firebase Cloud Quota Exceeded (HTTP 429)" : "Not Active Yet";
@@ -1310,10 +1500,10 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         {
                             msg = "Failed to submit UTR: " + ex.Message;
                         }
-                        if (!dlg.IsDisposed && dlg.IsHandleCreated)
+                        if (!dialogClosing && !dlg.IsDisposed && dlg.IsHandleCreated)
                         {
                             dlg.BeginInvoke((MethodInvoker)delegate {
-                                if (dlg.IsDisposed) return;
+                                if (dialogClosing || dlg.IsDisposed) return;
                                 btnSubmitUtr.Enabled = true;
                                 btnRecheck.Enabled = true;
                                 txtUtr.Enabled = true;
@@ -1321,20 +1511,49 @@ namespace EVedhikaUBDDeploymentTool.Engine
                                 if (ok)
                                 {
                                     txtUtr.Text = "";
+                                    consecutivePollFailures = 0;
+                                    utrFastPollUntilUtc = DateTime.UtcNow.AddSeconds(ModalUtrFastPollWindowSeconds);
+                                    updatePollTimerInterval();
                                     lblLiveStatus.ForeColor = Color.FromArgb(52, 211, 153);
                                     lblLiveStatus.Text = $"[UTR SUBMITTED: {cleanUtr}] Auto-checking Admin approval every 10s...";
                                 }
                                 MessageBox.Show(dlg, msg, ok ? "UTR Submitted" : "UTR Validation", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                                if (ok)
+                                {
+                                    LicenseStatusResult cachedAfterUtr;
+                                    lock (_memCacheLock) { cachedAfterUtr = _memCachedResult; }
+                                    if (cachedAfterUtr != null && cachedAfterUtr.IsAllowed)
+                                    {
+                                        unlocked = true;
+                                        try { autoPollTimer.Stop(); } catch { }
+                                        dlg.DialogResult = DialogResult.OK;
+                                        dlg.Close();
+                                    }
+                                }
                             });
                         }
                     });
                 };
 
                 dlg.Shown += delegate {
-                    try { autoPollTimer.Start(); } catch { }
+                    try
+                    {
+                        if (!unlocked && !dialogClosing)
+                        {
+                            updatePollTimerInterval();
+                            autoPollTimer.Start();
+                        }
+                    }
+                    catch { }
+                };
+
+                dlg.FormClosing += delegate {
+                    dialogClosing = true;
+                    try { autoPollTimer.Stop(); } catch { }
                 };
 
                 dlg.FormClosed += delegate {
+                    dialogClosing = true;
                     try { autoPollTimer.Stop(); autoPollTimer.Dispose(); } catch { }
                     try
                     {

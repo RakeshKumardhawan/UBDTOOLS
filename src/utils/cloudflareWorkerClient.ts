@@ -1,4 +1,5 @@
 import { LicensePolicyConfig, PcLicenseRecord, PaymentClaimRecord, DEFAULT_LICENSE_POLICY } from './licensePolicy';
+import { BackoffTracker, ShortTtlCache, coalesceInFlight } from './requestOptimizer';
 
 export const CLOUDFLARE_WORKER_DASHBOARD_URL =
   'https://dash.cloudflare.com/8ace4e3f2324eda23d28f8e8ddd1ffb4/workers/services/view/ubdtools/production';
@@ -6,6 +7,21 @@ export const CLOUDFLARE_WORKER_DASHBOARD_URL =
 export const DEFAULT_CLOUDFLARE_WORKER_URL = 'https://ubdtools.rakeshkumardhawan123.workers.dev';
 
 export const CLOUDFLARE_WORKER_STORAGE_KEY = 'evedhika_cf_worker_url_v1';
+
+const workerBackoff = new BackoffTracker();
+const workerResponseCache = new ShortTtlCache<any>();
+const WORKER_DISCOVERY_TTL_MS = 30 * 60 * 1000;
+const WORKER_HEALTH_CACHE_TTL_MS = 15 * 1000;
+const WORKER_PUBLIC_CHECK_TTL_MS = 5 * 1000;
+const WORKER_ADMIN_STATE_TTL_MS = 5 * 1000;
+
+let discoveredWorkerMemo: { url: string; expiresAtMs: number } | null = null;
+
+export function invalidateCloudflareWorkerReadCaches(): void {
+  workerResponseCache.invalidate('health:');
+  workerResponseCache.invalidate('public:');
+  workerResponseCache.invalidate('admin:');
+}
 
 export function normalizeCloudflareWorkerUrl(raw: string): string {
   const trimmed = String(raw || '').trim();
@@ -48,23 +64,45 @@ export function saveCloudflareWorkerUrl(raw: string): string {
       window.localStorage.removeItem(CLOUDFLARE_WORKER_STORAGE_KEY);
     }
   } catch {}
+  discoveredWorkerMemo = normalized
+    ? { url: normalized, expiresAtMs: Date.now() + WORKER_DISCOVERY_TTL_MS }
+    : null;
+  invalidateCloudflareWorkerReadCaches();
+  workerBackoff.clearAll();
   return normalized;
 }
 
 export async function discoverCloudflareWorkerUrl(): Promise<string> {
   const saved = getSavedCloudflareWorkerUrl();
   if (saved) return saved;
-  try {
-    const base = (import.meta as any).env?.BASE_URL || '/';
-    const manifestUrl = `${base.replace(/\/$/, '')}/version.json?t=${Date.now()}`;
-    const resp = await fetch(manifestUrl, { cache: 'no-store' });
-    if (resp.ok) {
-      const data = await resp.json();
-      const fromManifest = normalizeCloudflareWorkerUrl(data?.cloudflareWorkerUrl || '');
-      if (fromManifest) return fromManifest;
+  if (discoveredWorkerMemo && Date.now() < discoveredWorkerMemo.expiresAtMs) {
+    return discoveredWorkerMemo.url;
+  }
+  const backoffKey = 'discover:workerUrl';
+  if (workerBackoff.shouldBackoff(backoffKey)) {
+    return DEFAULT_CLOUDFLARE_WORKER_URL;
+  }
+  return coalesceInFlight(backoffKey, async () => {
+    try {
+      const base = (import.meta as any).env?.BASE_URL || '/';
+      const manifestUrl = `${base.replace(/\/$/, '')}/version.json`;
+      const resp = await fetch(manifestUrl, { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        const fromManifest = normalizeCloudflareWorkerUrl(data?.cloudflareWorkerUrl || '');
+        if (fromManifest) {
+          workerBackoff.recordSuccess(backoffKey);
+          discoveredWorkerMemo = { url: fromManifest, expiresAtMs: Date.now() + WORKER_DISCOVERY_TTL_MS };
+          return fromManifest;
+        }
+      }
+      workerBackoff.recordFailure(backoffKey, 30_000, 300_000);
+    } catch {
+      workerBackoff.recordFailure(backoffKey, 30_000, 300_000);
     }
-  } catch {}
-  return DEFAULT_CLOUDFLARE_WORKER_URL;
+    discoveredWorkerMemo = { url: DEFAULT_CLOUDFLARE_WORKER_URL, expiresAtMs: Date.now() + 5 * 60 * 1000 };
+    return DEFAULT_CLOUDFLARE_WORKER_URL;
+  });
 }
 
 export interface WorkerHealthResult {
@@ -76,7 +114,10 @@ export interface WorkerHealthResult {
   error?: string;
 }
 
-export async function checkCloudflareWorkerHealth(workerUrl: string): Promise<WorkerHealthResult> {
+export async function checkCloudflareWorkerHealth(
+  workerUrl: string,
+  options?: { force?: boolean }
+): Promise<WorkerHealthResult> {
   const base = normalizeCloudflareWorkerUrl(workerUrl);
   if (!base) {
     return {
@@ -88,36 +129,61 @@ export async function checkCloudflareWorkerHealth(workerUrl: string): Promise<Wo
       error: 'Invalid Worker URL. Use your live workers.dev URL (e.g. https://ubdtools.<subdomain>.workers.dev).'
     };
   }
-  try {
-    const resp = await fetch(`${base}/api/health?t=${Date.now()}`, { cache: 'no-store' });
-    const data = await resp.json();
-    if (!resp.ok || !data?.ok) {
+  const force = Boolean(options?.force);
+  const cacheKey = `health:${base}`;
+  if (!force) {
+    const cached = workerResponseCache.get(cacheKey) as WorkerHealthResult | undefined;
+    if (cached) return cached;
+    if (workerBackoff.shouldBackoff(cacheKey)) {
+      const waitSec = Math.max(1, Math.ceil(workerBackoff.getRemainingMs(cacheKey) / 1000));
       return {
         ok: false,
         kvBound: false,
         service: '',
         version: '',
         hint: '',
-        error: data?.message || data?.error || `HTTP ${resp.status}`
+        error: `Worker health check backed off for ${waitSec}s after transient error`
       };
     }
-    return {
-      ok: true,
-      kvBound: Boolean(data.kvBound),
-      service: String(data.service || 'ubdtools-cloudflare-worker'),
-      version: String(data.version || '1.0.0'),
-      hint: String(data.hint || '')
-    };
-  } catch (err: any) {
-    return {
-      ok: false,
-      kvBound: false,
-      service: '',
-      version: '',
-      hint: '',
-      error: err?.message || 'Failed to connect to Cloudflare Worker'
-    };
   }
+
+  return coalesceInFlight(cacheKey, async () => {
+    try {
+      const resp = await fetch(`${base}/api/health`, { cache: 'no-store' });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) {
+        workerBackoff.recordFailure(cacheKey, 10_000, 300_000);
+        return {
+          ok: false,
+          kvBound: false,
+          service: '',
+          version: '',
+          hint: '',
+          error: data?.message || data?.error || `HTTP ${resp.status}`
+        };
+      }
+      workerBackoff.recordSuccess(cacheKey);
+      const result: WorkerHealthResult = {
+        ok: true,
+        kvBound: Boolean(data.kvBound),
+        service: String(data.service || 'ubdtools-cloudflare-worker'),
+        version: String(data.version || '1.0.0'),
+        hint: String(data.hint || '')
+      };
+      workerResponseCache.set(cacheKey, result, WORKER_HEALTH_CACHE_TTL_MS);
+      return result;
+    } catch (err: any) {
+      workerBackoff.recordFailure(cacheKey, 10_000, 300_000);
+      return {
+        ok: false,
+        kvBound: false,
+        service: '',
+        version: '',
+        hint: '',
+        error: err?.message || 'Failed to connect to Cloudflare Worker'
+      };
+    }
+  });
 }
 
 export interface WorkerPublicCheckResult {
@@ -128,46 +194,73 @@ export interface WorkerPublicCheckResult {
 
 export async function fetchWorkerPublicCheck(
   workerUrl: string,
-  pcId?: string
+  pcId?: string,
+  options?: { force?: boolean }
 ): Promise<WorkerPublicCheckResult | null> {
   const base = normalizeCloudflareWorkerUrl(workerUrl);
   if (!base) return null;
-  const qs = pcId ? `?pcId=${encodeURIComponent(pcId)}&t=${Date.now()}` : `?t=${Date.now()}`;
-  const resp = await fetch(`${base}/api/license/check${qs}`, { cache: 'no-store' });
-  if (!resp.ok) return null;
-  const data = await resp.json();
-  if (!data?.ok) return null;
+  const force = Boolean(options?.force);
+  const pcKey = String(pcId || '').trim().toUpperCase();
+  const cacheKey = `public:${base}:${pcKey || '_GLOBAL_'}`;
 
-  const p = data.policy || data;
-  const policy: LicensePolicyConfig = {
-    policyId: 'licensing',
-    mode: p.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL',
-    monthlyPriceInr: Number(p.monthlyPriceInr ?? 10),
-    durationDays: Number(p.durationDays ?? 30),
-    upiId: String(p.upiId || ''),
-    paymentLinkUrl: String(p.paymentLinkUrl || ''),
-    paymentNote: String(p.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
-    autoUnlockOnQrPayment: p.autoUnlockOnQrPayment !== false,
-    telegramBotToken: String(p.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || ''),
-    telegramBotUsername: String(p.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
-    telegramChatId: String(p.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
-  };
+  if (!force) {
+    const cached = workerResponseCache.get(cacheKey) as WorkerPublicCheckResult | undefined;
+    if (cached !== undefined) return cached;
+    if (workerBackoff.shouldBackoff(cacheKey)) return null;
+  }
 
-  const rawPc = data.pcLicense;
-  const pcLicense: PcLicenseRecord | null =
-    rawPc && rawPc.pcId
-      ? {
-          pcId: String(rawPc.pcId),
-          pcName: String(rawPc.pcName || ''),
-          planType: rawPc.planType === 'FREE_ACCESS' ? 'FREE_ACCESS' : 'PAID_30_DAYS',
-          status: rawPc.status || 'ACTIVE',
-          amountInr: Number(rawPc.amountInr ?? 0),
-          validUntilIso: String(rawPc.validUntilIso || ''),
-          paymentRef: String(rawPc.paymentRef || '')
-        }
-      : null;
+  return coalesceInFlight(cacheKey, async () => {
+    try {
+      const qs = pcId ? `?pcId=${encodeURIComponent(pcId)}` : '';
+      const resp = await fetch(`${base}/api/license/check${qs}`, { cache: 'no-store' });
+      if (!resp.ok) {
+        workerBackoff.recordFailure(cacheKey, 10_000, 300_000);
+        return null;
+      }
+      const data = await resp.json();
+      if (!data?.ok) {
+        workerBackoff.recordFailure(cacheKey, 10_000, 300_000);
+        return null;
+      }
 
-  return { policy, pcLicense, kvBound: Boolean(data.kvBound) };
+      const p = data.policy || data;
+      const policy: LicensePolicyConfig = {
+        policyId: 'licensing',
+        mode: p.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL',
+        monthlyPriceInr: Number(p.monthlyPriceInr ?? 10),
+        durationDays: Number(p.durationDays ?? 30),
+        upiId: String(p.upiId || ''),
+        paymentLinkUrl: String(p.paymentLinkUrl || ''),
+        paymentNote: String(p.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
+        autoUnlockOnQrPayment: p.autoUnlockOnQrPayment !== false,
+        telegramBotToken: String(p.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || ''),
+        telegramBotUsername: String(p.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
+        telegramChatId: String(p.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
+      };
+
+      const rawPc = data.pcLicense;
+      const pcLicense: PcLicenseRecord | null =
+        rawPc && rawPc.pcId
+          ? {
+              pcId: String(rawPc.pcId),
+              pcName: String(rawPc.pcName || ''),
+              planType: rawPc.planType === 'FREE_ACCESS' ? 'FREE_ACCESS' : 'PAID_30_DAYS',
+              status: rawPc.status || 'ACTIVE',
+              amountInr: Number(rawPc.amountInr ?? 0),
+              validUntilIso: String(rawPc.validUntilIso || ''),
+              paymentRef: String(rawPc.paymentRef || '')
+            }
+          : null;
+
+      workerBackoff.recordSuccess(cacheKey);
+      const result: WorkerPublicCheckResult = { policy, pcLicense, kvBound: Boolean(data.kvBound) };
+      workerResponseCache.set(cacheKey, result, WORKER_PUBLIC_CHECK_TTL_MS);
+      return result;
+    } catch {
+      workerBackoff.recordFailure(cacheKey, 10_000, 300_000);
+      return null;
+    }
+  });
 }
 
 export async function submitWorkerUtrClaim(
@@ -207,6 +300,7 @@ export async function submitWorkerUtrClaim(
   if (!resp.ok || !data?.ok) {
     return { ok: false, error: data?.message || data?.error || `HTTP ${resp.status}` };
   }
+  invalidateCloudflareWorkerReadCaches();
   return {
     ok: true,
     unlocked: Boolean(data.unlocked),
@@ -225,42 +319,66 @@ export interface WorkerAdminState {
 
 export async function fetchWorkerAdminState(
   workerUrl: string,
-  idToken: string
+  idToken: string,
+  options?: { force?: boolean }
 ): Promise<WorkerAdminState> {
   const base = normalizeCloudflareWorkerUrl(workerUrl);
-  let resp: Response;
-  try {
-    resp = await fetch(`${base}/api/admin/state?t=${Date.now()}`, {
-      headers: { Authorization: `Bearer ${idToken}` },
-      cache: 'no-store'
-    });
-  } catch (err: any) {
-    throw new Error(
-      'Cloudflare Worker KV Error (1101 / Failed to fetch) — దయచేసి పైన ఉన్న "Copy ubdtools Worker Code" బటన్ నొక్కి, Cloudflare Dashboard -> ubdtools -> Edit Code లో పేస్ట్ చేసి Deploy నొక్కండి.'
-    );
+  if (!base) {
+    throw new Error('Worker URL not configured');
   }
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || !data?.ok) {
-    throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
+  const force = Boolean(options?.force);
+  const cacheKey = `admin:${base}`;
+
+  if (!force) {
+    const cached = workerResponseCache.get(cacheKey) as WorkerAdminState | undefined;
+    if (cached) return cached;
+    if (workerBackoff.shouldBackoff(cacheKey)) {
+      const waitSec = Math.max(1, Math.ceil(workerBackoff.getRemainingMs(cacheKey) / 1000));
+      throw new Error(`Worker sync backed off for ${waitSec}s after transient error`);
+    }
   }
-  return {
-    policy: {
-      policyId: 'licensing',
-      mode: data.policy?.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL',
-      monthlyPriceInr: Number(data.policy?.monthlyPriceInr ?? 10),
-      durationDays: Number(data.policy?.durationDays ?? 30),
-      upiId: String(data.policy?.upiId || ''),
-      paymentLinkUrl: String(data.policy?.paymentLinkUrl || ''),
-      paymentNote: String(data.policy?.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
-      autoUnlockOnQrPayment: data.policy?.autoUnlockOnQrPayment !== false,
-      telegramBotToken: String(data.policy?.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || ''),
-      telegramBotUsername: String(data.policy?.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
-      telegramChatId: String(data.policy?.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
-    },
-    pcLicenses: data.pcLicenses || {},
-    claims: Array.isArray(data.claims) ? data.claims : [],
-    syncedAt: String(data.syncedAt || '')
-  };
+
+  return coalesceInFlight(cacheKey, async () => {
+    let resp: Response;
+    try {
+      const qs = force ? '?force=1' : '';
+      resp = await fetch(`${base}/api/admin/state${qs}`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+        cache: 'no-store'
+      });
+    } catch {
+      workerBackoff.recordFailure(cacheKey, 15_000, 300_000);
+      throw new Error(
+        'Cloudflare Worker KV Error (1101 / Failed to fetch) — దయచేసి పైన ఉన్న "Copy ubdtools Worker Code" బటన్ నొక్కి, Cloudflare Dashboard -> ubdtools -> Edit Code లో పేస్ట్ చేసి Deploy నొక్కండి.'
+      );
+    }
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      workerBackoff.recordFailure(cacheKey, resp.status === 429 ? 60_000 : 15_000, 300_000);
+      throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
+    }
+    workerBackoff.recordSuccess(cacheKey);
+    const parsed: WorkerAdminState = {
+      policy: {
+        policyId: 'licensing',
+        mode: data.policy?.mode === 'PAID_MONTHLY' ? 'PAID_MONTHLY' : 'FREE_FOR_ALL',
+        monthlyPriceInr: Number(data.policy?.monthlyPriceInr ?? 10),
+        durationDays: Number(data.policy?.durationDays ?? 30),
+        upiId: String(data.policy?.upiId || ''),
+        paymentLinkUrl: String(data.policy?.paymentLinkUrl || ''),
+        paymentNote: String(data.policy?.paymentNote || DEFAULT_LICENSE_POLICY.paymentNote),
+        autoUnlockOnQrPayment: data.policy?.autoUnlockOnQrPayment !== false,
+        telegramBotToken: String(data.policy?.telegramBotToken || DEFAULT_LICENSE_POLICY.telegramBotToken || ''),
+        telegramBotUsername: String(data.policy?.telegramBotUsername || DEFAULT_LICENSE_POLICY.telegramBotUsername || 'UBD_ins_bot').replace(/^@/, ''),
+        telegramChatId: String(data.policy?.telegramChatId || DEFAULT_LICENSE_POLICY.telegramChatId || '431228008')
+      },
+      pcLicenses: data.pcLicenses || {},
+      claims: Array.isArray(data.claims) ? data.claims : [],
+      syncedAt: String(data.syncedAt || '')
+    };
+    workerResponseCache.set(cacheKey, parsed, WORKER_ADMIN_STATE_TTL_MS);
+    return parsed;
+  });
 }
 
 export async function saveWorkerPolicy(
@@ -281,6 +399,7 @@ export async function saveWorkerPolicy(
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
   }
+  invalidateCloudflareWorkerReadCaches();
   return data.policy;
 }
 
@@ -302,6 +421,7 @@ export async function saveWorkerPcLicense(
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
   }
+  invalidateCloudflareWorkerReadCaches();
   return data.pcLicense;
 }
 
@@ -336,6 +456,7 @@ export async function reviewWorkerClaim(
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
   }
+  invalidateCloudflareWorkerReadCaches();
   return { claim: data.claim, pcLicense: data.pcLicense || null };
 }
 
@@ -375,6 +496,7 @@ export async function resetWorkerPcLicense(
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
   }
+  invalidateCloudflareWorkerReadCaches();
   return { ok: true, mode: 'kv-deleted' };
 }
 
@@ -408,6 +530,7 @@ export async function resetMultipleWorkerPcLicenses(
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
   }
+  invalidateCloudflareWorkerReadCaches();
   return { ok: true, mode: 'kv-deleted', count: Number(data.resetCount ?? pcIds.length) };
 }
 
@@ -432,6 +555,7 @@ export async function deleteWorkerClaim(
   if (!resp.ok || !data?.ok) {
     throw new Error(data?.message || data?.error || `Worker HTTP ${resp.status}`);
   }
+  invalidateCloudflareWorkerReadCaches();
   return { ok: true, supported: true };
 }
 
