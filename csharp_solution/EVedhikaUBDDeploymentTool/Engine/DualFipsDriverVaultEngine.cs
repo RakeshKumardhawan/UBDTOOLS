@@ -188,13 +188,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
         public static bool IsAutoSwitchEnabled()
         {
-            try
-            {
-                if (!File.Exists(AutoSwitchFlagFile)) return true; // Default ON for maximum ease
-                string v = File.ReadAllText(AutoSwitchFlagFile).Trim();
-                return !string.Equals(v, "OFF", StringComparison.OrdinalIgnoreCase);
-            }
-            catch { return true; }
+            // One-Click All Solution: Automatic Pre-21-Sep (140-2) <-> Post-21-Sep (140-3) adaptation is ALWAYS active.
+            return true;
         }
 
         public static void SetAutoSwitchEnabled(bool enabled)
@@ -455,6 +450,117 @@ namespace EVedhikaUBDDeploymentTool.Engine
             catch { }
         }
 
+        private static bool DirectoryContainsDriverInstallers(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+            try
+            {
+                if (Directory.GetFiles(dir, "*.exe", SearchOption.AllDirectories).Length > 0) return true;
+                if (Directory.GetFiles(dir, "*.msi", SearchOption.AllDirectories).Length > 0) return true;
+                foreach (var inf in Directory.GetFiles(dir, "*.inf", SearchOption.AllDirectories))
+                {
+                    if (!Path.GetFileName(inf).Equals("Autorun.inf", StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>
+        /// ONE-CLICK ALL SOLUTION:
+        /// Automatically provisions BOTH Pre-21-Sep (FIPS 140-2) and Post-21-Sep (FIPS 140-3) drivers
+        /// into the Dual-FIPS Vault (isolating each during install so neither overwrites the other),
+        /// installs any custom drop-in drivers (.exe/.msi/.inf), and activates the right profile for any connected USB token.
+        /// Works identically for both UBD and eGramSwaraj with zero manual switching.
+        /// </summary>
+        public static void AutoProvisionDualFipsAndCustomDrivers(Action<string> logCallback = null)
+        {
+            try
+            {
+                logCallback?.Invoke("[1-CLICK DUAL-FIPS] Syncing Pre-21-Sep (140-2), Post-21-Sep (140-3) & Custom Drivers...");
+                EnsureCurrentDriverAutoVaulted(logCallback);
+
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory ?? "";
+                string installersDir = DriverInstaller.GetInstallersFolderPath();
+                var executedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                // 1. Pre-21-Sep (FIPS 140-2) auto-install & vault capture if not vaulted yet
+                if (!IsVaultSlotPopulated(FipsDriverProfile.Fips140_2))
+                {
+                    string[] preDirs = new[]
+                    {
+                        Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS", "05_FIPS_140_2_Pre21Sep"),
+                        Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS", "Pre21Sep"),
+                        Path.Combine(baseDir, "Payload", "Pre21Sep"),
+                        Path.Combine(baseDir, "Payload", "FIPS_140_2"),
+                        Path.Combine(installersDir, "Pre21Sep")
+                    };
+
+                    bool ranPre = false;
+                    var cur = DetectInstalledDriverFipsGeneration();
+                    foreach (var d in preDirs)
+                    {
+                        if (!DirectoryContainsDriverInstallers(d)) continue;
+                        if (!ranPre && cur == FipsDriverProfile.Fips140_3)
+                        {
+                            PrepareForSecondDriverWithoutUninstall(FipsDriverProfile.Fips140_3, logCallback);
+                        }
+                        if (DriverInstaller.InstallDriversInDirectory(d, executedSet, logCallback, true) > 0)
+                            ranPre = true;
+                    }
+
+                    if (ranPre)
+                    {
+                        DriverInstaller.RegisterSmartCardAndCspProviders();
+                        CaptureCurrentDriverToVault(FipsDriverProfile.Fips140_2, logCallback, true);
+                    }
+                }
+
+                // 2. Post-21-Sep (FIPS 140-3) auto-install & vault capture without uninstalling 140-2
+                if (!IsVaultSlotPopulated(FipsDriverProfile.Fips140_3))
+                {
+                    string[] postDirs = new[]
+                    {
+                        Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS", "06_FIPS_140_3_Post22Sep"),
+                        Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS", "Post22Sep"),
+                        Path.Combine(baseDir, "Payload", "Post22Sep"),
+                        Path.Combine(baseDir, "Payload", "FIPS_140_3"),
+                        Path.Combine(baseDir, "Payload", "HYP2003"),
+                        Path.Combine(installersDir, "Post22Sep")
+                    };
+
+                    bool ranPost = false;
+                    var cur = DetectInstalledDriverFipsGeneration();
+                    foreach (var d in postDirs)
+                    {
+                        if (!DirectoryContainsDriverInstallers(d)) continue;
+                        if (!ranPost && (cur == FipsDriverProfile.Fips140_2 || IsVaultSlotPopulated(FipsDriverProfile.Fips140_2)))
+                        {
+                            PrepareForSecondDriverWithoutUninstall(FipsDriverProfile.Fips140_2, logCallback);
+                        }
+                        if (DriverInstaller.InstallDriversInDirectory(d, executedSet, logCallback, true) > 0)
+                            ranPost = true;
+                    }
+
+                    if (ranPost)
+                    {
+                        DriverInstaller.RegisterSmartCardAndCspProviders();
+                        CaptureCurrentDriverToVault(FipsDriverProfile.Fips140_3, logCallback, true);
+                    }
+                }
+
+                // 3. Always apply any extra custom drop-in token drivers placed by the user
+                DriverInstaller.InstallAnyCustomTokenDriversInPayload(logCallback);
+
+                // 4. Auto-match connected USB token right now (if inserted)
+                EvaluateAndAutoSwitchIfNeeded(logCallback);
+            }
+            catch (Exception ex)
+            {
+                logCallback?.Invoke("[1-CLICK DUAL-FIPS WARN] Auto-provision notice: " + ex.Message);
+            }
+        }
+
         public static void AutoImportBundledAndStoredPacks(Action<string> logCallback = null)
         {
             try
@@ -464,6 +570,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS"),
                     Path.Combine(baseDir, "Payload", "DualFips"),
+                    Path.Combine(baseDir, "Payload"),
                     GetAppPacksDirectory(),
                     LocalPacksDir
                 };
@@ -475,6 +582,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     string packFile = GetPackFileName(profile);
                     string folderName = profile == FipsDriverProfile.Fips140_2 ? "FIPS_140_2" : "FIPS_140_3";
                     string pfmsSubName = profile == FipsDriverProfile.Fips140_2 ? "05_FIPS_140_2_Pre21Sep" : "06_FIPS_140_3_Post22Sep";
+                    string shortSubName = profile == FipsDriverProfile.Fips140_2 ? "Pre21Sep" : "Post22Sep";
 
                     foreach (var dir in searchDirs)
                     {
@@ -483,7 +591,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         string[] packCandidates = new[]
                         {
                             Path.Combine(dir, packFile),
-                            Path.Combine(dir, pfmsSubName, packFile)
+                            Path.Combine(dir, pfmsSubName, packFile),
+                            Path.Combine(dir, shortSubName, packFile)
                         };
                         bool importedFromPack = false;
                         foreach (var candidatePack in packCandidates)
@@ -500,7 +609,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         string[] folderCandidates = new[]
                         {
                             Path.Combine(dir, folderName),
-                            Path.Combine(dir, pfmsSubName)
+                            Path.Combine(dir, pfmsSubName),
+                            Path.Combine(dir, shortSubName)
                         };
                         bool importedFromFolder = false;
                         foreach (var candidateFolder in folderCandidates)
@@ -1176,16 +1286,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
             return result;
         }
 
+        private static string _lastObservedTokenSignature = "";
+
         /// <summary>
-        /// Called quietly by MainForm background token poll when a USB token is plugged in.
-        /// If Auto-Switch is ON and both Vaults exist, automatically swaps to the matching FIPS profile
-        /// when predicted or when the plugged card fails to surface a certificate under the current driver.
+        /// Called automatically when a USB token is plugged in or polled in background.
+        /// Silently auto-adapts between Pre-21-Sep (FIPS 140-2) and Post-21-Sep (FIPS 140-3)
+        /// with ZERO user clicks required.
         /// </summary>
         public static bool EvaluateAndAutoSwitchIfNeeded(Action<string> logCallback = null)
         {
             try
             {
-                if (!IsAutoSwitchEnabled()) return false;
                 if (UBDSigningFixEngine.IsSecurityOrPinDialogVisible()) return false;
 
                 bool has2 = IsVaultSlotPopulated(FipsDriverProfile.Fips140_2);
@@ -1193,7 +1304,20 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (!has2 || !has3) return false;
 
                 var probe = ProbeConnectedHardwareToken();
-                if (!probe.ReaderPresent) return false;
+                if (!probe.ReaderPresent)
+                {
+                    _lastObservedTokenSignature = "";
+                    return false;
+                }
+
+                string sig = $"{probe.ReaderName}|{probe.AtrHex}";
+                if (!string.Equals(_lastObservedTokenSignature, sig, StringComparison.OrdinalIgnoreCase))
+                {
+                    _lastObservedTokenSignature = sig;
+                    // Newly plugged hardware token: give Windows SmartCard CertPropSvc a brief moment to propagate certs
+                    Thread.Sleep(450);
+                    probe = ProbeConnectedHardwareToken();
+                }
 
                 var current = GetActiveProfile();
                 FipsDriverProfile target = FipsDriverProfile.Unknown;
@@ -1211,7 +1335,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
 
                 string key = $"{probe.ReaderName}|{probe.AtrHex}|{target}";
                 if (string.Equals(_lastAutoFallbackKey, key, StringComparison.OrdinalIgnoreCase) &&
-                    (DateTime.UtcNow - _lastAutoFallbackUtc).TotalSeconds < 60)
+                    (DateTime.UtcNow - _lastAutoFallbackUtc).TotalSeconds < 45)
                 {
                     return false;
                 }
@@ -1219,7 +1343,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 _lastAutoFallbackKey = key;
                 _lastAutoFallbackUtc = DateTime.UtcNow;
 
-                logCallback?.Invoke($"[AUTO-FIPS] Detected token ({probe.ReaderName}) needing {GetProfileLabel(target)} — auto-switching cleanly...");
+                logCallback?.Invoke($"[AUTO-FIPS] Detected {(target == FipsDriverProfile.Fips140_2 ? "Pre-21-Sep (140-2)" : "Post-21-Sep (140-3)")} USB Token ({probe.ReaderName}) — auto-adapting invisibly...");
                 return SwitchToFipsProfile(target, logCallback);
             }
             catch { return false; }

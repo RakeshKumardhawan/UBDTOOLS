@@ -86,7 +86,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
             _btnFipsToggle = new Button
             {
-                Text = "140-2⇄3",
+                Text = "AUTO FIPS",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
                 Size = new Size(74, 26),
                 Location = new Point(168, 8),
@@ -197,18 +197,18 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 string upper = (modeLabel ?? "").ToUpperInvariant();
                 if (upper.Contains("140-2"))
                 {
-                    _btnFipsToggle.Text = "140-2 ⇄";
-                    _btnFipsToggle.BackColor = Color.FromArgb(217, 119, 6); // Amber for 140-2
+                    _btnFipsToggle.Text = "AUTO 140-2";
+                    _btnFipsToggle.BackColor = Color.FromArgb(217, 119, 6); // Amber for Pre-21-Sep 140-2
                 }
                 else if (upper.Contains("140-3"))
                 {
-                    _btnFipsToggle.Text = "140-3 ⇄";
-                    _btnFipsToggle.BackColor = Color.FromArgb(8, 145, 178); // Cyan for 140-3
+                    _btnFipsToggle.Text = "AUTO 140-3";
+                    _btnFipsToggle.BackColor = Color.FromArgb(8, 145, 178); // Cyan for Post-21-Sep 140-3
                 }
                 else
                 {
-                    _btnFipsToggle.Text = bothReady ? "FIPS ⇄" : "DualFIPS";
-                    _btnFipsToggle.BackColor = Color.FromArgb(71, 85, 105);
+                    _btnFipsToggle.Text = bothReady ? "DUAL AUTO" : "AUTO FIPS";
+                    _btnFipsToggle.BackColor = Color.FromArgb(16, 185, 129);
                 }
             }
             catch { }

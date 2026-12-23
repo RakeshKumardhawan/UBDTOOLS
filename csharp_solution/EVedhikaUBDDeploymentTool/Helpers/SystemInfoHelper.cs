@@ -36,7 +36,9 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
         public static void SaveConfiguredServiceMode(string serviceMode)
         {
-            string mode = string.IsNullOrEmpty(serviceMode) ? "UBD ONLY" : serviceMode.Trim();
+            string mode = (!string.IsNullOrEmpty(serviceMode) && serviceMode.Trim().Equals("PFMS ONLY", StringComparison.OrdinalIgnoreCase))
+                ? "PFMS ONLY"
+                : "UBD ONLY";
             _configuredServiceMode = mode;
             try
             {
@@ -56,6 +58,19 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             catch { }
         }
 
+        private static string NormalizeServiceMode(string rawMode, string defaultMode = "UBD ONLY")
+        {
+            if (string.IsNullOrWhiteSpace(rawMode)) return defaultMode;
+            string trimmed = rawMode.Trim();
+            if (trimmed.Equals("PFMS ONLY", StringComparison.OrdinalIgnoreCase)) return "PFMS ONLY";
+            if (trimmed.Equals("UBD ONLY", StringComparison.OrdinalIgnoreCase)) return "UBD ONLY";
+            // UBD and eGramSwaraj are strictly separate workflows; never keep combined/mixed state
+            if (trimmed.IndexOf("UBD", StringComparison.OrdinalIgnoreCase) >= 0) return "UBD ONLY";
+            if (trimmed.IndexOf("PFMS", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                trimmed.IndexOf("EGRAM", StringComparison.OrdinalIgnoreCase) >= 0) return "PFMS ONLY";
+            return defaultMode;
+        }
+
         public static string GetConfiguredServiceMode(string defaultMode = "UBD ONLY")
         {
             if (!string.IsNullOrEmpty(_configuredServiceMode)) return _configuredServiceMode;
@@ -66,7 +81,11 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     if (key != null)
                     {
                         string val = key.GetValue("SelectedServiceMode") as string;
-                        if (!string.IsNullOrEmpty(val)) { _configuredServiceMode = val; return val; }
+                        if (!string.IsNullOrEmpty(val))
+                        {
+                            _configuredServiceMode = NormalizeServiceMode(val, defaultMode);
+                            return _configuredServiceMode;
+                        }
                     }
                 }
             }
@@ -78,7 +97,11 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                     if (key != null)
                     {
                         string val = key.GetValue("SelectedServiceMode") as string;
-                        if (!string.IsNullOrEmpty(val)) { _configuredServiceMode = val; return val; }
+                        if (!string.IsNullOrEmpty(val))
+                        {
+                            _configuredServiceMode = NormalizeServiceMode(val, defaultMode);
+                            return _configuredServiceMode;
+                        }
                     }
                 }
             }
@@ -94,9 +117,8 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
         public static bool IsCombinedSuiteMode()
         {
-            string mode = GetConfiguredServiceMode("UBD ONLY") ?? "UBD ONLY";
-            return mode.IndexOf("UBD", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                   mode.IndexOf("PFMS", StringComparison.OrdinalIgnoreCase) >= 0;
+            // Strict architectural separation: UBD and eGramSwaraj PFMS are independent workflows and never combined
+            return false;
         }
 
         public static bool IsUbdEnabledInServiceMode()
@@ -106,8 +128,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
         public static bool IsPfmsEnabledInServiceMode()
         {
-            string mode = GetConfiguredServiceMode("UBD ONLY") ?? "UBD ONLY";
-            return mode.IndexOf("PFMS", StringComparison.OrdinalIgnoreCase) >= 0;
+            return IsStrictPfmsOnlyMode();
         }
 
         public static void SaveConfiguredOfficeProfile(string state, string district, string officeName, string operatorName, string mandalName = "")
@@ -870,30 +891,30 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
             if (healthScore >= 95)
             {
-                healthStatus = pfmsOnlyMode ? "Excellent - Ready for eGramSwaraj PFMS Signing" : "Excellent - Ready for UBD & DSC Signing";
+                healthStatus = pfmsOnlyMode ? "Excellent - Ready for eGramSwaraj DSK Signing" : "Excellent - Ready for UBD & DSC Signing";
                 healthDiagnosis = pfmsOnlyMode
-                    ? string.Format("All {0}/{1} PFMS steps passed; Java jdk-8u191, DSCSigner/NICDSign (Port 8080), RootCA & DSC services are active.", effectivePassed, effectiveTotal)
+                    ? string.Format("All {0}/{1} eGramSwaraj DSK Setup steps passed (1. NIC DSign + 2. DSK Driver + 3. Java).", effectivePassed, effectiveTotal)
                     : string.Format("All {0}/{1} deployment steps passed; Edge IE Mode, DigiSigner (Port 8080) & DSC services are active.", effectivePassed, effectiveTotal);
             }
             else if (healthScore >= 80)
             {
                 healthStatus = "Good - System Operational";
                 healthDiagnosis = pfmsOnlyMode
-                    ? string.Format("{0}/{1} PFMS steps passed; core eGramSwaraj localhost & DSC settings are active.", effectivePassed, effectiveTotal)
+                    ? string.Format("{0}/{1} eGramSwaraj DSK Setup steps passed; core DSK components are active.", effectivePassed, effectiveTotal)
                     : string.Format("{0}/{1} deployment steps passed; core UBD portal settings are active.", effectivePassed, effectiveTotal);
             }
             else if (healthScore >= 65)
             {
-                healthStatus = pfmsOnlyMode ? "Needs Attention - Check DSC Token or DSCSigner" : "Needs Attention - Check DSC Token or Port 8080";
+                healthStatus = pfmsOnlyMode ? "Needs Attention - Check DSK Token or NIC DSign" : "Needs Attention - Check DSC Token or Port 8080";
                 healthDiagnosis = pfmsOnlyMode
-                    ? string.Format("{0}/{1} PFMS steps passed; please verify USB DSC token or DSCSigner/NICDSign Port 8080 bridge.", effectivePassed, effectiveTotal)
+                    ? string.Format("{0}/{1} eGramSwaraj DSK Setup steps passed; please verify USB DSC token or NIC DSign service.", effectivePassed, effectiveTotal)
                     : string.Format("{0}/{1} deployment steps passed; please verify USB DSC token or Port 8080 DigiSigner bridge.", effectivePassed, effectiveTotal);
             }
             else
             {
-                healthStatus = pfmsOnlyMode ? "Action Required - PFMS Setup Incomplete" : "Action Required - UBD Policy Incomplete";
+                healthStatus = pfmsOnlyMode ? "Action Required - eGramSwaraj DSK Setup Incomplete" : "Action Required - UBD Policy Incomplete";
                 healthDiagnosis = pfmsOnlyMode
-                    ? "One or more eGramSwaraj PFMS localhost, Java, or Signer checks need attention; please re-run One-Click Setup."
+                    ? "One or more eGramSwaraj DSK checks (NIC DSign, DSK Driver, Java) need attention; please run 3-Step Setup."
                     : "One or more Edge IE Mode or Trusted Site policies failed verification; please re-run One-Click Deploy.";
             }
         }
@@ -951,7 +972,12 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
                     try
                     {
-                        var addresses = System.Net.Dns.GetHostAddresses("ubd.telangana.gov.in");
+                        string probeHost = IsStrictPfmsOnlyMode()
+                            ? "egramswaraj.gov.in"
+                            : (GetConfiguredState("Telangana").IndexOf("Andhra", StringComparison.OrdinalIgnoreCase) >= 0
+                                ? "ubd.ap.gov.in"
+                                : "ubd.telangana.gov.in");
+                        var addresses = System.Net.Dns.GetHostAddresses(probeHost);
                         if (addresses != null && addresses.Length > 0)
                         {
                             return "Connected (Online)";
@@ -1235,9 +1261,18 @@ namespace EVedhikaUBDDeploymentTool.Helpers
         {
             try
             {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\telangana.gov.in"))
+                if (IsStrictPfmsOnlyMode())
                 {
-                    if (key != null) return "Zone 2 Configured";
+                    return "N/A (Modern Browser - Zone 2 Not Required)";
+                }
+
+                bool isAp = GetConfiguredState("Telangana").IndexOf("Andhra", StringComparison.OrdinalIgnoreCase) >= 0;
+                string domSubKey = isAp
+                    ? @"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ap.gov.in"
+                    : @"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\telangana.gov.in";
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(domSubKey))
+                {
+                    if (key != null) return isAp ? "Zone 2 Configured (AP UBD)" : "Zone 2 Configured (TS UBD)";
                 }
             }
             catch { }
@@ -1246,6 +1281,11 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
         public static string CheckEdgeIeMode()
         {
+            if (IsStrictPfmsOnlyMode())
+            {
+                return "Modern Browser (Chrome/Edge - No IE Mode)";
+            }
+
             string xmlPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "sites.xml");
             if (File.Exists(xmlPath))
             {

@@ -66,60 +66,30 @@ namespace EVedhikaUBDDeploymentTool
 
         private static readonly DeployStepSpec[] _pfmsOnlySteps = new[]
         {
-            new DeployStepSpec(101, "Detecting OS Architecture, Admin Privileges & Registry Safety Snapshot"),
-            new DeployStepSpec(102, "Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
-            new DeployStepSpec(103, "Configuring Chrome & Edge Localhost Bridge (127.0.0.1:8080/8081 & Pop-ups)"),
-            new DeployStepSpec(104, "Opening Windows Firewall Rules for Signer Ports (TCP 8080 & 8081)"),
-            new DeployStepSpec(105, "Verifying USB DSC Token Drivers, SmartCard Service & Dual-FIPS CSP/KSP"),
-            new DeployStepSpec(106, "Installing / Verifying jdk-8u191-windows-x64 (Java 8) & Exception Sites"),
-            new DeployStepSpec(107, "Installing / Starting DSCSigner & NICDSign + Importing rootCA Trust"),
-            new DeployStepSpec(108, "Purging Ghost / Expired DSC Certificates & Verifying Token Handshake"),
-            new DeployStepSpec(109, "Final e-Gramaswaraj PFMS Readiness Validation (4-Component Kit Verified)")
-        };
-
-        private static readonly DeployStepSpec[] _combinedSuiteSteps = new[]
-        {
-            new DeployStepSpec(1, "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)"),
-            new DeployStepSpec(2, "Configuring Zone 2 Trusted Sites (State UBD Portal)"),
-            new DeployStepSpec(3, "Enabling Unsigned ActiveX Controls & Scripting"),
-            new DeployStepSpec(4, "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)"),
-            new DeployStepSpec(5, "Generating Sites.xml Enterprise Site List Policy"),
-            new DeployStepSpec(6, "Installing ProxKey / WD Key PKCS#11 Token Middleware"),
-            new DeployStepSpec(7, "Installing HYP2003 / ePass2003 Token Drivers"),
-            new DeployStepSpec(8, "Installing Longmai mToken (Class 3) K9/K7 Middleware"),
-            new DeployStepSpec(9, "Starting NIC DigiSigner WebSocket Local Service & ActiveX COM"),
-            new DeployStepSpec(10, "Configuring Local Loopback & Port 8080 Firewall Rule"),
-            new DeployStepSpec(11, "Importing Root & Intermediate Security Certificates"),
-            new DeployStepSpec(12, "Configuring Java Security Exceptions (UBD + eGramSwaraj Combined)"),
-            new DeployStepSpec(13, "Clearing IE/Edge Web Cache & Temporary ActiveX Objects"),
-            new DeployStepSpec(14, "Creating Registry Safety Backup & Rollback Snapshot"),
-            new DeployStepSpec(15, "Verifying USB Token Hardware & Crypto API Handshake"),
-            new DeployStepSpec(16, "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)"),
-            new DeployStepSpec(17, "Verifying UBD Environment Readiness"),
-            new DeployStepSpec(102, "[PFMS] Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
-            new DeployStepSpec(103, "[PFMS] Configuring Chrome & Edge Localhost DSC Bridge (127.0.0.1:8080 & Pop-ups)"),
-            new DeployStepSpec(104, "[PFMS] Opening Windows Firewall Rules for Ports 8080 & 8081"),
-            new DeployStepSpec(107, "[PFMS] Checking jdk-8u191, DSCSigner, NICDSign & rootCA"),
-            new DeployStepSpec(205, "Final Combined Suite Readiness Validation (UBD + eGramSwaraj PFMS)")
+            new DeployStepSpec(101, "1. Installing & Starting NIC DSign (DSCSigner / NICDSign)"),
+            new DeployStepSpec(102, "2. Installing & Verifying DSK Driver (Token Drivers & SmartCard)"),
+            new DeployStepSpec(103, "3. Installing & Verifying Java (jdk-8u191 Runtime)")
         };
 
         private static DeployStepSpec[] GetActiveDeploymentPlan()
         {
-            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return _pfmsOnlySteps;
-            if (SystemInfoHelper.IsCombinedSuiteMode()) return _combinedSuiteSteps;
-            return _ubdOnlySteps;
+            return SystemInfoHelper.IsStrictPfmsOnlyMode() ? _pfmsOnlySteps : _ubdOnlySteps;
         }
 
         private static string GetServiceModeDisplayName()
         {
-            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return "e-Gramaswaraj PFMS ONLY";
-            if (SystemInfoHelper.IsCombinedSuiteMode()) return "UBD + PFMS Combined Suite";
-            return "UBD ONLY";
+            return SystemInfoHelper.IsStrictPfmsOnlyMode() ? "eGramSwaraj DSK Setup" : "UBD ONLY";
         }
 
         private Label _lblSideStatus;
+        private Button _btnHeaderUpdate;
+        private ToolTip _uiToolTip;
         private Button _btnBannerOpenInApp;
         private Button _btnHeaderPortal;
+        private Panel _pnlDeployHubRef;
+        private readonly Dictionary<TabPage, string> _sidebarShortLabels = new Dictionary<TabPage, string>();
+        private readonly Dictionary<TabPage, string> _sidebarIcons = new Dictionary<TabPage, string>();
+        private bool _isSidebarExpanded = true;
         private Button _sidebarBtnDeploy;
         private Button _btnSwitchServiceMode;
         private Button _btnHubAction1;
@@ -128,9 +98,39 @@ namespace EVedhikaUBDDeploymentTool
         private Button _btnHubAction4;
         private Label _lblDeployEnvSummary;
         private ToolStripMenuItem _itemTrayDeploy;
+        private ToolStripMenuItem _itemTrayPortal;
+        private Label _lblFeedbackSub;
+        private Button _btnFeedbackPortal;
 
         private bool isStartSilent = false;
-        private NotifyIcon trayNotifyIcon;`,
+        private NotifyIcon trayNotifyIcon;
+        private ContextMenuStrip trayContextMenu;
+        private bool isExitingFromTray = false;
+        private DateTime lastDscPlugTime = DateTime.MinValue;
+        private System.Windows.Forms.Timer dscPollTimer;
+        private string lastDscDetectedStatus = "";
+        private Panel _pnlLicenseLockBanner;
+        private Label _lblLicenseLockBanner;
+        private Button _btnUnlockSubscription;
+        private System.Windows.Forms.Timer _liveLicenseSyncTimer;
+        private bool _liveLicensePollBusy = false;
+        private bool? _lastKnownLicenseAllowed = null;
+        private bool _isSubscriptionModalOpen = false;
+        private Panel _pnlUbdLiveStatusBanner;
+        private Label _lblUbdLiveStatusText;
+        private Button _btnCheckUbdLiveNow;
+        private System.Windows.Forms.Timer _ubdWebsiteWatchTimer;
+        private bool? _lastKnownUbdWebsiteOnline = null;
+        private DateTime _lastUbdDownAlertUtc = DateTime.MinValue;
+        private bool _isProbingUbdWebsite = false;
+
+        // Native Desktop Live Support Chat & Waiting List controls
+        private TabPage tabLiveSupport;
+        private Panel _pnlSupportJoin;
+        private Panel _pnlSupportActive;
+        private Label _lblSupportDeskBadge;
+        private Label _lblSupportDeskNote;
+        private Label _lblSupportQueueBanner;`,
     'AutoUpdateEngine.cs': `using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -840,17 +840,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
             string ramInfo = SystemInfoHelper.GetRamInfo();
             string diskSpace = SystemInfoHelper.GetDiskSpace();
             bool isAdmin = SystemInfoHelper.IsAdministrator();
-            
-            bool isDigiSignerPortOpen = CheckLocalPortOpen("127.0.0.1", 8080);
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+
+            bool isPort8080Open = CheckLocalPortOpen("127.0.0.1", 8080);
+            bool isPort8081Open = CheckLocalPortOpen("127.0.0.1", 8081);
             bool isTokenPlugged = IsUsbDscTokenConnected();
-            
-            string edgeVersion = SystemInfoHelper.GetEdgeVersion();
-            string edgeIeModePolicy = "Not Configured";
-            try
+
+            if (pfmsOnly)
             {
-                using (RegistryKey edgeKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\\Policies\\Microsoft\\Edge"))
-                {
-                    if (edgeKey != null && edgeKey.GetValue("InternetExplorerIntegrationLevel") != null)`
+                bool java8Ok = DriverInstaller.IsJava8Installed();
+                bool dscSignerOk = DriverInstaller.IsStandaloneDscSignerInstalled();
+                bool nicDSignOk = DriverInstaller.IsStandaloneNicDSignInstalled();`
   };
 
   if (activeSubTab === 'boost') {

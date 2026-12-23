@@ -186,50 +186,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
         }
 
         /// <summary>
-        /// Configures e-Gramaswaraj PFMS & Central Payment Portal Trusted Sites,
-        /// Edge/Chrome Localhost DSC Bridge Policies (Ports 8080/8081), and Firewall Rules.
+        /// Configures Edge/Chrome Localhost DSC Bridge Policies (Ports 8080/8081),
+        /// Pop-ups/InsecureContent allowlists, and Windows Firewall Rules for eGramSwaraj DSK Setup.
+        /// (No Registry Backup and no IE Zone 2 Trusted Sites required.)
         /// </summary>
         public static void ConfigureEgramSwarajPfmsPolicies(Action<string> logCallback = null)
         {
             try
             {
-                logCallback?.Invoke("[PFMS] Configuring e-Gramaswaraj PFMS Trusted Sites & DSC Signer policies...");
+                logCallback?.Invoke("[DSK] Configuring Edge/Chrome Localhost DSC Bridge & Signer policies...");
 
-                // 1. Add eGramSwaraj & PFMS domains to Windows Zone 2 Trusted Sites
-                string[] pfmsDomains = new[] { "egramswaraj.gov.in", "pfms.nic.in" };
-                string[] zoneMapRoots = new[]
-                {
-                    @"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains",
-                    @"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\EscDomains"
-                };
-
-                foreach (string rootPath in zoneMapRoots)
-                {
-                    foreach (string dom in pfmsDomains)
-                    {
-                        try
-                        {
-                            using (var key = Registry.CurrentUser.CreateSubKey(rootPath + @"\" + dom))
-                            {
-                                if (key != null)
-                                {
-                                    key.SetValue("https", 2, RegistryValueKind.DWord);
-                                    key.SetValue("*", 2, RegistryValueKind.DWord);
-                                }
-                            }
-                            using (var wildKey = Registry.CurrentUser.CreateSubKey(rootPath + @"\" + dom + @"\*"))
-                            {
-                                if (wildKey != null)
-                                {
-                                    wildKey.SetValue("https", 2, RegistryValueKind.DWord);
-                                }
-                            }
-                        }
-                        catch { }
-                    }
-                }
-
-                // 2. Configure Edge & Chrome Policies for Localhost DSC Signer Bridge & Pop-ups
+                // 1. Configure Edge & Chrome Policies for Localhost DSC Signer Bridge & Pop-ups
                 string[] browserPolicyRoots = new[]
                 {
                     @"SOFTWARE\Policies\Microsoft\Edge",
@@ -313,7 +280,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
                 catch { }
 
-                logCallback?.Invoke("[PFMS] e-Gramaswaraj PFMS Trusted Sites, Edge/Chrome Localhost DSC Policies & Firewall Rules applied!");
+                logCallback?.Invoke("[PFMS] eGramSwaraj DSK Setup Trusted Sites, Edge/Chrome Localhost DSC Policies & Firewall Rules applied!");
             }
             catch (Exception ex)
             {

@@ -310,14 +310,20 @@ begin
   GUninstallReason := '';
   GReasonFilePath := '';
 
-  if UninstallSilent and (GetEnv('EVEDHIKA_CI_TEST') = '1') then
+  if UninstallSilent then
   begin
-    GUninstallReason := 'CI Automated Upgrade Cleanup Test';
-    ProgDataDir := ExpandConstant('{commonappdata}\EVedhika');
-    ForceDirectories(ProgDataDir);
-    GReasonFilePath := ProgDataDir + '\pending_uninstall_reason.txt';
-    SaveStringToFile(GReasonFilePath, GUninstallReason, False);
-    Result := True;
+    if GetEnv('EVEDHIKA_CI_TEST') = '1' then
+    begin
+      GUninstallReason := 'CI Automated Upgrade Cleanup Test';
+      ProgDataDir := ExpandConstant('{commonappdata}\EVedhika');
+      ForceDirectories(ProgDataDir);
+      GReasonFilePath := ProgDataDir + '\pending_uninstall_reason.txt';
+      SaveStringToFile(GReasonFilePath, GUninstallReason, False);
+      Result := True;
+      Exit;
+    end;
+    // Strictly block unauthenticated /SILENT or /VERYSILENT uninstalls without capturing a reason
+    Result := False;
     Exit;
   end;
 
@@ -436,6 +442,7 @@ begin
             ForceDirectories(ProgDataDir);
             GReasonFilePath := ProgDataDir + '\pending_uninstall_reason.txt';
             SaveStringToFile(GReasonFilePath, GUninstallReason, False);
+            RegWriteStringValue(HKEY_CURRENT_USER, 'Software\EVedhika', 'PendingUninstallReason', GUninstallReason);
             Result := True;
             Done := True;
           end;
@@ -447,22 +454,71 @@ begin
   end;
 end;
 
+procedure DispatchFallbackUninstallReason(ReasonText: String);
+var
+  PsScriptPath, SafeReason, ScriptBody: String;
+  ResCode: Integer;
+begin
+  if (Trim(ReasonText) = '') or (GetEnv('EVEDHIKA_CI_TEST') = '1') then
+    Exit;
+  SafeReason := Trim(ReasonText);
+  StringChangeEx(SafeReason, '''', '''''', True);
+  PsScriptPath := ExpandConstant('{tmp}\evd_uninst_report.ps1');
+  ScriptBody :=
+    '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls11 -bor [Net.SecurityProtocolType]::Tls;' + #13#10 +
+    '$reason = ''' + SafeReason + ''';' + #13#10 +
+    '$pcName = $env:COMPUTERNAME;' + #13#10 +
+    '$userName = $env:USERNAME;' + #13#10 +
+    '$idFile = Join-Path $env:ProgramData ''EVedhika\install_id.txt'';' + #13#10 +
+    '$rawId = if (Test-Path $idFile) { (Get-Content $idFile -Raw).Trim() } else { ''EVD-FALLBACK-'' + $pcName };' + #13#10 +
+    '$pcId = [System.Text.RegularExpressions.Regex]::Replace($rawId, ''[^a-zA-Z0-9_\-]'', ''_'');' + #13#10 +
+    '$keyFile = Join-Path $env:ProgramData ''EVedhika\device_auth.key'';' + #13#10 +
+    '$secret = if (Test-Path $keyFile) { (Get-Content $keyFile -Raw).Trim().ToLower() } else { (Get-ItemProperty ''HKCU:\Software\EVedhika'' -Name DeviceAuthSecret -ErrorAction SilentlyContinue).DeviceAuthSecret };' + #13#10 +
+    'if (-not ($secret -match ''^[a-f0-9]{64}$'')) { $bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $secret = -join ($bytes | ForEach-Object { $_.ToString(''x2'') }) };' + #13#10 +
+    '$sha = [System.Security.Cryptography.SHA256]::Create();' + #13#10 +
+    '$authHash = -join ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes("$pcId`:$secret")) | ForEach-Object { $_.ToString(''x2'') });' + #13#10 +
+    '$repId = ''UNINST-'' + [DateTime]::UtcNow.ToString(''yyyyMMddHHmmss'') + ''-'' + (Get-Random -Minimum 10000 -Maximum 99999);' + #13#10 +
+    '$remarks = ''[UNINSTALL REPORT] REASON: '' + $reason + '' || E-Vedhika uninstalled on '' + $pcName + '' by '' + $userName + '' via Inno Fallback Uninstaller.'';' + #13#10 +
+    'if ($remarks.Length -gt 990) { $remarks = $remarks.Substring(0, 990) };' + #13#10 +
+    '$verifShort = ''UNINSTALLED | REASON: '' + $reason; if ($verifShort.Length -gt 155) { $verifShort = $verifShort.Substring(0, 155) };' + #13#10 +
+    '$tgText = "E-VEDHIKA UNINSTALLED ALERT`nPC: $pcName ($pcId)`nUser: $userName`nReason: $reason";' + #13#10 +
+    '$tgBody = @{ chat_id = ''431228008''; text = $tgText } | ConvertTo-Json -Compress;' + #13#10 +
+    'try { Invoke-RestMethod -Uri ''https://api.telegram.org/bot9292005716:AAHd0BZ_KDqb6rvGxEymCYSoj5hsfqxjw_Y/sendMessage'' -Method Post -ContentType ''application/json'' -Body $tgBody -TimeoutSec 6 | Out-Null } catch {};' + #13#10 +
+    '$docBase = ''projects/e-vedhika-258f2/databases/ai-studio-ubdtools-ed9d3074-cce9-4bfd-90c3-8779cab02a82/documents'';' + #13#10 +
+    '$wPc = @{ update = @{ name = "$docBase/installed_pcs/$pcId"; fields = @{ pcId = @{ stringValue = $pcId }; pcName = @{ stringValue = $pcName }; userName = @{ stringValue = $userName }; district = @{ stringValue = ''Telangana'' }; state = @{ stringValue = ''Telangana'' }; officeLocation = @{ stringValue = ''GP/Mandal Office'' }; appVersion = @{ stringValue = ''v1.1.1'' }; appState = @{ stringValue = ''CLOSED'' }; pcConnectivity = @{ stringValue = ''OFFLINE'' }; verification = @{ stringValue = $verifShort }; healthScore = @{ integerValue = ''0'' }; lastSeenAt = @{ stringValue = [DateTime]::Now.ToString(''yyyy-MM-dd HH:mm:ss'') }; deviceAuthHash = @{ stringValue = $authHash }; authVersion = @{ stringValue = ''v2'' } } }; updateTransforms = @(@{ fieldPath = ''updatedAt''; setToServerValue = ''REQUEST_TIME'' }) };' + #13#10 +
+    '$wRep = @{ update = @{ name = "$docBase/pc_reports/$repId"; fields = @{ reportId = @{ stringValue = $repId }; pcId = @{ stringValue = $pcId }; pcName = @{ stringValue = $pcName }; userName = @{ stringValue = $userName }; district = @{ stringValue = ''Telangana'' }; state = @{ stringValue = ''Telangana'' }; officeLocation = @{ stringValue = ''GP/Mandal Office'' }; reportType = @{ stringValue = ''APP_UNINSTALLED'' }; status = @{ stringValue = ''APP UNINSTALLED'' }; appVersion = @{ stringValue = ''v1.1.1'' }; details = @{ stringValue = $remarks }; deviceAuthHash = @{ stringValue = $authHash }; authVersion = @{ stringValue = ''v2'' } } }; updateTransforms = @(@{ fieldPath = ''createdAt''; setToServerValue = ''REQUEST_TIME'' }) };' + #13#10 +
+    '$fsBody = @{ writes = @($wPc, $wRep) } | ConvertTo-Json -Depth 10 -Compress;' + #13#10 +
+    'try { Invoke-RestMethod -Uri ''https://firestore.googleapis.com/v1/projects/e-vedhika-258f2/databases/ai-studio-ubdtools-ed9d3074-cce9-4bfd-90c3-8779cab02a82/documents:commit?key=AIzaSyC_oLAFLdpErutmSmR9bQnm0ETq5hd9qnU'' -Method Post -ContentType ''application/json'' -Body ([System.Text.Encoding]::UTF8.GetBytes($fsBody)) -TimeoutSec 8 | Out-Null } catch {};' + #13#10 +
+    '$apiBody = @{ reportId = $repId; pcId = $pcId; pcName = $pcName; userName = $userName; uninstallReason = $reason; reason = $remarks; eventType = ''APP_UNINSTALLED'' } | ConvertTo-Json -Compress;' + #13#10 +
+    'try { Invoke-RestMethod -Uri ''https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/uninstall-report'' -Method Post -ContentType ''application/json'' -Body ([System.Text.Encoding]::UTF8.GetBytes($apiBody)) -TimeoutSec 6 | Out-Null } catch {};';
+  SaveStringToFile(PsScriptPath, ScriptBody, False);
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + PsScriptPath + '"', '', SW_HIDE, ewWaitUntilTerminated, ResCode);
+  DeleteFile(PsScriptPath);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
   ExePath: String;
   Args: String;
+  ExecOk: Boolean;
 begin
   if CurUninstallStep = usUninstall then
   begin
     ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+    ExecOk := False;
+    ResultCode := -1;
     if FileExists(ExePath) then
     begin
       if GReasonFilePath <> '' then
         Args := '--uninstall --silent --reason-file="' + GReasonFilePath + '"'
       else
-        Args := '--uninstall --reason="' + GUninstallReason + '"';
-      Exec(ExePath, Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+        Args := '--uninstall --silent --reason="' + GUninstallReason + '"';
+      ExecOk := Exec(ExePath, Args, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    end;
+    if (not ExecOk) or (ResultCode <> 0) then
+    begin
+      DispatchFallbackUninstallReason(GUninstallReason);
     end;
   end;
 end;

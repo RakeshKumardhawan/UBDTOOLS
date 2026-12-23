@@ -3477,10 +3477,10 @@ async function startServer() {
 
       const matchesTarget = (key: string, val: any) => {
         const kUp = String(key || '').trim().toUpperCase();
-        const idUp = String(val?.pcId || '').trim().toUpperCase();
+        const idUp = String(val?.pcId || val?.machineId || '').trim().toUpperCase();
         const nameUp = String(val?.pcName || '').trim().toUpperCase();
         if (targetIdSet.size > 0 && (targetIdSet.has(kUp) || targetIdSet.has(idUp))) return true;
-        if (targetIdSet.size === 0 && pcNameTarget && nameUp === pcNameTarget) return true;
+        if (pcNameTarget && pcNameTarget !== 'GP-OFFICE-PC' && nameUp === pcNameTarget) return true;
         return false;
       };
 
@@ -3494,20 +3494,37 @@ async function startServer() {
       for (const [k, v] of Array.from(fleetReceiverStore.entries())) {
         if (matchesTarget(k, v)) { fleetReceiverStore.delete(k); deletedPcs++; }
       }
+      for (const [k, v] of Array.from(coldMachineRecords.entries())) {
+        if (matchesTarget(k, v)) { coldMachineRecords.delete(k); deletedPcs++; }
+      }
 
       let deletedReports = 0;
       if (deleteReports) {
-        const before = reportsArchiveStore.length;
-        const kept = reportsArchiveStore.filter((r) => !matchesTarget(String(r?.pcId || ''), r));
+        const beforeArchive = reportsArchiveStore.length;
+        const keptArchive = reportsArchiveStore.filter((r) => !matchesTarget(String(r?.pcId || ''), r));
         reportsArchiveStore.length = 0;
-        reportsArchiveStore.push(...kept);
-        deletedReports = before - kept.length;
+        reportsArchiveStore.push(...keptArchive);
+        deletedReports += beforeArchive - keptArchive.length;
         saveReportsArchiveStore();
+
+        const beforeUninst = uninstallationLogsStore.length;
+        uninstallationLogsStore = uninstallationLogsStore.filter((item) => !matchesTarget(String(item?.pcId || ''), item));
+        deletedReports += beforeUninst - uninstallationLogsStore.length;
+        saveUninstallationLogs();
+
+        const beforeTelem = telemetryLogsStore.length;
+        const keptTelem = telemetryLogsStore.filter((item) => !matchesTarget(String(item?.pcId || ''), item));
+        if (keptTelem.length !== beforeTelem) {
+          telemetryLogsStore.length = 0;
+          telemetryLogsStore.push(...keptTelem);
+          saveTelemetryLogs();
+        }
       }
 
       saveAppHeartbeatStore();
       saveConsolidatedHealthStore();
       saveFleetReceiverStore();
+      saveColdServerData();
 
       return res.json({
         success: true,
@@ -3541,6 +3558,24 @@ async function startServer() {
       reportsArchiveStore.push(...kept);
       const deletedCount = before - kept.length;
       saveReportsArchiveStore();
+
+      const beforeUninst = uninstallationLogsStore.length;
+      uninstallationLogsStore = uninstallationLogsStore.filter(
+        (item) => !targetSet.has(String(item?.id || '')) && !targetSet.has(String(item?.reportId || ''))
+      );
+      if (uninstallationLogsStore.length !== beforeUninst) {
+        saveUninstallationLogs();
+      }
+
+      const beforeTelem = telemetryLogsStore.length;
+      const keptTelem = telemetryLogsStore.filter(
+        (item) => !targetSet.has(String(item?.id || '')) && !targetSet.has(String(item?.reportId || ''))
+      );
+      if (keptTelem.length !== beforeTelem) {
+        telemetryLogsStore.length = 0;
+        telemetryLogsStore.push(...keptTelem);
+        saveTelemetryLogs();
+      }
 
       return res.json({
         success: true,
@@ -4731,18 +4766,68 @@ async function startServer() {
   app.post(['/api/uninstall-report/delete', '/api/telemetry/uninstall/delete'], (req, res) => {
     try {
       const body = req.body || {};
-      const targetId = String(body.reportId || body.id || body.pcId || '').trim();
-      if (!targetId) {
-        return res.status(400).json({ success: false, error: 'reportId or pcId is required' });
+      const reportId = String(body.reportId || body.id || '').trim();
+      const pcId = String(body.pcId || '').trim();
+      const pcName = String(body.pcName || '').trim();
+      const reportIdUp = reportId.toUpperCase();
+      const pcIdUp = pcId.toUpperCase();
+      const pcNameUp = pcName.toUpperCase();
+
+      if (!reportId && !pcId && !pcName) {
+        return res.status(400).json({ success: false, error: 'reportId, pcId, or pcName is required' });
       }
+
+      const matchesItem = (key: string, item: any) => {
+        const kUp = String(key || '').trim().toUpperCase();
+        const iIdUp = String(item?.id || item?.reportId || item?.eventId || '').trim().toUpperCase();
+        const iPcIdUp = String(item?.pcId || item?.machineId || '').trim().toUpperCase();
+        const iNameUp = String(item?.pcName || '').trim().toUpperCase();
+
+        if (reportIdUp && (iIdUp === reportIdUp || kUp === reportIdUp || iPcIdUp === reportIdUp)) return true;
+        if (pcIdUp && (kUp === pcIdUp || iPcIdUp === pcIdUp || iIdUp === pcIdUp)) return true;
+        if (pcNameUp && pcNameUp !== 'GP-OFFICE-PC' && iNameUp === pcNameUp) return true;
+        return false;
+      };
+
       const initialLen = uninstallationLogsStore.length;
-      uninstallationLogsStore = uninstallationLogsStore.filter((item) => {
-        const iId = String(item.id || '').trim();
-        const iPcId = String(item.pcId || '').trim();
-        const iName = String(item.pcName || '').trim();
-        return !(iId === targetId || iPcId === targetId || iName.toUpperCase() === targetId.toUpperCase());
-      });
+      uninstallationLogsStore = uninstallationLogsStore.filter((item) => !matchesItem('', item));
       saveUninstallationLogs();
+
+      // Also purge matching records from reportsArchiveStore, heartbeat/fleet/consolidated stores, cold store, and telemetryLogsStore
+      const beforeArchive = reportsArchiveStore.length;
+      const keptArchive = reportsArchiveStore.filter((r) => !matchesItem('', r));
+      if (keptArchive.length !== beforeArchive) {
+        reportsArchiveStore.length = 0;
+        reportsArchiveStore.push(...keptArchive);
+        saveReportsArchiveStore();
+      }
+
+      for (const [k, v] of Array.from(appHeartbeatStore.entries())) {
+        if (matchesItem(k, v)) appHeartbeatStore.delete(k);
+      }
+      for (const [k, v] of Array.from(consolidatedMachineStore.entries())) {
+        if (matchesItem(k, v)) consolidatedMachineStore.delete(k);
+      }
+      for (const [k, v] of Array.from(fleetReceiverStore.entries())) {
+        if (matchesItem(k, v)) fleetReceiverStore.delete(k);
+      }
+      for (const [k, v] of Array.from(coldMachineRecords.entries())) {
+        if (matchesItem(k, v)) coldMachineRecords.delete(k);
+      }
+
+      const beforeTelem = telemetryLogsStore.length;
+      const keptTelem = telemetryLogsStore.filter((t) => !matchesItem('', t));
+      if (keptTelem.length !== beforeTelem) {
+        telemetryLogsStore.length = 0;
+        telemetryLogsStore.push(...keptTelem);
+        saveTelemetryLogs();
+      }
+
+      saveAppHeartbeatStore();
+      saveConsolidatedHealthStore();
+      saveFleetReceiverStore();
+      saveColdServerData();
+
       const removedCount = initialLen - uninstallationLogsStore.length;
       return res.json({ success: true, removedCount, remainingCount: uninstallationLogsStore.length });
     } catch (err: any) {

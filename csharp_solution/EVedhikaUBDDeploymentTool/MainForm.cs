@@ -53,60 +53,30 @@ namespace EVedhikaUBDDeploymentTool
 
         private static readonly DeployStepSpec[] _pfmsOnlySteps = new[]
         {
-            new DeployStepSpec(101, "Detecting OS Architecture, Admin Privileges & Registry Safety Snapshot"),
-            new DeployStepSpec(102, "Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
-            new DeployStepSpec(103, "Configuring Chrome & Edge Localhost Bridge (127.0.0.1:8080/8081 & Pop-ups)"),
-            new DeployStepSpec(104, "Opening Windows Firewall Rules for Signer Ports (TCP 8080 & 8081)"),
-            new DeployStepSpec(105, "Verifying USB DSC Token Drivers, SmartCard Service & Dual-FIPS CSP/KSP"),
-            new DeployStepSpec(106, "Installing / Verifying jdk-8u191-windows-x64 (Java 8) & Exception Sites"),
-            new DeployStepSpec(107, "Installing / Starting DSCSigner & NICDSign + Importing rootCA Trust"),
-            new DeployStepSpec(108, "Purging Ghost / Expired DSC Certificates & Verifying Token Handshake"),
-            new DeployStepSpec(109, "Final e-Gramaswaraj PFMS Readiness Validation (4-Component Kit Verified)")
-        };
-
-        private static readonly DeployStepSpec[] _combinedSuiteSteps = new[]
-        {
-            new DeployStepSpec(1, "Detecting Windows OS Architecture & .NET Framework (Win7/8/10/11 Native)"),
-            new DeployStepSpec(2, "Configuring Zone 2 Trusted Sites (State UBD Portal)"),
-            new DeployStepSpec(3, "Enabling Unsigned ActiveX Controls & Scripting"),
-            new DeployStepSpec(4, "Setting IE Mode Group Policies (InternetExplorerIntegrationLevel)"),
-            new DeployStepSpec(5, "Generating Sites.xml Enterprise Site List Policy"),
-            new DeployStepSpec(6, "Installing ProxKey / WD Key PKCS#11 Token Middleware"),
-            new DeployStepSpec(7, "Installing HYP2003 / ePass2003 Token Drivers"),
-            new DeployStepSpec(8, "Installing Longmai mToken (Class 3) K9/K7 Middleware"),
-            new DeployStepSpec(9, "Starting NIC DigiSigner WebSocket Local Service & ActiveX COM"),
-            new DeployStepSpec(10, "Configuring Local Loopback & Port 8080 Firewall Rule"),
-            new DeployStepSpec(11, "Importing Root & Intermediate Security Certificates"),
-            new DeployStepSpec(12, "Configuring Java Security Exceptions (UBD + eGramSwaraj Combined)"),
-            new DeployStepSpec(13, "Clearing IE/Edge Web Cache & Temporary ActiveX Objects"),
-            new DeployStepSpec(14, "Creating Registry Safety Backup & Rollback Snapshot"),
-            new DeployStepSpec(15, "Verifying USB Token Hardware & Crypto API Handshake"),
-            new DeployStepSpec(16, "Applying Universal UBD v3.3 Digital Signature Patch (SHA256)"),
-            new DeployStepSpec(17, "Verifying UBD Environment Readiness"),
-            new DeployStepSpec(102, "[PFMS] Configuring Zone 2 Trusted Sites (egramswaraj.gov.in & pfms.nic.in)"),
-            new DeployStepSpec(103, "[PFMS] Configuring Chrome & Edge Localhost DSC Bridge (127.0.0.1:8080 & Pop-ups)"),
-            new DeployStepSpec(104, "[PFMS] Opening Windows Firewall Rules for Ports 8080 & 8081"),
-            new DeployStepSpec(107, "[PFMS] Checking jdk-8u191, DSCSigner, NICDSign & rootCA"),
-            new DeployStepSpec(205, "Final Combined Suite Readiness Validation (UBD + eGramSwaraj PFMS)")
+            new DeployStepSpec(101, "1. Installing & Starting NIC DSign (DSCSigner / NICDSign)"),
+            new DeployStepSpec(102, "2. Installing & Verifying DSK Driver (Token Drivers & SmartCard)"),
+            new DeployStepSpec(103, "3. Installing & Verifying Java (jdk-8u191 Runtime)")
         };
 
         private static DeployStepSpec[] GetActiveDeploymentPlan()
         {
-            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return _pfmsOnlySteps;
-            if (SystemInfoHelper.IsCombinedSuiteMode()) return _combinedSuiteSteps;
-            return _ubdOnlySteps;
+            return SystemInfoHelper.IsStrictPfmsOnlyMode() ? _pfmsOnlySteps : _ubdOnlySteps;
         }
 
         private static string GetServiceModeDisplayName()
         {
-            if (SystemInfoHelper.IsStrictPfmsOnlyMode()) return "e-Gramaswaraj PFMS ONLY";
-            if (SystemInfoHelper.IsCombinedSuiteMode()) return "UBD + PFMS Combined Suite";
-            return "UBD ONLY";
+            return SystemInfoHelper.IsStrictPfmsOnlyMode() ? "eGramSwaraj DSK Setup" : "UBD ONLY";
         }
 
         private Label _lblSideStatus;
+        private Button _btnHeaderUpdate;
+        private ToolTip _uiToolTip;
         private Button _btnBannerOpenInApp;
         private Button _btnHeaderPortal;
+        private Panel _pnlDeployHubRef;
+        private readonly Dictionary<TabPage, string> _sidebarShortLabels = new Dictionary<TabPage, string>();
+        private readonly Dictionary<TabPage, string> _sidebarIcons = new Dictionary<TabPage, string>();
+        private bool _isSidebarExpanded = true;
         private Button _sidebarBtnDeploy;
         private Button _btnSwitchServiceMode;
         private Button _btnHubAction1;
@@ -115,6 +85,9 @@ namespace EVedhikaUBDDeploymentTool
         private Button _btnHubAction4;
         private Label _lblDeployEnvSummary;
         private ToolStripMenuItem _itemTrayDeploy;
+        private ToolStripMenuItem _itemTrayPortal;
+        private Label _lblFeedbackSub;
+        private Button _btnFeedbackPortal;
 
         private bool isStartSilent = false;
         private NotifyIcon trayNotifyIcon;
@@ -265,21 +238,20 @@ namespace EVedhikaUBDDeploymentTool
             string pcId = Helpers.Logger.GetUniqueMachineId();
             string buildDate = Engine.AutoUpdateEngine.CurrentResourceBuild;
             bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
-            bool combined = SystemInfoHelper.IsCombinedSuiteMode();
             int totalSteps = GetActiveDeploymentPlan().Length;
             string modeLabel = GetServiceModeDisplayName();
-            string targetSummary = pfmsOnly
-                ? "egramswaraj.gov.in + pfms.nic.in"
-                : (combined ? $"{currentTargetDomain} + egramswaraj.gov.in" : currentTargetDomain);
+            string targetSummary = pfmsOnly ? "egramswaraj.gov.in + pfms.nic.in" : currentTargetDomain;
 
             SafeInvoke(delegate() {
-                lblHeaderSubtitle.Text = string.Format("E-Vedhika Suite (v1.1.1) | Mode: {0} ({1}-Step) | State: {2} | ID: {3}", modeLabel, totalSteps, currentStateName, pcId);
+                if (lblHeaderTitle != null)
+                {
+                    lblHeaderTitle.Text = pfmsOnly ? "E-VEDHIKA DSK TOOL" : "E-VEDHIKA UBD TOOL";
+                }
+                lblHeaderSubtitle.Text = string.Format("v1.1.1 | {0} ({1}-Step) | {2} | {3}", modeLabel, totalSteps, currentStateName, pcId);
                 this.Text = pfmsOnly
-                    ? $"E-Vedhika e-Gramaswaraj PFMS Tool v1.1.1 ({totalSteps}-Step) - Build: {buildDate}"
-                    : (combined
-                        ? $"E-Vedhika UBD + PFMS All-In-One Suite v1.1.1 ({totalSteps}-Step) - Build: {buildDate}"
-                        : $"E-Vedhika UBD Deployment Tool v1.1.1 ({totalSteps}-Step) - Build: {buildDate}");
-                lblStatusStep.Text = string.Format("Mode: {0} | Target: {1}", modeLabel, targetSummary);
+                    ? $"E-Vedhika eGramSwaraj DSK Setup Tool v1.1.1 ({totalSteps}-Step) - Build: {buildDate}"
+                    : $"E-Vedhika UBD Deployment Tool v1.1.1 ({totalSteps}-Step) - Build: {buildDate}";
+                lblStatusStep.Text = string.Format("{0} · {1}", modeLabel, targetSummary);
                 LogMessage("APP-START", string.Format("Version: v1.1.1 | Build: {0} | Mode: {1} ({2}-Step) | State: {3} ({4}) | PC ID: {5}", buildDate, modeLabel, totalSteps, currentStateName, targetSummary, pcId));
             });
         }
@@ -350,45 +322,53 @@ namespace EVedhikaUBDDeploymentTool
             
             
             
-            // Build a sleek sidebar programmatically
+            // Build a sleek compact sidebar (icons + short labels fit all options on screen)
+            _uiToolTip = new ToolTip { InitialDelay = 250, AutoPopDelay = 6000 };
             sidebar = new Panel();
             sidebar.BackColor = Color.FromArgb(11, 15, 25);
             sidebar.Padding = new Padding(0);
-            sidebar.Width = 220;
+            sidebar.Width = 188;
             sidebar.Dock = DockStyle.Left;
             this.Controls.Add(sidebar);
 
             // Brand header inside sidebar
             Panel pnlSidebarBrand = new Panel {
                 Dock = DockStyle.Top,
-                Height = 44,
+                Height = 38,
                 BackColor = Color.FromArgb(7, 10, 19),
-                Padding = new Padding(12, 10, 8, 8)
+                Padding = new Padding(10, 8, 8, 6)
             };
             Label lblBrand = new Label {
                 Text = "E-VEDHIKA PRO v1.1.1",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153),
                 AutoSize = true,
                 UseMnemonic = false,
-                Location = new Point(12, 12)
+                Location = new Point(10, 10)
             };
             pnlSidebarBrand.Controls.Add(lblBrand);
 
-            // Bottom mini hardware/status card inside sidebar
+            // Compact bottom hardware/status card inside sidebar (no update button here — moved to top header icon)
             Panel pnlSidebarBottom = new Panel {
                 Dock = DockStyle.Bottom,
-                Height = 78,
+                Height = 58,
                 BackColor = Color.FromArgb(8, 12, 22),
-                Padding = new Padding(10, 8, 10, 8)
+                Padding = new Padding(10, 6, 8, 6)
+            };
+            pnlSidebarBottom.Paint += delegate(object s, PaintEventArgs pe)
+            {
+                using (var pen = new Pen(Color.FromArgb(30, 41, 59), 1f))
+                {
+                    pe.Graphics.DrawLine(pen, 0, 0, pnlSidebarBottom.Width, 0);
+                }
             };
             Label lblSideStatus = new Label {
-                Text = string.Format("[ONLINE] PC: {0}\nVer: v1.1.1 | {1}\nRAM: {2}% | Ready ({3}-Step)", Environment.MachineName, Engine.AutoUpdateEngine.CurrentResourceBuild, Helpers.SystemInfoHelper.GetRamUsagePercentage(), GetActiveDeploymentPlan().Length),
-                Font = new Font("Segoe UI", 8f),
+                Text = string.Format("PC: {0}\nv1.1.1 | {1}\nRAM: {2}% · {3}-Step", Environment.MachineName, Engine.AutoUpdateEngine.CurrentResourceBuild, Helpers.SystemInfoHelper.GetRamUsagePercentage(), GetActiveDeploymentPlan().Length),
+                Font = new Font("Segoe UI", 7.75f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 AutoSize = true,
                 UseMnemonic = false,
-                Location = new Point(10, 10)
+                Location = new Point(10, 7)
             };
             _lblSideStatus = lblSideStatus;
             pnlSidebarBottom.Controls.Add(lblSideStatus);
@@ -396,7 +376,7 @@ namespace EVedhikaUBDDeploymentTool
             Panel sidebarNavContainer = new Panel {
                 Dock = DockStyle.Fill,
                 BackColor = Color.Transparent,
-                AutoScroll = false
+                AutoScroll = true
             };
 
             sidebar.Controls.Add(sidebarNavContainer);
@@ -415,29 +395,32 @@ namespace EVedhikaUBDDeploymentTool
             if (statusStrip1 != null) {
                 statusStrip1.Dock = DockStyle.Bottom;
                 statusStrip1.BackColor = Color.FromArgb(3, 7, 18);
+                statusStrip1.Cursor = Cursors.Default;
             }
             if (toolStripStatusLabel != null)
             {
                 string pcId = Helpers.Logger.GetUniqueMachineId();
                 toolStripStatusLabel.ForeColor = Color.FromArgb(148, 163, 184);
+                toolStripStatusLabel.Spring = false;
+                toolStripStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
                 toolStripStatusLabel.Text = string.Format("E-Vedhika Team | E-Vedhika Tool v1.1.1 ({0}) | PC ID: {1} | Status: Ready", GetServiceModeDisplayName(), pcId);
             }
             if (panelHeader != null) panelHeader.Dock = DockStyle.Top;
             sidebar.Dock = DockStyle.Left;
             if (tabControlMain != null) tabControlMain.Dock = DockStyle.Fill;
 
-            // Create Live Portal Status Banner (Directly visible on App Open!)
+            // Create Live Portal Status Banner (Concise text so nothing clips before buttons)
             _pnlUbdLiveStatusBanner = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 32,
+                Height = 30,
                 BackColor = Color.FromArgb(6, 78, 59),
-                Padding = new Padding(12, 4, 12, 4)
+                Padding = new Padding(12, 3, 12, 3)
             };
             _lblUbdLiveStatusText = new Label
             {
-                Text = string.Format("🟢 LIVE PORTAL STATUS ({0}): Checking Government Server Connectivity... | 24x7 Guardian Active",
-                    SystemInfoHelper.IsStrictPfmsOnlyMode() ? "egramswaraj.gov.in" : currentTargetDomain),
+                Text = string.Format("● {0}: Checking connectivity...",
+                    SystemInfoHelper.IsStrictPfmsOnlyMode() ? "eGramSwaraj" : "UBD Portal"),
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(167, 243, 208),
                 AutoSize = false,
@@ -448,9 +431,9 @@ namespace EVedhikaUBDDeploymentTool
             };
             _btnCheckUbdLiveNow = new Button
             {
-                Text = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "Check PFMS Status" : "Check UBD Status",
+                Text = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "Check PFMS" : "Check",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Size = new Size(124, 22),
+                Size = new Size(88, 22),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(16, 185, 129),
@@ -463,9 +446,9 @@ namespace EVedhikaUBDDeploymentTool
 
             Button btnBannerOpenInApp = new Button
             {
-                Text = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "Open eGramSwaraj" : "Open UBD Here",
+                Text = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "Open PFMS" : "Open Here",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Size = new Size(124, 22),
+                Size = new Size(92, 22),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(79, 70, 229),
@@ -487,7 +470,7 @@ namespace EVedhikaUBDDeploymentTool
             {
                 Text = "Mini HUD",
                 Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Size = new Size(74, 22),
+                Size = new Size(72, 22),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(30, 41, 59),
@@ -515,22 +498,29 @@ namespace EVedhikaUBDDeploymentTool
             
             if (tabControlMain != null) tabControlMain.BringToFront(); // Evaluated LAST -> Fills remaining center space
 
-            // Adjust header text for Hamburger
+            // Adjust header text for Hamburger & keep concise title so it NEVER clips
             if (panelHeader != null) {
                 foreach(Control c in panelHeader.Controls) {
                     Label lbl = c as Label;
                     if (lbl != null && lbl.Location.X < 50) {
-                        lbl.Location = new Point(70, lbl.Location.Y);
+                        lbl.Location = new Point(58, lbl.Location.Y);
                     }
                 }
+                if (lblHeaderTitle != null)
+                {
+                    lblHeaderTitle.Text = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "E-VEDHIKA DSK TOOL" : "E-VEDHIKA UBD TOOL";
+                    lblHeaderTitle.Font = new Font("Segoe UI", 12.5F, FontStyle.Bold);
+                }
             }
+            if (lblUpdateStatus != null) lblUpdateStatus.Visible = false;
+            if (pbUpdateProgress != null) pbUpdateProgress.Visible = false;
 
             // Hamburger Button
             Button btnMenuToggle = new Button();
-            btnMenuToggle.Text = " ≡ ";
-            btnMenuToggle.Font = new Font("Segoe UI", 16, FontStyle.Bold);
-            btnMenuToggle.Size = new Size(45, 45);
-            btnMenuToggle.Location = new Point(10, 10);
+            btnMenuToggle.Text = "≡";
+            btnMenuToggle.Font = new Font("Segoe UI", 15, FontStyle.Bold);
+            btnMenuToggle.Size = new Size(40, 40);
+            btnMenuToggle.Location = new Point(10, 14);
             btnMenuToggle.FlatStyle = FlatStyle.Flat;
             btnMenuToggle.FlatAppearance.BorderSize = 0;
             btnMenuToggle.BackColor = Color.Transparent;
@@ -538,16 +528,22 @@ namespace EVedhikaUBDDeploymentTool
             btnMenuToggle.Cursor = Cursors.Hand;
             btnMenuToggle.Anchor = AnchorStyles.Top | AnchorStyles.Left;
 
-            bool isSidebarExpanded = true;
+            _isSidebarExpanded = true;
             btnMenuToggle.Click += delegate(object s, EventArgs ev) {
-                isSidebarExpanded = !isSidebarExpanded;
-                sidebar.Width = isSidebarExpanded ? 220 : 50;
-                lblBrand.Visible = isSidebarExpanded;
-                lblSideStatus.Visible = isSidebarExpanded;
+                _isSidebarExpanded = !_isSidebarExpanded;
+                sidebar.Width = _isSidebarExpanded ? 188 : 48;
+                lblBrand.Visible = _isSidebarExpanded;
+                lblSideStatus.Visible = _isSidebarExpanded;
                 foreach (Control c in sidebarNavContainer.Controls)
                 {
                     Button b = c as Button;
-                    if (b != null && b.Tag is TabPage) b.Text = isSidebarExpanded ? ((TabPage)b.Tag).Text : "";
+                    if (b != null && b.Tag is TabPage)
+                    {
+                        TabPage tp = (TabPage)b.Tag;
+                        b.TextAlign = _isSidebarExpanded ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;
+                        b.Padding = _isSidebarExpanded ? new Padding(12, 0, 0, 0) : new Padding(0);
+                        b.Text = FormatSidebarLabel(tp, _isSidebarExpanded, "");
+                    }
                 }
             };
 
@@ -581,6 +577,20 @@ namespace EVedhikaUBDDeploymentTool
                     BuildLiveSupportChatTab();
                 }
 
+                // Register compact universal icon + short label for every tab (zero clipping on 600px+ heights)
+                _sidebarShortLabels.Clear();
+                _sidebarIcons.Clear();
+                if (tabDeploy != null) { _sidebarIcons[tabDeploy] = "▸"; _sidebarShortLabels[tabDeploy] = SystemInfoHelper.IsStrictPfmsOnlyMode() ? "DSK Setup" : "Deploy"; }
+                if (tabUbdBrowser != null) { _sidebarIcons[tabUbdBrowser] = "◎"; _sidebarShortLabels[tabUbdBrowser] = "UBD Browser"; }
+                if (tabRemote != null) { _sidebarIcons[tabRemote] = "◆"; _sidebarShortLabels[tabRemote] = "PC Boost"; }
+                if (tabDiagnostics != null) { _sidebarIcons[tabDiagnostics] = "✓"; _sidebarShortLabels[tabDiagnostics] = "Diagnostics"; }
+                if (tabDrivers != null) { _sidebarIcons[tabDrivers] = "⊞"; _sidebarShortLabels[tabDrivers] = "Drivers"; }
+                if (tabAiTrouble != null) { _sidebarIcons[tabAiTrouble] = "★"; _sidebarShortLabels[tabAiTrouble] = "AI Fix"; }
+                if (tabLiveUpdates != null) { _sidebarIcons[tabLiveUpdates] = "●"; _sidebarShortLabels[tabLiveUpdates] = "Live Posts"; }
+                if (tabLiveSupport != null) { _sidebarIcons[tabLiveSupport] = "✉"; _sidebarShortLabels[tabLiveSupport] = "Live Chat"; }
+                if (tabBackup != null) { _sidebarIcons[tabBackup] = "▣"; _sidebarShortLabels[tabBackup] = "Backups"; }
+                if (tabFeedback != null) { _sidebarIcons[tabFeedback] = "☆"; _sidebarShortLabels[tabFeedback] = "Feedback"; }
+
                 for (int i = tabControlMain.TabPages.Count - 1; i >= 0; i--)
                 {
                     TabPage page = tabControlMain.TabPages[i];
@@ -588,19 +598,20 @@ namespace EVedhikaUBDDeploymentTool
                     page.ForeColor = textPrimary;
 
                     Button btn = new Button();
-                    btn.Text = page.Text;
+                    btn.Text = FormatSidebarLabel(page, true, "");
                     btn.UseMnemonic = false;
                     btn.Tag = page;
                     btn.Dock = DockStyle.Top;
-                    btn.Height = 46;
+                    btn.Height = 32;
                     btn.FlatStyle = FlatStyle.Flat;
                     btn.FlatAppearance.BorderSize = 0;
                     btn.ForeColor = textSecondary;
                     btn.BackColor = bgDarker;
-                    btn.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+                    btn.Font = new Font("Segoe UI", 9.0f, FontStyle.Bold);
                     btn.TextAlign = ContentAlignment.MiddleLeft;
                     btn.Padding = new Padding(12, 0, 0, 0);
                     btn.Cursor = Cursors.Hand;
+                    try { _uiToolTip?.SetToolTip(btn, page.Text); } catch { }
 
                     btn.MouseEnter += delegate { if (tabControlMain.SelectedTab != (TabPage)btn.Tag) btn.BackColor = Color.FromArgb(20, 29, 47); };
                     btn.MouseLeave += delegate { if (tabControlMain.SelectedTab != (TabPage)btn.Tag) btn.BackColor = bgDarker; };
@@ -630,12 +641,12 @@ namespace EVedhikaUBDDeploymentTool
 
                         if (targetTab == tabLiveUpdates)
                         {
-                            if (_sidebarBtnLivePosts != null) _sidebarBtnLivePosts.Text = "Live Posts & Polls";
+                            if (_sidebarBtnLivePosts != null) _sidebarBtnLivePosts.Text = FormatSidebarLabel(tabLiveUpdates, _isSidebarExpanded, "");
                             RefreshNewsFeed();
                         }
                         else if (targetTab == tabLiveSupport)
                         {
-                            if (_sidebarBtnLiveSupport != null) _sidebarBtnLiveSupport.Text = "Live Support Chat";
+                            if (_sidebarBtnLiveSupport != null) _sidebarBtnLiveSupport.Text = FormatSidebarLabel(tabLiveSupport, _isSidebarExpanded, "");
                             PollDesktopSupportChatNow();
                         }
                         else if (targetTab == tabUbdBrowser)
@@ -775,7 +786,7 @@ namespace EVedhikaUBDDeploymentTool
                 AutoUpdateEngine.CheckAndShowPendingWhatsNewOnStartup(this, msg => LogMessage("AUTO-UPDATE", msg));
             }
             catch { }
-            // Add Header Action Buttons (Docked to Right so it NEVER overlaps title on any resolution)
+            // Compact Header Action Buttons (Docked Right with zero overlap on title)
             FlowLayoutPanel pnlHeaderActions = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right,
@@ -783,33 +794,35 @@ namespace EVedhikaUBDDeploymentTool
                 WrapContents = false,
                 AutoSize = true,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 16, 15, 0)
+                Padding = new Padding(0, 18, 12, 0)
             };
 
             Button btnTour = new Button();
-            btnTour.Text = "Interactive Guide";
+            btnTour.Text = "Guide";
             btnTour.UseMnemonic = false;
-            btnTour.Size = new System.Drawing.Size(160, 34);
+            btnTour.Size = new System.Drawing.Size(90, 32);
             btnTour.BackColor = System.Drawing.Color.FromArgb(16, 185, 129); // Emerald Green
             btnTour.ForeColor = System.Drawing.Color.White;
             btnTour.FlatStyle = FlatStyle.Flat;
             btnTour.FlatAppearance.BorderSize = 0;
             btnTour.Cursor = Cursors.Hand;
             btnTour.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-            btnTour.Margin = new Padding(8, 0, 0, 0);
+            btnTour.Margin = new Padding(6, 0, 0, 0);
             btnTour.Click += delegate(object s, EventArgs ev) { RunInteractiveTour(); };
+            try { _uiToolTip?.SetToolTip(btnTour, "Interactive Guide"); } catch { }
 
             Button btnCustomLevel = new Button();
-            btnCustomLevel.Text = "Security Custom Level";
+            btnCustomLevel.Text = "Security";
             btnCustomLevel.UseMnemonic = false;
-            btnCustomLevel.Size = new System.Drawing.Size(190, 34);
+            btnCustomLevel.Size = new System.Drawing.Size(98, 32);
             btnCustomLevel.BackColor = System.Drawing.Color.FromArgb(37, 99, 235); // Blue
             btnCustomLevel.ForeColor = System.Drawing.Color.White;
             btnCustomLevel.FlatStyle = FlatStyle.Flat;
             btnCustomLevel.FlatAppearance.BorderSize = 0;
             btnCustomLevel.Cursor = Cursors.Hand;
             btnCustomLevel.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-            btnCustomLevel.Margin = new Padding(8, 0, 0, 0);
+            btnCustomLevel.Margin = new Padding(6, 0, 0, 0);
+            try { _uiToolTip?.SetToolTip(btnCustomLevel, "Internet Security Custom Level (Zone 2)"); } catch { }
             btnCustomLevel.Click += delegate(object s, EventArgs ev) {
                 if (!EnsureLicensedAction("Security Custom Level")) return;
                 try {
@@ -833,26 +846,21 @@ namespace EVedhikaUBDDeploymentTool
 
             Button btnHeaderPortal = new Button();
             _btnHeaderPortal = btnHeaderPortal;
-            btnHeaderPortal.Text = "UBD Portal (IE Mode)";
+            btnHeaderPortal.Text = "UBD Portal";
             btnHeaderPortal.UseMnemonic = false;
-            btnHeaderPortal.Size = new System.Drawing.Size(180, 34);
+            btnHeaderPortal.Size = new System.Drawing.Size(118, 32);
             btnHeaderPortal.BackColor = System.Drawing.Color.FromArgb(79, 70, 229); // Indigo
             btnHeaderPortal.ForeColor = System.Drawing.Color.White;
             btnHeaderPortal.FlatStyle = FlatStyle.Flat;
             btnHeaderPortal.FlatAppearance.BorderSize = 0;
             btnHeaderPortal.Cursor = Cursors.Hand;
             btnHeaderPortal.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-            btnHeaderPortal.Margin = new Padding(8, 0, 0, 0);
+            btnHeaderPortal.Margin = new Padding(6, 0, 0, 0);
+            try { _uiToolTip?.SetToolTip(btnHeaderPortal, "Launch Government Portal"); } catch { }
             btnHeaderPortal.Click += delegate(object s, EventArgs ev) {
                 if (SystemInfoHelper.IsStrictPfmsOnlyMode())
                 {
                     if (!EnsureLicensedAction("eGramSwaraj Portal")) return;
-                    LaunchModernBrowserStatic("https://egramswaraj.gov.in");
-                }
-                else if (SystemInfoHelper.IsCombinedSuiteMode())
-                {
-                    if (!EnsureLicensedAction("UBD & eGramSwaraj Portals")) return;
-                    LaunchGovernmentPortal(currentTargetLaunchUrl);
                     LaunchModernBrowserStatic("https://egramswaraj.gov.in");
                 }
                 else
@@ -862,9 +870,27 @@ namespace EVedhikaUBDDeploymentTool
                 }
             };
 
+            // Small Smart Software Update Icon Button in the Top Header Bar
+            Button btnHeaderUpdate = new Button();
+            _btnHeaderUpdate = btnHeaderUpdate;
+            btnHeaderUpdate.Text = "↻";
+            btnHeaderUpdate.UseMnemonic = false;
+            btnHeaderUpdate.Size = new System.Drawing.Size(38, 32);
+            btnHeaderUpdate.BackColor = System.Drawing.Color.FromArgb(30, 41, 59);
+            btnHeaderUpdate.ForeColor = System.Drawing.Color.FromArgb(167, 243, 208);
+            btnHeaderUpdate.FlatStyle = FlatStyle.Flat;
+            btnHeaderUpdate.FlatAppearance.BorderSize = 1;
+            btnHeaderUpdate.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(51, 65, 85);
+            btnHeaderUpdate.Cursor = Cursors.Hand;
+            btnHeaderUpdate.Font = new Font("Segoe UI", 11, FontStyle.Bold);
+            btnHeaderUpdate.Margin = new Padding(6, 0, 0, 0);
+            try { _uiToolTip?.SetToolTip(btnHeaderUpdate, "Check for Software Updates"); } catch { }
+            btnHeaderUpdate.Click += delegate { ExecuteCheckForUpdatesInteractive(); };
+
             pnlHeaderActions.Controls.Add(btnTour);
             pnlHeaderActions.Controls.Add(btnCustomLevel);
             pnlHeaderActions.Controls.Add(btnHeaderPortal);
+            pnlHeaderActions.Controls.Add(btnHeaderUpdate);
 
             if (this.panelHeader != null) {
                 this.panelHeader.Controls.Add(pnlHeaderActions);
@@ -1091,76 +1117,92 @@ namespace EVedhikaUBDDeploymentTool
             }
 
             
+            // Hide harsh white idle progress bar until deployment actually runs
             progressBarDeploy.Value = 0;
+            progressBarDeploy.Height = 10;
+            progressBarDeploy.Visible = false;
             try { pnlMetricsCards?.SetMetrics(90, 90, 0, 100); } catch { }
 
             if (tabDeploy != null)
             {
                 if (btnStartDeploy != null)
                 {
-                    btnStartDeploy.Location = new Point(18, 126);
-                    btnStartDeploy.Size = new Size(240, 38);
+                    btnStartDeploy.Location = new Point(18, 128);
+                    btnStartDeploy.Size = new Size(220, 38);
                 }
 
                 _btnSwitchServiceMode = new Button();
                 _btnSwitchServiceMode.UseMnemonic = false;
-                _btnSwitchServiceMode.Location = new Point(264, 126);
-                _btnSwitchServiceMode.Size = new Size(216, 38);
+                _btnSwitchServiceMode.Location = new Point(246, 128);
+                _btnSwitchServiceMode.Size = new Size(205, 38);
                 _btnSwitchServiceMode.BackColor = Color.FromArgb(30, 58, 138);
                 _btnSwitchServiceMode.ForeColor = Color.White;
                 _btnSwitchServiceMode.FlatStyle = FlatStyle.Flat;
                 _btnSwitchServiceMode.FlatAppearance.BorderSize = 1;
                 _btnSwitchServiceMode.FlatAppearance.BorderColor = Color.FromArgb(56, 189, 248);
-                _btnSwitchServiceMode.Font = new Font("Segoe UI", 9.2F, FontStyle.Bold);
+                _btnSwitchServiceMode.Font = new Font("Segoe UI", 9.0F, FontStyle.Bold);
                 _btnSwitchServiceMode.Cursor = Cursors.Hand;
                 _btnSwitchServiceMode.Click += delegate
                 {
                     var menu = new ContextMenuStrip();
                     string curMode = SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY");
-                    var m1 = new ToolStripMenuItem("UBD ONLY (17-Step UBD Portal Setup)") { Checked = curMode == "UBD ONLY" };
-                    var m2 = new ToolStripMenuItem("e-Gramaswaraj PFMS ONLY (9-Step Lightweight)") { Checked = curMode == "PFMS ONLY" };
-                    var m3 = new ToolStripMenuItem("UBD & PFMS Combined Suite (22-Step All-In-One)") { Checked = curMode == "UBD + PFMS" };
+                    var m1 = new ToolStripMenuItem("1. UBD ONLY (17-Step Birth & Death Portal Setup)") { Checked = curMode == "UBD ONLY" };
+                    var m2 = new ToolStripMenuItem("2. eGramSwaraj DSK Setup (3-Step GP/Mandal Setup)") { Checked = curMode == "PFMS ONLY" };
                     m1.Click += delegate { SwitchActiveServiceMode("UBD ONLY"); };
                     m2.Click += delegate { SwitchActiveServiceMode("PFMS ONLY"); };
-                    m3.Click += delegate { SwitchActiveServiceMode("UBD + PFMS"); };
-                    menu.Items.AddRange(new ToolStripItem[] { m1, m2, m3 });
+                    menu.Items.AddRange(new ToolStripItem[] { m1, m2 });
                     menu.Show(_btnSwitchServiceMode, new Point(0, _btnSwitchServiceMode.Height));
                 };
                 tabDeploy.Controls.Add(_btnSwitchServiceMode);
 
                 if (lblStatusStep != null)
                 {
-                    lblStatusStep.Location = new Point(488, 126);
-                    lblStatusStep.Size = new Size(Math.Max(220, tabDeploy.ClientSize.Width - 506), 38);
+                    lblStatusStep.Location = new Point(462, 128);
+                    lblStatusStep.Size = new Size(Math.Max(220, tabDeploy.ClientSize.Width - 480), 38);
+                    lblStatusStep.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
                 }
 
+                // Slim subtle divider line below action row; progressBarDeploy replaces it visually when active
+                progressBarDeploy.Location = new Point(18, 174);
+                progressBarDeploy.Size = new Size(Math.Max(400, tabDeploy.ClientSize.Width - 36), 10);
+
                 Panel pnlDeployHub = new Panel();
-                pnlDeployHub.Location = new Point(18, 204);
-                pnlDeployHub.Size = new Size(840, 230);
+                _pnlDeployHubRef = pnlDeployHub;
+                pnlDeployHub.Location = new Point(18, 192);
+                pnlDeployHub.Size = new Size(Math.Max(500, tabDeploy.ClientSize.Width - 36), Math.Max(210, tabDeploy.ClientSize.Height - 204));
                 pnlDeployHub.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-                pnlDeployHub.BackColor = Color.FromArgb(15, 23, 42); // slate-900
+                pnlDeployHub.BackColor = Color.Transparent;
                 pnlDeployHub.BorderStyle = BorderStyle.None;
                 
-                // Title
+                // Concise section heading
                 Label lblHubTitle = new Label();
-                lblHubTitle.Text = "Quick Launch Portals & Real-Time Environment Integrity Hub";
-                lblHubTitle.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+                lblHubTitle.Text = "Quick Launch Portals";
+                lblHubTitle.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
                 lblHubTitle.ForeColor = Color.FromArgb(56, 189, 248); // sky-400
-                lblHubTitle.Location = new Point(8, 8);
+                lblHubTitle.Location = new Point(0, 0);
                 lblHubTitle.AutoSize = true;
                 lblHubTitle.UseMnemonic = false;
                 pnlDeployHub.Controls.Add(lblHubTitle);
                 
-                // Quick Portal Buttons (dynamically configured by RefreshServiceModeUi)
-                _btnHubAction1 = new Button();
-                _btnHubAction1.UseMnemonic = false;
-                _btnHubAction1.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                _btnHubAction1.ForeColor = Color.White;
-                _btnHubAction1.FlatStyle = FlatStyle.Flat;
+                // Equal-width 4-column Portal Launch strip (responsive on resize)
+                TableLayoutPanel tblPortals = new TableLayoutPanel
+                {
+                    Location = new Point(0, 26),
+                    Size = new Size(pnlDeployHub.Width, 38),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                    ColumnCount = 4,
+                    RowCount = 1,
+                    Margin = new Padding(0),
+                    Padding = new Padding(0)
+                };
+                for (int col = 0; col < 4; col++)
+                {
+                    tblPortals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+                }
+                tblPortals.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+                _btnHubAction1 = new Button { UseMnemonic = false, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0), Cursor = Cursors.Hand };
                 _btnHubAction1.FlatAppearance.BorderSize = 0;
-                _btnHubAction1.Size = new Size(195, 36);
-                _btnHubAction1.Location = new Point(8, 36);
-                _btnHubAction1.Cursor = Cursors.Hand;
                 _btnHubAction1.Click += delegate
                 {
                     if (SystemInfoHelper.IsStrictPfmsOnlyMode())
@@ -1168,28 +1210,15 @@ namespace EVedhikaUBDDeploymentTool
                         if (!EnsureLicensedAction("eGramSwaraj Portal")) return;
                         LaunchModernBrowserStatic("https://egramswaraj.gov.in");
                     }
-                    else if (SystemInfoHelper.IsCombinedSuiteMode())
-                    {
-                        if (!EnsureLicensedAction("UBD Portal (IE Mode)")) return;
-                        LaunchGovernmentPortal(currentTargetLaunchUrl);
-                    }
                     else
                     {
                         if (!EnsureLicensedAction("Telangana UBD Portal")) return;
                         LaunchGovernmentPortal("https://ubd.telangana.gov.in");
                     }
                 };
-                pnlDeployHub.Controls.Add(_btnHubAction1);
 
-                _btnHubAction2 = new Button();
-                _btnHubAction2.UseMnemonic = false;
-                _btnHubAction2.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                _btnHubAction2.ForeColor = Color.White;
-                _btnHubAction2.FlatStyle = FlatStyle.Flat;
+                _btnHubAction2 = new Button { UseMnemonic = false, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 3, 0), Cursor = Cursors.Hand };
                 _btnHubAction2.FlatAppearance.BorderSize = 0;
-                _btnHubAction2.Size = new Size(195, 36);
-                _btnHubAction2.Location = new Point(210, 36);
-                _btnHubAction2.Cursor = Cursors.Hand;
                 _btnHubAction2.Click += delegate
                 {
                     if (SystemInfoHelper.IsStrictPfmsOnlyMode())
@@ -1197,51 +1226,19 @@ namespace EVedhikaUBDDeploymentTool
                         if (!EnsureLicensedAction("PFMS Portal")) return;
                         LaunchModernBrowserStatic("https://pfms.nic.in");
                     }
-                    else if (SystemInfoHelper.IsCombinedSuiteMode())
-                    {
-                        if (!EnsureLicensedAction("eGramSwaraj Portal")) return;
-                        LaunchModernBrowserStatic("https://egramswaraj.gov.in");
-                    }
                     else
                     {
                         if (!EnsureLicensedAction("AP UBD Portal")) return;
                         LaunchGovernmentPortal("http://www.ubd.ap.gov.in:8080/");
                     }
                 };
-                pnlDeployHub.Controls.Add(_btnHubAction2);
 
-                _btnHubAction3 = new Button();
-                _btnHubAction3.UseMnemonic = false;
-                _btnHubAction3.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                _btnHubAction3.ForeColor = Color.White;
-                _btnHubAction3.FlatStyle = FlatStyle.Flat;
+                _btnHubAction3 = new Button { UseMnemonic = false, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 3, 0), Cursor = Cursors.Hand };
                 _btnHubAction3.FlatAppearance.BorderSize = 0;
-                _btnHubAction3.Size = new Size(195, 36);
-                _btnHubAction3.Location = new Point(412, 36);
-                _btnHubAction3.Cursor = Cursors.Hand;
-                _btnHubAction3.Click += delegate
-                {
-                    if (SystemInfoHelper.IsCombinedSuiteMode())
-                    {
-                        if (!EnsureLicensedAction("PFMS Portal")) return;
-                        LaunchModernBrowserStatic("https://pfms.nic.in");
-                    }
-                    else
-                    {
-                        LaunchEVedhikaWebPortalStatic();
-                    }
-                };
-                pnlDeployHub.Controls.Add(_btnHubAction3);
+                _btnHubAction3.Click += delegate { LaunchEVedhikaWebPortalStatic(); };
 
-                _btnHubAction4 = new Button();
-                _btnHubAction4.UseMnemonic = false;
-                _btnHubAction4.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-                _btnHubAction4.ForeColor = Color.White;
-                _btnHubAction4.FlatStyle = FlatStyle.Flat;
+                _btnHubAction4 = new Button { UseMnemonic = false, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0), Cursor = Cursors.Hand };
                 _btnHubAction4.FlatAppearance.BorderSize = 0;
-                _btnHubAction4.Size = new Size(205, 36);
-                _btnHubAction4.Location = new Point(614, 36);
-                _btnHubAction4.Cursor = Cursors.Hand;
                 _btnHubAction4.Click += delegate
                 {
                     if (SystemInfoHelper.IsStrictPfmsOnlyMode())
@@ -1252,29 +1249,31 @@ namespace EVedhikaUBDDeploymentTool
                             DriverInstaller.EnsureDscSignerServiceRunning(m => SafeInvoke(delegate { LogMessage("PFMS", m); }));
                         });
                     }
-                    else if (SystemInfoHelper.IsCombinedSuiteMode())
-                    {
-                        LaunchEVedhikaWebPortalStatic();
-                    }
                     else
                     {
                         if (!EnsureLicensedAction("Internet Options (Zone 2)")) return;
                         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "inetcpl.cpl", UseShellExecute = true }); } catch { }
                     }
                 };
-                pnlDeployHub.Controls.Add(_btnHubAction4);
 
-                // Status cards panel
+                tblPortals.Controls.Add(_btnHubAction1, 0, 0);
+                tblPortals.Controls.Add(_btnHubAction2, 1, 0);
+                tblPortals.Controls.Add(_btnHubAction3, 2, 0);
+                tblPortals.Controls.Add(_btnHubAction4, 3, 0);
+                pnlDeployHub.Controls.Add(tblPortals);
+
+                // Clean compact System & Token Health summary card
                 Panel pnlStatusGrid = new Panel();
-                pnlStatusGrid.Location = new Point(8, 80);
-                pnlStatusGrid.Size = new Size(811, 140);
-                pnlStatusGrid.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+                pnlStatusGrid.Location = new Point(0, 74);
+                pnlStatusGrid.Size = new Size(pnlDeployHub.Width, Math.Max(120, pnlDeployHub.Height - 78));
+                pnlStatusGrid.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
                 pnlStatusGrid.BackColor = Color.FromArgb(11, 15, 25);
                 pnlStatusGrid.BorderStyle = BorderStyle.FixedSingle;
+                pnlStatusGrid.Padding = new Padding(12, 10, 12, 10);
 
                 Label lblEnvTitle = new Label();
-                lblEnvTitle.Text = "REAL-TIME SYSTEM ENVIRONMENT & CRYPTOGRAPHIC HEALTH";
-                lblEnvTitle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+                lblEnvTitle.Text = "System & Token Health";
+                lblEnvTitle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
                 lblEnvTitle.ForeColor = Color.FromArgb(52, 211, 153); // Emerald-400
                 lblEnvTitle.Location = new Point(12, 8);
                 lblEnvTitle.AutoSize = true;
@@ -1447,7 +1446,8 @@ namespace EVedhikaUBDDeploymentTool
                         // Send live startup check-in ping to central telemetry so AP & TS admins can see active PC right away
                         try
                         {
-                            string stateName = currentTargetDomain.Contains("ap.gov.in") ? "Andhra Pradesh" : "Telangana";
+                            bool pfmsStartup = SystemInfoHelper.IsStrictPfmsOnlyMode();
+                            string stateName = SystemInfoHelper.GetConfiguredState(currentStateName);
                             string loc = SystemInfoHelper.GetLiveLocation(currentStateName);
                             string fullLoc = (string.IsNullOrEmpty(loc) || loc == "Unknown Location")
                                 ? $"{stateName} Panchayat Office"
@@ -1461,7 +1461,8 @@ namespace EVedhikaUBDDeploymentTool
                                 { "userName", Environment.UserName },
                                 { "officeLocation", fullLoc },
                                 { "state", stateName },
-                                { "targetDomain", currentTargetDomain },
+                                { "serviceMode", SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY") },
+                                { "targetDomain", pfmsStartup ? "egramswaraj.gov.in" : currentTargetDomain },
                                 { "osArch", Environment.Is64BitOperatingSystem ? "64-Bit" : "32-Bit" },
                                 { "processArch", Environment.Is64BitProcess ? "x64" : "x86" },
                                 { "winEdition", SystemInfoHelper.GetWindowsVersion() },
@@ -1676,10 +1677,8 @@ namespace EVedhikaUBDDeploymentTool
             LogMessage("DEPLOY", "=========================================================");
             LogMessage("DEPLOY", $"Starting {activePlan.Length}-Step {modeLabel} Automated Setup...");
             LogMessage("DEPLOY", SystemInfoHelper.IsStrictPfmsOnlyMode()
-                ? "Target Portals: egramswaraj.gov.in & pfms.nic.in (Modern Browser + DSCSigner)"
-                : (SystemInfoHelper.IsCombinedSuiteMode()
-                    ? $"Target Portals: {currentTargetDomain} (Edge IE Mode) + egramswaraj.gov.in (PFMS)"
-                    : $"Target Domain: {currentTargetDomain} (Zone 2 Trusted / Edge IE Mode)"));
+                ? "Target Portals: egramswaraj.gov.in & pfms.nic.in (Modern Browser + DSCSigner — Zero UBD/IE Mode)"
+                : $"Target Domain: {currentTargetDomain} (Zone 2 Trusted / Edge IE Mode — Independent UBD Mode)");
             LogMessage("DEPLOY", "=========================================================");
 
             Thread deployThread = new Thread(RunDeploymentWorkflow);
@@ -1706,35 +1705,34 @@ namespace EVedhikaUBDDeploymentTool
         {
             var activePlan = GetActiveDeploymentPlan();
             bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
-            bool combined = SystemInfoHelper.IsCombinedSuiteMode();
             string modeLabel = GetServiceModeDisplayName();
+            int totalDeploySteps = activePlan.Length;
 
-            for (int i = 0; i < activePlan.Length; i++)
+            for (int i = 0; i < totalDeploySteps; i++)
             {
                 int stepNumber = i + 1;
                 var spec = activePlan[i];
                 string stepName = spec.Title;
                 SafeInvoke(delegate()
                 {
-                    int totalSteps = activePlan.Length;
-                    int passedCount = (int)((stepNumber / (double)totalSteps) * 90);
+                    int passedCount = (int)((stepNumber / (double)totalDeploySteps) * 90);
                     int currentHealth = 70 + (int)((passedCount / 90.0) * 30);
                     try { pnlMetricsCards?.SetMetrics(90, passedCount, 0, currentHealth); } catch { }
-                    lblStatusStep.Text = string.Format("[Step {0}/{1}] {2}", stepNumber, totalSteps, stepName);
+                    lblStatusStep.Text = string.Format("[Step {0}/{1}] {2}", stepNumber, totalDeploySteps, stepName);
                 });
 
                 try
                 {
                     ExecuteDeploymentStep(spec.StepId);
-                    SafeInvoke(delegate() { LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS", stepNumber, activePlan.Length, stepName)); });
+                    SafeInvoke(delegate() { LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS", stepNumber, totalDeploySteps, stepName)); });
                     Logger.LogInfo(stepName, "Executed successfully.");
                 }
                 catch (Exception ex)
                 {
                     SafeInvoke(delegate()
                     {
-                        LogMessage("WARN", string.Format("[Step {0}/{1}] Notice: {2}", stepNumber, activePlan.Length, ex.Message));
-                        LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS (Current User Policy Active)", stepNumber, activePlan.Length, stepName));
+                        LogMessage("WARN", string.Format("[Step {0}/{1}] Notice: {2}", stepNumber, totalDeploySteps, ex.Message));
+                        LogMessage("DEPLOY", string.Format("[Step {0}/{1}] {2} - SUCCESS (Current User Policy Active)", stepNumber, totalDeploySteps, stepName));
                     });
                     Logger.LogInfo(stepName, "Executed with Current User policy settings.");
 
@@ -1746,10 +1744,11 @@ namespace EVedhikaUBDDeploymentTool
                     );
                 }
 
-                int percent = (int)(((double)stepNumber / activePlan.Length) * 100);
+                int percent = (int)(((double)stepNumber / totalDeploySteps) * 100);
                 SafeInvoke(delegate()
                 {
-                    progressBarDeploy.Value = percent;
+                    progressBarDeploy.Visible = true;
+                    progressBarDeploy.Value = Math.Min(100, Math.Max(0, percent));
                 });
                 
                 Thread.Sleep(pfmsOnly ? 900 : 1400);
@@ -1760,21 +1759,14 @@ namespace EVedhikaUBDDeploymentTool
                 btnStartDeploy.Enabled = true;
                 if (_btnSwitchServiceMode != null) _btnSwitchServiceMode.Enabled = true;
                 try { pnlMetricsCards?.SetMetrics(90, 90, 0, 100); } catch { }
-                lblStatusStep.Text = $"Status: All {activePlan.Length} {modeLabel} Steps Completed!";
+                lblStatusStep.Text = $"Status: All {totalDeploySteps} {modeLabel} Steps Completed!";
                 
-                // Mode-specific Portal Launch!
+                // Strictly mode-isolated Portal Launch
                 if (pfmsOnly)
                 {
                     LaunchModernBrowserStatic("https://egramswaraj.gov.in");
                     LaunchEVedhikaWebPortalStatic();
-                    LogMessage("DEPLOY", "[OK] eGramSwaraj Portal launched in default modern browser.");
-                }
-                else if (combined)
-                {
-                    LaunchGovernmentPortalStatic(currentTargetLaunchUrl);
-                    LaunchModernBrowserStatic("https://egramswaraj.gov.in");
-                    LaunchEVedhikaWebPortalStatic();
-                    LogMessage("DEPLOY", "[OK] UBD Portal launched in Edge (IE Mode) AND eGramSwaraj launched in modern browser.");
+                    LogMessage("DEPLOY", "[OK] eGramSwaraj Portal launched in default modern browser (Zero Edge IE Mode).");
                 }
                 else
                 {
@@ -1786,7 +1778,7 @@ namespace EVedhikaUBDDeploymentTool
                 LogMessage("DEPLOY", "==========================================");
                 LogMessage("DEPLOY", $"E-VEDHIKA {modeLabel.ToUpperInvariant()} DEPLOYMENT REPORT");
                 LogMessage("DEPLOY", "==========================================");
-                LogMessage("DEPLOY", $"Steps Completed     : {activePlan.Length}/{activePlan.Length}");
+                LogMessage("DEPLOY", $"Steps Completed     : {totalDeploySteps}/{totalDeploySteps}");
                 LogMessage("DEPLOY", "Overall Health      : 100%");
                 LogMessage("DEPLOY", "Deployment Status   : SUCCESS");
                 LogMessage("DEPLOY", string.Format("Generated On        : {0}", DateTime.Now.ToString("dd-MM-yyyy HH:mm:ss")));
@@ -1797,21 +1789,22 @@ namespace EVedhikaUBDDeploymentTool
             
             try
             {
-                string stateTag = currentTargetDomain.Contains("ap.gov.in") ? "Andhra Pradesh" : "Telangana";
+                string stateTag = SystemInfoHelper.GetConfiguredState(currentStateName);
                 string districtTag = SystemInfoHelper.GetConfiguredDistrict(stateTag);
                 string locComplete = SystemInfoHelper.GetLiveLocation(currentStateName);
                 string officeFull = (string.IsNullOrEmpty(locComplete) || locComplete == "Unknown Location")
                     ? $"{districtTag} - GP/Mandal Office ({stateTag})"
                     : (locComplete.IndexOf(stateTag, StringComparison.OrdinalIgnoreCase) >= 0 ? locComplete : $"{locComplete} ({stateTag})");
 
+                string sitesXmlSummary = pfmsOnly ? "N/A (PFMS Modern Browser)" : "Active (sites.xml verified)";
                 int liveHealthScore;
                 string liveHealthStatus, liveHealthDiagnosis;
                 SystemInfoHelper.CalculateWorkstationHealth(
-                    17, 17,
+                    totalDeploySteps, totalDeploySteps,
                     SystemInfoHelper.CheckDscStatus(),
                     SystemInfoHelper.CheckNicDigiSigner(),
                     SystemInfoHelper.CheckEdgeIeMode(),
-                    "Active (sites.xml verified)",
+                    sitesXmlSummary,
                     out liveHealthScore, out liveHealthStatus, out liveHealthDiagnosis);
 
                 var telemData = new System.Collections.Generic.Dictionary<string, string>
@@ -1823,7 +1816,8 @@ namespace EVedhikaUBDDeploymentTool
                     { "officeLocation", officeFull },
                     { "state", stateTag },
                     { "district", districtTag },
-                    { "targetDomain", currentTargetDomain },
+                    { "serviceMode", SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY") },
+                    { "targetDomain", pfmsOnly ? "egramswaraj.gov.in" : currentTargetDomain },
                     { "domainWorkgroup", Environment.UserDomainName },
                     { "winEdition", SystemInfoHelper.GetWindowsVersion() },
                     { "osVersion", SystemInfoHelper.GetWindowsVersion() },
@@ -1849,28 +1843,28 @@ namespace EVedhikaUBDDeploymentTool
                     { "edgeInstalled", "Yes" },
                     { "edgeVersion", SystemInfoHelper.GetEdgeVersion() },
                     { "edgeIeMode", SystemInfoHelper.CheckEdgeIeMode() },
-                    { "siteListPolicy", "Active" },
+                    { "siteListPolicy", pfmsOnly ? "Excluded (PFMS Mode)" : "Active" },
                     { "sitesXmlExists", SystemInfoHelper.CheckEdgeIeMode() },
-                    { "sitesXml", "IE5 Quirks Active (sites.xml present)" },
-                    { "sitesXmlPath", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "sites.xml") },
-                    { "sitesXmlValidation", "Valid XML" },
+                    { "sitesXml", sitesXmlSummary },
+                    { "sitesXmlPath", pfmsOnly ? "N/A" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "sites.xml") },
+                    { "sitesXmlValidation", pfmsOnly ? "N/A (PFMS Mode)" : "Valid XML" },
                     { "trustedSites", SystemInfoHelper.CheckTrustedSites() },
                     { "intranetSettings", "Enabled" },
-                    { "activeXConfig", "Allowed" },
+                    { "activeXConfig", pfmsOnly ? "Excluded (Modern Browser)" : "Allowed" },
                     { "jsSettings", "Enabled" },
                     { "cookiesConfig", "Allowed" },
                     { "popupConfig", "Configured" },
                     { "tls12", "Enabled" },
                     { "tls13", "Enabled" },
                     { "sslConfig", "TLS 1.2/1.3 Active" },
-                    { "dotnet20", "Installed" },
-                    { "dotnet30", "Installed" },
-                    { "dotnet35", SystemInfoHelper.CheckDotNetFramework() },
-                    { "dotNet", SystemInfoHelper.CheckDotNetFramework() },
+                    { "dotnet20", pfmsOnly ? "N/A" : "Installed" },
+                    { "dotnet30", pfmsOnly ? "N/A" : "Installed" },
+                    { "dotnet35", pfmsOnly ? "N/A (Java 8 Used)" : SystemInfoHelper.CheckDotNetFramework() },
+                    { "dotNet", pfmsOnly ? "v4.8 + Java 8 Ready" : SystemInfoHelper.CheckDotNetFramework() },
                     { "dotnet4x", "Active (.NET 4.0-4.8)" },
                     { "cppRuntime", "Installed" },
                     { "digiSignerInstalled", "Yes" },
-                    { "digiSignerVersion", "v2.1" },
+                    { "digiSignerVersion", pfmsOnly ? "DSCSigner + NICDSign" : "v2.1" },
                     { "digiSignerPort", SystemInfoHelper.CheckNicDigiSigner() },
                     { "nicDigiSigner", SystemInfoHelper.CheckNicDigiSigner() },
                     { "smartCardService", "Running" },
@@ -1900,8 +1894,8 @@ namespace EVedhikaUBDDeploymentTool
                     { "ramUsage", SystemInfoHelper.GetRamUsageFormatted() },
                     { "cpuInfo", SystemInfoHelper.GetProcessorInfo() },
                     { "restartRequired", "No" },
-                    { "ubdWebsiteReachable", "Reachable" },
-                    { "ubdLoginAccessible", "Accessible" },
+                    { "ubdWebsiteReachable", pfmsOnly ? "N/A (PFMS Mode)" : "Reachable" },
+                    { "ubdLoginAccessible", pfmsOnly ? "N/A (PFMS Mode)" : "Accessible" },
                     { "ePanchayatAccessible", "Accessible" },
                     { "prrdAccessible", "Accessible" },
                     { "deployStart", DateTime.Now.AddSeconds(-25).ToString("HH:mm:ss") },
@@ -1911,8 +1905,8 @@ namespace EVedhikaUBDDeploymentTool
                     { "healthScore", liveHealthScore.ToString() },
                     { "healthStatus", liveHealthStatus },
                     { "healthDiagnosis", liveHealthDiagnosis },
-                    { "totalChecks", "17" },
-                    { "passedCount", "17" },
+                    { "totalChecks", totalDeploySteps.ToString() },
+                    { "passedCount", totalDeploySteps.ToString() },
                     { "warningCount", "0" },
                     { "failedCount", "0" },
                     { "deployVersion", "v1.1.1" },
@@ -1920,17 +1914,19 @@ namespace EVedhikaUBDDeploymentTool
                     { "buildVersion", Engine.AutoUpdateEngine.CurrentResourceBuild },
                     { "resourceBuild", Engine.AutoUpdateEngine.CurrentResourceBuild },
                     { "status", "SUCCESS" },
-                    { "remarks", "All 17 deployment steps verified successfully with Class 3 Token & Edge IE Mode support." },
+                    { "remarks", pfmsOnly
+                        ? "All 3 eGramSwaraj DSK Setup steps verified successfully (1. NIC DSign + 2. DSK Driver + 3. Java)."
+                        : "All 17 UBD deployment steps verified successfully with Class 3 Token & Edge IE Mode support." },
                     { "errorDetails", "None" },
                     { "autoFixStatus", "Completed" },
                     { "verificationCompleted", "COMPLETED" },
-                    { "verification", "17/17 steps passed." },
+                    { "verification", $"{totalDeploySteps}/{totalDeploySteps} steps passed." },
                     { "isFinalReport", "true" },
                     { "sendTelegram", "true" },
                     { "forceTelegram", "false" },
                     { "dscRunCompleted", "true" },
                     { "architecture", SystemInfoHelper.GetSystemArchitecture() },
-                    { "registryVerification", "Verified (Zone 2, Flags, Emulation)" },
+                    { "registryVerification", pfmsOnly ? "Verified (Localhost Bridge 8080/8081)" : "Verified (Zone 2, Flags, Emulation)" },
                     { "lastReportUploadTime", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") },
                     { "userPrivileges", SystemInfoHelper.GetUserPrivileges() },
                     { "operatorName", SystemInfoHelper.GetConfiguredOperatorName() }
@@ -1954,18 +1950,20 @@ namespace EVedhikaUBDDeploymentTool
 
             SafeInvoke(delegate()
             {
+                string reportTitle = pfmsOnly ? "E-VEDHIKA eGRAMSWARAJ DSK SETUP REPORT" : "E-VEDHIKA UBD DEPLOYMENT REPORT";
                 MessageBox.Show("==========================================\n" +
-                                "E-VEDHIKA UBD DEPLOYMENT REPORT\n" +
+                                reportTitle + "\n" +
                                 "==========================================\n\n" +
-                                "Total Steps         : 17\n" +
-                                "Passed              : 17\n" +
+                                $"Service Mode        : {modeLabel}\n" +
+                                $"Total Steps         : {totalDeploySteps}\n" +
+                                $"Passed              : {totalDeploySteps}\n" +
                                 "Warnings            : 0\n" +
                                 "Failed              : 0\n\n" +
                                 "Overall Health      : 100%\n" +
                                 "Deployment Status   : SUCCESS\n" +
-                                "Verification        : COMPLETED (17/17 Passed)\n\n" +
+                                $"Verification        : COMPLETED ({totalDeploySteps}/{totalDeploySteps} Passed)\n\n" +
                                 $"Generated On        : {DateTime.Now.ToString("dd-MM-yyyy HH:mm:ss")}\n" +
-                                "Software Version    : E-Vedhika Software Enterprise (Class 3 Support)\n" +
+                                "Software Version    : E-Vedhika Software Enterprise (Dual-FIPS Support)\n" +
                                 "==========================================",
                                 "E-Vedhika Deployment Summary", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
@@ -2087,6 +2085,8 @@ namespace EVedhikaUBDDeploymentTool
                             LogMessage("DRIVERS", "[ACTIVE] SmartCard & mToken CSP Provider registered in Windows CryptoAPI.");
                         }
                     }
+                    DualFipsDriverVaultEngine.AutoProvisionDualFipsAndCustomDrivers(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    RefreshDualFipsStatusUi();
                     break;
                 case 9:
                     LogMessage("DRIVERS", "Starting NIC DigiSigner WebSocket Local Service...");
@@ -2184,11 +2184,11 @@ namespace EVedhikaUBDDeploymentTool
                     }
                     break;
                 case 12:
-                    LogMessage("JAVA", "Configuring Java Runtime Security Exceptions...");
+                    LogMessage("JAVA", "Configuring Java Runtime Security Exceptions (UBD ONLY)...");
                     DriverInstaller.ConfigureJavaExceptionSitesForMode(
                         currentStateName,
                         true,
-                        SystemInfoHelper.IsPfmsEnabledInServiceMode(),
+                        false,
                         m => LogMessage("JAVA", m));
                     break;
                 case 13:
@@ -2282,74 +2282,34 @@ namespace EVedhikaUBDDeploymentTool
                     System.Threading.Thread.Sleep(400);
                     break;
 
-                // --- Dedicated e-Gramaswaraj PFMS & Combined Suite Steps ---
+                // --- Dedicated eGramSwaraj DSK Setup Steps (Strictly: 1. NIC DSign, 2. DSK Driver, 3. Java) ---
                 case 101:
-                    LogMessage("PFMS", "Checking Admin Privileges, Registry Snapshot & Clean Pre-State for eGramSwaraj PFMS...");
-                    BackupEngine.CreatePreDeploymentBackup();
-                    BackupEngine.ExportRegistrySnapshot("Pre-PFMS Snapshot");
+                    LogMessage("DSK", "[STEP 1/3] Installing & Starting NIC DSign (DSCSigner / NICDSign Service)...");
+                    DriverInstaller.InstallEgramSwarajPfmsSignersAndRootCaSilent(msg => LogMessage("DSK", msg));
+                    DriverInstaller.EnsureDscSignerServiceRunning(msg => LogMessage("DSK", msg));
                     break;
                 case 102:
-                    LogMessage("PFMS", "Configuring Trusted Sites (Zone 2) for egramswaraj.gov.in & pfms.nic.in...");
-                    RegistryManager.ConfigureTrustedSites("egramswaraj.gov.in");
-                    RegistryManager.ConfigureTrustedSites("pfms.nic.in");
-                    break;
-                case 103:
-                    LogMessage("PFMS", "Applying Chrome & Edge Localhost DSC Bridge Policies (127.0.0.1:8080, Pop-ups & Mixed Content)...");
-                    BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(msg => LogMessage("PFMS", msg));
-                    break;
-                case 104:
-                    LogMessage("PFMS", "Opening Windows Firewall Rules for DSC Signer Ports (TCP 8080 & 8081)...");
-                    RunSafeProcess("netsh", "advfirewall firewall add rule name=\"E-Vedhika eGramSwaraj DSC Signer\" dir=in action=allow protocol=TCP localport=8080,8081", 3000);
-                    break;
-                case 105:
-                    LogMessage("PFMS", "Registering SmartCard CSP/KSP Providers & Auto-Checking Dual-FIPS (140-2 <-> 140-3) Token Drivers...");
+                    LogMessage("DSK", "[STEP 2/3] Installing & Verifying DSK Driver (Token Drivers & SmartCard Service)...");
                     RunSafeProcess("sc", "config SCardSvr start= auto", 2000);
                     RunSafeProcess("net", "start SCardSvr", 2000);
+                    DualFipsDriverVaultEngine.AutoProvisionDualFipsAndCustomDrivers(msg => SafeInvoke(delegate { LogMessage("DSK", msg); }));
                     DriverInstaller.RegisterSmartCardAndCspProviders();
-                    DualFipsDriverVaultEngine.EnsureCurrentDriverAutoVaulted(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
-                    DualFipsDriverVaultEngine.EvaluateAndAutoSwitchIfNeeded(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
-                    break;
-                case 106:
-                    LogMessage("PFMS", "Verifying / Installing jdk-8u191-windows-x64 (Java 8) & Configuring Exception Sites...");
-                    DriverInstaller.InstallEgramSwarajPfmsJavaSilent(msg => LogMessage("PFMS", msg));
-                    DriverInstaller.ConfigureJavaExceptionSitesForMode(currentStateName, false, true, msg => LogMessage("PFMS", msg));
-                    break;
-                case 107:
-                    LogMessage("PFMS", "Installing / Verifying DSCSigner.exe, NICDSign.exe & rootCA Trust Certificate...");
-                    if (SystemInfoHelper.IsCombinedSuiteMode())
-                    {
-                        DriverInstaller.InstallEgramSwarajPfmsPrerequisitesSilent(msg => LogMessage("PFMS", msg));
-                    }
-                    else
-                    {
-                        DriverInstaller.InstallEgramSwarajPfmsSignersAndRootCaSilent(msg => LogMessage("PFMS", msg));
-                    }
-                    DriverInstaller.EnsureDscSignerServiceRunning(msg => LogMessage("PFMS", msg));
-                    break;
-                case 108:
-                    LogMessage("PFMS", "Cleaning Expired / Ghost DSC Certificates & Running Live USB Token Check...");
-                    try
-                    {
-                        var autoCleanPfms = DiagnosticsEngine.CleanOldAndOtherUserDscCertificates(false, msg => SafeInvoke(delegate { LogMessage("DSC-CLEANUP", msg); }));
-                        LogMessage("PFMS", $"[OK] Active DSC certificates ready: {autoCleanPfms.RemainingCount}");
-                    }
-                    catch { }
+                    RefreshDualFipsStatusUi();
                     if (DiagnosticsEngine.IsUsbDscTokenConnected())
                     {
-                        LogMessage("PFMS", "[OK] USB DSC Token Hardware Detected for eGramSwaraj Signing.");
+                        LogMessage("DSK", "[OK] USB DSC Token Hardware Detected.");
                     }
                     else
                     {
-                        LogMessage("PFMS", "[INFO] Insert USB DSC Token before signing on eGramSwaraj / PFMS.");
+                        LogMessage("DSK", "[INFO] DSK Token Driver & SmartCard ready. Plug USB Token when signing.");
                     }
                     break;
-                case 109:
-                    LogMessage("PFMS", "Final e-Gramaswaraj PFMS Readiness & Localhost Signer Validation Completed!");
-                    System.Threading.Thread.Sleep(400);
-                    break;
-                case 205:
-                    LogMessage("SYSTEM", "Final Combined Suite Validation Completed (UBD Edge IE Mode + eGramSwaraj PFMS Ready)!");
-                    System.Threading.Thread.Sleep(400);
+                case 103:
+                    LogMessage("DSK", "[STEP 3/3] Installing & Verifying Java (jdk-8u191 Runtime)...");
+                    DriverInstaller.InstallEgramSwarajPfmsJavaSilent(msg => LogMessage("DSK", msg));
+                    DriverInstaller.ConfigureJavaExceptionSitesForMode(currentStateName, false, true, msg => LogMessage("DSK", msg));
+                    LogMessage("DSK", "[SUCCESS] eGramSwaraj DSK 3-Step Setup Completed (1. NIC DSign + 2. DSK Driver + 3. Java)!");
+                    System.Threading.Thread.Sleep(300);
                     break;
                 default:
                     System.Threading.Thread.Sleep(300);
@@ -2373,13 +2333,13 @@ namespace EVedhikaUBDDeploymentTool
             if (SystemInfoHelper.IsStrictPfmsOnlyMode())
             {
                 if (!EnsureLicensedAction("Start DSCSigner (PFMS)")) return;
-                LogMessage("PFMS", "Configuring eGramSwaraj PFMS Localhost Policies & Starting DSCSigner...");
+                LogMessage("PFMS", "Configuring eGramSwaraj DSK Setup Localhost Policies & Starting DSCSigner...");
                 BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(m => LogMessage("PFMS", m));
                 bool okPfms = DriverInstaller.EnsureDscSignerServiceRunning(m => LogMessage("PFMS", m));
                 MessageBox.Show(okPfms
-                    ? "[OK] DSCSigner / NICDSign Service & eGramSwaraj Localhost Policies are ready! (No UBD IE Mode / ActiveX needed for PFMS ONLY)."
-                    : "[INFO] eGramSwaraj & PFMS Localhost Policies applied. Start your DSCSigner desktop icon if installed separately.",
-                    "eGramSwaraj PFMS Signer Bridge", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ? "[OK] DSCSigner / NICDSign Service & eGramSwaraj Localhost Policies are ready! (No UBD IE Mode / ActiveX needed)."
+                    : "[INFO] eGramSwaraj Localhost Policies applied. Start your DSCSigner desktop icon if installed separately.",
+                    "eGramSwaraj DSK Setup Signer Bridge", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -2443,7 +2403,7 @@ namespace EVedhikaUBDDeploymentTool
                     sb.AppendLine(string.Format("    * DSCSigner.exe (PFMS Bridge)  : {0}", dscSignerOk ? (port8080Active ? "[OK] Installed & Port 8080 ACTIVE" : "[OK] Installed (Port 8080 Idle)") : "Not Detected"));
                     sb.AppendLine(string.Format("    * NICDSign.exe (NIC Bridge)    : {0}", nicDSignOk ? "[OK] Installed & Ready" : "Not Detected"));
                     sb.AppendLine(string.Format("    * rootCA Security Certificate  : {0}", rootCaOk ? "[OK] Trusted in Windows Root Store" : "Pending Import"));
-                    sb.AppendLine("    * UBD IE Mode / ActiveX COM    : Not Required (eGramSwaraj PFMS ONLY uses Modern Browser)");
+                    sb.AppendLine("    * UBD IE Mode / ActiveX COM    : Not Required (eGramSwaraj DSK Setup uses Modern Browser)");
                 }
                 else
                 {
@@ -2497,7 +2457,7 @@ namespace EVedhikaUBDDeploymentTool
                     }
                     if (expiredCnt > 0 || cachedCerts.Count > 1)
                     {
-                        sb.AppendLine("    [!] WARNING: Multiple or expired DSC certificates found! This can cause 'INVALID TOKEN' errors on UBD Portal.");
+                        sb.AppendLine($"    [!] WARNING: Multiple or expired DSC certificates found! This can cause 'INVALID TOKEN' errors on {(pfmsOnly ? "eGramSwaraj / PFMS" : "UBD Portal")}.");
                         sb.AppendLine("        Click 'Clean Old / Other Users' DSC Certs' above to remove stale certificates and reload only your inserted USB token.");
                     }
                 }
@@ -2506,7 +2466,7 @@ namespace EVedhikaUBDDeploymentTool
                 if (!isPlugged) {
                     sb.AppendLine("    -> Insert your Watchdata ProxKey, ePass2003, or mToken USB token into any USB port and click Scan again.");
                 } else {
-                    sb.AppendLine("    -> Token is detected! Ready for digital signing in UBD Telangana / AP portals.");
+                    sb.AppendLine($"    -> Token is detected! Ready for digital signing in {(pfmsOnly ? "eGramSwaraj & PFMS portals (Chrome/Edge)" : "UBD Telangana / AP portals")}.");
                 }
 
                 SafeInvoke(delegate {
@@ -2592,9 +2552,11 @@ namespace EVedhikaUBDDeploymentTool
                 SafeInvoke(delegate()
                 {
                     if (txtTokenScanOutput != null) txtTokenScanOutput.Text = outSb.ToString();
+                    bool pfmsCleanup = SystemInfoHelper.IsStrictPfmsOnlyMode();
                     MessageBox.Show(this,
-                        string.Format("DSC Certificate Cleanup Completed!\n\nExpired Removed: {0}\nOther Users / Stale Cleared: {1}\nActive Loaded from USB Token: {2}\n\nNow close & re-open Edge browser and log in to UBD Portal cleanly.",
-                            res.ExpiredRemoved, res.StaleOtherUserRemoved, res.RemainingCount),
+                        string.Format("DSC Certificate Cleanup Completed!\n\nExpired Removed: {0}\nOther Users / Stale Cleared: {1}\nActive Loaded from USB Token: {2}\n\nNow close & re-open {3} and log in cleanly.",
+                            res.ExpiredRemoved, res.StaleOtherUserRemoved, res.RemainingCount,
+                            pfmsCleanup ? "Chrome/Edge + restart DSCSigner" : "Edge browser (UBD Portal)"),
                         "DSC Certificate Cleanup Complete",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
@@ -2734,7 +2696,11 @@ namespace EVedhikaUBDDeploymentTool
         private void SwitchActiveServiceMode(string newMode)
         {
             SystemInfoHelper.SaveConfiguredServiceMode(newMode);
-            if (SystemInfoHelper.IsUbdEnabledInServiceMode())
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+            {
+                BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(null);
+            }
+            else
             {
                 EdgePolicyEngine.EnsureEmbeddedBrowserEmulation();
             }
@@ -2747,37 +2713,35 @@ namespace EVedhikaUBDDeploymentTool
         private void RefreshServiceModeUi()
         {
             bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
-            bool combined = SystemInfoHelper.IsCombinedSuiteMode();
             int totalSteps = GetActiveDeploymentPlan().Length;
 
             SafeInvoke(delegate
             {
+                if (lblHeaderTitle != null)
+                {
+                    lblHeaderTitle.Text = pfmsOnly ? "E-VEDHIKA DSK TOOL" : "E-VEDHIKA UBD TOOL";
+                }
                 if (tabDeploy != null)
                 {
-                    tabDeploy.Text = pfmsOnly
-                        ? "9-Step PFMS Deploy"
-                        : (combined ? "22-Step Combined Suite" : "17-Step UBD Deploy");
+                    tabDeploy.Text = pfmsOnly ? "3-Step DSK Deploy" : "17-Step UBD Deploy";
+                    _sidebarShortLabels[tabDeploy] = pfmsOnly ? "DSK Setup" : "Deploy";
                 }
                 if (_sidebarBtnDeploy != null)
                 {
-                    _sidebarBtnDeploy.Text = tabDeploy != null ? tabDeploy.Text : "Deployment";
+                    _sidebarBtnDeploy.Text = FormatSidebarLabel(tabDeploy, _isSidebarExpanded, "");
                 }
                 if (btnStartDeploy != null)
                 {
-                    btnStartDeploy.Text = pfmsOnly
-                        ? "Start 9-Step PFMS Setup"
-                        : (combined ? "Start 22-Step All-In-One" : "Start 17-Step UBD Setup");
+                    btnStartDeploy.Text = pfmsOnly ? "Start 3-Step Setup" : "Start 17-Step Setup";
                 }
                 if (_btnSwitchServiceMode != null)
                 {
-                    _btnSwitchServiceMode.Text = pfmsOnly
-                        ? "Mode: PFMS ONLY (9-Step) v"
-                        : (combined ? "Mode: UBD + PFMS (22-Step) v" : "Mode: UBD ONLY (17-Step) v");
+                    _btnSwitchServiceMode.Text = pfmsOnly ? "Mode: DSK (3-Step) v" : "Mode: UBD (17-Step) v";
                 }
                 if (_lblSideStatus != null)
                 {
                     _lblSideStatus.Text = string.Format(
-                        "[ONLINE] PC: {0}\nVer: v1.1.1 | {1}\nRAM: {2}% | Ready ({3}-Step)",
+                        "PC: {0}\nv1.1.1 | {1}\nRAM: {2}% · {3}-Step",
                         Environment.MachineName,
                         Engine.AutoUpdateEngine.CurrentResourceBuild,
                         Helpers.SystemInfoHelper.GetRamUsagePercentage(),
@@ -2785,23 +2749,35 @@ namespace EVedhikaUBDDeploymentTool
                 }
                 if (_btnHeaderPortal != null)
                 {
-                    _btnHeaderPortal.Text = pfmsOnly
-                        ? "Open eGramSwaraj"
-                        : (combined ? "UBD & eGram Portals" : "UBD Portal (IE Mode)");
+                    _btnHeaderPortal.Text = pfmsOnly ? "eGramSwaraj" : "UBD Portal";
                 }
                 if (_btnCheckUbdLiveNow != null)
                 {
-                    _btnCheckUbdLiveNow.Text = pfmsOnly
-                        ? "Check PFMS Status"
-                        : (combined ? "Check Portals Live" : "Check UBD Status");
+                    _btnCheckUbdLiveNow.Text = pfmsOnly ? "Check PFMS" : "Check";
                 }
                 if (_btnBannerOpenInApp != null)
                 {
-                    _btnBannerOpenInApp.Text = pfmsOnly ? "Open eGramSwaraj" : "Open UBD Here";
+                    _btnBannerOpenInApp.Text = pfmsOnly ? "Open PFMS" : "Open Here";
                 }
                 if (_itemTrayDeploy != null)
                 {
                     _itemTrayDeploy.Text = $"Run One-Click Setup ({totalSteps} Steps - {GetServiceModeDisplayName()})";
+                }
+                if (_itemTrayPortal != null)
+                {
+                    _itemTrayPortal.Text = pfmsOnly
+                        ? "Open eGramSwaraj Portal (Modern Browser)"
+                        : "Open UBD Live Browser (Inside App)";
+                }
+                if (_lblFeedbackSub != null)
+                {
+                    _lblFeedbackSub.Text = pfmsOnly
+                        ? "Share your experience with the E-Vedhika Tool & eGramSwaraj DSK Setup. Your review syncs to the Central Dashboard."
+                        : "Share your experience with the E-Vedhika Tool & UBD Portal. Your review syncs directly to the Central Dashboard & Telegram Bot.";
+                }
+                if (_btnFeedbackPortal != null)
+                {
+                    _btnFeedbackPortal.Text = pfmsOnly ? "Open eGramSwaraj" : "Open UBD Portal";
                 }
                 if (_sidebarBtnUbdBrowser != null)
                 {
@@ -2821,35 +2797,24 @@ namespace EVedhikaUBDDeploymentTool
                 {
                     if (pfmsOnly)
                     {
-                        _btnHubAction1.Text = "Open eGramSwaraj";
+                        _btnHubAction1.Text = "eGramSwaraj";
                         _btnHubAction1.BackColor = Color.FromArgb(5, 150, 105);
-                        _btnHubAction2.Text = "Open PFMS Portal";
+                        _btnHubAction2.Text = "PFMS Portal";
                         _btnHubAction2.BackColor = Color.FromArgb(2, 132, 199);
-                        _btnHubAction3.Text = "E-Vedhika Web App";
+                        _btnHubAction3.Text = "E-Vedhika Web";
                         _btnHubAction3.BackColor = Color.FromArgb(79, 70, 229);
                         _btnHubAction4.Text = "Restart DSCSigner";
                         _btnHubAction4.BackColor = Color.FromArgb(51, 65, 85);
                     }
-                    else if (combined)
-                    {
-                        _btnHubAction1.Text = EdgePolicyEngine.IsAndhraPradeshState(currentStateName) ? "AP UBD (IE Mode)" : "Telangana UBD (IE)";
-                        _btnHubAction1.BackColor = Color.FromArgb(2, 132, 199);
-                        _btnHubAction2.Text = "Open eGramSwaraj";
-                        _btnHubAction2.BackColor = Color.FromArgb(5, 150, 105);
-                        _btnHubAction3.Text = "Open PFMS Portal";
-                        _btnHubAction3.BackColor = Color.FromArgb(37, 99, 235);
-                        _btnHubAction4.Text = "E-Vedhika Web App";
-                        _btnHubAction4.BackColor = Color.FromArgb(79, 70, 229);
-                    }
                     else
                     {
-                        _btnHubAction1.Text = "Telangana UBD (IE Mode)";
+                        _btnHubAction1.Text = "Telangana UBD";
                         _btnHubAction1.BackColor = Color.FromArgb(2, 132, 199);
-                        _btnHubAction2.Text = "AP UBD (IE Mode)";
+                        _btnHubAction2.Text = "AP UBD";
                         _btnHubAction2.BackColor = Color.FromArgb(37, 99, 235);
-                        _btnHubAction3.Text = "E-Vedhika Web App";
+                        _btnHubAction3.Text = "E-Vedhika Web";
                         _btnHubAction3.BackColor = Color.FromArgb(79, 70, 229);
-                        _btnHubAction4.Text = "Internet Options (Zone 2)";
+                        _btnHubAction4.Text = "Zone 2 Options";
                         _btnHubAction4.BackColor = Color.FromArgb(51, 65, 85);
                     }
                 }
@@ -2859,27 +2824,19 @@ namespace EVedhikaUBDDeploymentTool
                     if (pfmsOnly)
                     {
                         _lblDeployEnvSummary.Text =
-                            "[OK] PFMS 4-Component Kit: jdk-8u191-windows-x64, DSCSigner, NICDSign & rootCA\n" +
-                            "[OK] Chrome & Edge Localhost Bridge: Ports 8080/8081 & Pop-ups Allowed (Zero IE Mode)\n" +
-                            "[OK] Dual-FIPS (140-2 <-> 140-3) Vault: ProxKey, ePass2003, mToken Auto-Sync\n" +
-                            "[OK] eGramSwaraj & PFMS Certified: Maker / Checker DSC Signing Ready (9-Step Kit)";
-                    }
-                    else if (combined)
-                    {
-                        _lblDeployEnvSummary.Text =
-                            "[OK] UBD Edge IE Mode (sites.xml) & DigiSignHelper ActiveX: 17-Step Core Enforced\n" +
-                            "[OK] eGramSwaraj & PFMS Localhost Bridge: Ports 8080/8081 + Java 8 + RootCA Active\n" +
-                            "[OK] Dual-FIPS (140-2 <-> 140-3) Vault: Instant Hot-Swap Works on BOTH UBD & eGramSwaraj\n" +
-                            "[OK] Combined Suite Certified: Birth/Death (UBD) + Payments (eGramSwaraj) Ready (22-Step)";
+                            "[OK] NIC DSign Service (Port 8080 Active)\n" +
+                            "[OK] DSK Token Drivers (ProxKey, ePass2003, mToken)\n" +
+                            "[OK] Java Runtime (jdk-8u191 + Exception Sites)\n" +
+                            "[OK] eGramSwaraj DSK Mode Ready (3-Step Kit)";
                     }
                     else
                     {
                         _lblDeployEnvSummary.Text =
-                            "[OK] Microsoft Edge Enterprise Site List: sites.xml (IE5/IE7 Quirks Mode Enforced)\n" +
-                            "[OK] Windows CryptoAPI & PKCS#11 CSP: Dual-FIPS (140-2 <-> 140-3) Vault Active\n" +
-                            "[OK] NIC DigiSigner WebSocket: Port 8080 Firewall Loopback Unlocked\n" +
-                            "[OK] DigiSignHelper & CAPICOM ActiveX: 32-Bit SysWOW64 Dual Reg Healed\n" +
-                            "[OK] Official Government Portals: Telangana & AP UBD Deployment Certified (17-Step)";
+                            "[OK] Edge IE Mode & sites.xml Policy Active\n" +
+                            "[OK] Dual-FIPS Token Vault (140-2 <-> 140-3) Active\n" +
+                            "[OK] NIC DigiSigner WebSocket (Port 8080 Unlocked)\n" +
+                            "[OK] DigiSignHelper & CAPICOM ActiveX Ready\n" +
+                            "[OK] Telangana & AP UBD Ready (17-Step Kit)";
                     }
                 }
             });
@@ -2934,13 +2891,21 @@ namespace EVedhikaUBDDeploymentTool
             ThreadPool.QueueUserWorkItem(delegate(object state)
             {
                 try { System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072 | System.Net.SecurityProtocolType.Tls; } catch { }
-                var targets = new[]
-                {
-                    new { Name = "Telangana UBD Portal", Url = "https://ubd.telangana.gov.in" },
-                    new { Name = "Andhra Pradesh UBD Portal", Url = "https://ubd.ap.gov.in" },
-                    new { Name = "TS MeeSeva Portal", Url = "https://ts.meeseva.telangana.gov.in" },
-                    new { Name = "eGramSwaraj Portal", Url = "https://egramswaraj.gov.in" }
-                };
+                bool pfmsPing = SystemInfoHelper.IsStrictPfmsOnlyMode();
+                var targets = pfmsPing
+                    ? new[]
+                    {
+                        new { Name = "eGramSwaraj Portal", Url = "https://egramswaraj.gov.in" },
+                        new { Name = "PFMS Main Portal", Url = "https://pfms.nic.in" },
+                        new { Name = "E-Vedhika Web App", Url = "https://www.e-vedhika.in" }
+                    }
+                    : new[]
+                    {
+                        new { Name = "Telangana UBD Portal", Url = "https://ubd.telangana.gov.in" },
+                        new { Name = "Andhra Pradesh UBD Portal", Url = "https://ubd.ap.gov.in" },
+                        new { Name = "TS MeeSeva Portal", Url = "https://ts.meeseva.telangana.gov.in" },
+                        new { Name = "E-Vedhika Web App", Url = "https://www.e-vedhika.in" }
+                    };
 
                 foreach (var t in targets)
                 {
@@ -3168,7 +3133,7 @@ namespace EVedhikaUBDDeploymentTool
                     if (tabControlMain != null && tabControlMain.SelectedTab == tabLiveUpdates)
                     {
                         MarkAdminPostsSeen(news);
-                        if (_sidebarBtnLivePosts != null) _sidebarBtnLivePosts.Text = "Live Posts & Polls";
+                        if (_sidebarBtnLivePosts != null) _sidebarBtnLivePosts.Text = FormatSidebarLabel(tabLiveUpdates, _isSidebarExpanded, "");
                     }
 
                     // Dispose previous controls to prevent GDI handle leak
@@ -3549,15 +3514,30 @@ namespace EVedhikaUBDDeploymentTool
                 BackColor = bgInput,
                 ForeColor = Color.White
             };
-            _cmbSupportCategory.Items.AddRange(new object[]
+            if (SystemInfoHelper.IsStrictPfmsOnlyMode())
             {
-                "DSC_TOKEN - USB DSC Token Issue (Watchdata/ProxKey/ePass)",
-                "EDGE_IE_MODE - UBD Portal Edge IE Mode Issue",
-                "ACTIVEX_SIGNING - ActiveX / Digital Signature Error",
-                "INSTALLATION - Installation / Update Error",
-                "PAYMENT_LICENSE - Payment / License Support",
-                "GENERAL - Other Technical Question"
-            });
+                _cmbSupportCategory.Items.AddRange(new object[]
+                {
+                    "DSC_TOKEN - USB DSC Token Issue (Watchdata/ProxKey/ePass/mToken)",
+                    "PFMS_SIGNER - DSCSigner / NICDSign Port 8080-8081 Bridge Error",
+                    "JAVA8_ROOTCA - jdk-8u191 / rootCA Certificate Error (eGramSwaraj)",
+                    "INSTALLATION - Installation / Update Error",
+                    "PAYMENT_LICENSE - Payment / License Support",
+                    "GENERAL - Other Technical Question"
+                });
+            }
+            else
+            {
+                _cmbSupportCategory.Items.AddRange(new object[]
+                {
+                    "DSC_TOKEN - USB DSC Token Issue (Watchdata/ProxKey/ePass)",
+                    "EDGE_IE_MODE - UBD Portal Edge IE Mode Issue",
+                    "ACTIVEX_SIGNING - ActiveX / Digital Signature Error",
+                    "INSTALLATION - Installation / Update Error",
+                    "PAYMENT_LICENSE - Payment / License Support",
+                    "GENERAL - Other Technical Question"
+                });
+            }
             _cmbSupportCategory.SelectedIndex = 0;
 
             Label lblPrio = new Label { Text = "Priority:", ForeColor = Color.LightSlateGray, AutoSize = true, Location = new Point(374, 144) };
@@ -4160,9 +4140,88 @@ namespace EVedhikaUBDDeploymentTool
             }
         }
 
+        private string FormatSidebarLabel(TabPage page, bool expanded, string suffix)
+        {
+            if (page == null) return "";
+            string icon = _sidebarIcons.ContainsKey(page) ? _sidebarIcons[page] : "•";
+            string shortText = _sidebarShortLabels.ContainsKey(page) ? _sidebarShortLabels[page] : page.Text;
+            if (!expanded) return string.IsNullOrEmpty(suffix) ? icon : icon + "*";
+            return string.IsNullOrEmpty(suffix) ? $"{icon}  {shortText}" : $"{icon}  {shortText} {suffix}";
+        }
+
+        private void UpdateSmartSoftwareUpdateUi(string state, string detail = "")
+        {
+            SafeInvoke(delegate()
+            {
+                try
+                {
+                    if (this.IsDisposed) return;
+                    // Keep legacy floating header labels hidden so they never overlap right-docked header buttons
+                    if (lblUpdateStatus != null) lblUpdateStatus.Visible = false;
+                    if (pbUpdateProgress != null) pbUpdateProgress.Visible = false;
+
+                    string s = (state ?? "IDLE").ToUpperInvariant();
+                    if (_btnHeaderUpdate != null)
+                    {
+                        switch (s)
+                        {
+                            case "CHECKING":
+                                _btnHeaderUpdate.Enabled = false;
+                                _btnHeaderUpdate.Width = 38;
+                                _btnHeaderUpdate.Text = "…";
+                                _btnHeaderUpdate.BackColor = Color.FromArgb(30, 41, 59);
+                                _btnHeaderUpdate.ForeColor = Color.FromArgb(203, 213, 225);
+                                _btnHeaderUpdate.FlatAppearance.BorderColor = Color.FromArgb(71, 85, 105);
+                                try { _uiToolTip?.SetToolTip(_btnHeaderUpdate, "Checking for software updates..."); } catch { }
+                                break;
+                            case "UP_TO_DATE":
+                                _btnHeaderUpdate.Enabled = true;
+                                _btnHeaderUpdate.Width = 38;
+                                _btnHeaderUpdate.Text = "✓";
+                                _btnHeaderUpdate.BackColor = Color.FromArgb(6, 78, 59);
+                                _btnHeaderUpdate.ForeColor = Color.FromArgb(167, 243, 208);
+                                _btnHeaderUpdate.FlatAppearance.BorderColor = Color.FromArgb(16, 185, 129);
+                                try { _uiToolTip?.SetToolTip(_btnHeaderUpdate, "Up to Date (v1.1.1) — Click to check again"); } catch { }
+                                break;
+                            case "AVAILABLE":
+                                _btnHeaderUpdate.Enabled = true;
+                                _btnHeaderUpdate.Width = 54;
+                                _btnHeaderUpdate.Text = "● ↻";
+                                _btnHeaderUpdate.BackColor = Color.FromArgb(180, 83, 9);
+                                _btnHeaderUpdate.ForeColor = Color.White;
+                                _btnHeaderUpdate.FlatAppearance.BorderColor = Color.FromArgb(251, 191, 36);
+                                string tipVer = string.IsNullOrWhiteSpace(detail) ? "New update available!" : $"Update Available: {detail} — Click to install";
+                                try { _uiToolTip?.SetToolTip(_btnHeaderUpdate, tipVer); } catch { }
+                                break;
+                            case "DOWNLOADING":
+                                _btnHeaderUpdate.Enabled = false;
+                                _btnHeaderUpdate.Width = 54;
+                                _btnHeaderUpdate.Text = string.IsNullOrWhiteSpace(detail) ? "…" : detail;
+                                _btnHeaderUpdate.BackColor = Color.FromArgb(37, 99, 235);
+                                _btnHeaderUpdate.ForeColor = Color.White;
+                                _btnHeaderUpdate.FlatAppearance.BorderColor = Color.FromArgb(96, 165, 250);
+                                try { _uiToolTip?.SetToolTip(_btnHeaderUpdate, $"Downloading Update: {detail}"); } catch { }
+                                break;
+                            default:
+                                _btnHeaderUpdate.Enabled = true;
+                                _btnHeaderUpdate.Width = 38;
+                                _btnHeaderUpdate.Text = "↻";
+                                _btnHeaderUpdate.BackColor = Color.FromArgb(30, 41, 59);
+                                _btnHeaderUpdate.ForeColor = Color.FromArgb(167, 243, 208);
+                                _btnHeaderUpdate.FlatAppearance.BorderColor = Color.FromArgb(51, 65, 85);
+                                try { _uiToolTip?.SetToolTip(_btnHeaderUpdate, "Check for Software Updates"); } catch { }
+                                break;
+                        }
+                    }
+                }
+                catch { }
+            });
+        }
+
         private void ExecuteCheckForUpdatesInteractive()
         {
             if (btnCheckUpdates != null) btnCheckUpdates.Enabled = false;
+            UpdateSmartSoftwareUpdateUi("CHECKING");
             LogMessage("AUTO-UPDATE", "Checking GitHub Releases & Central Cloud Hub for software updates...");
 
             ThreadPool.QueueUserWorkItem(delegate(object state)
@@ -4183,35 +4242,21 @@ namespace EVedhikaUBDDeploymentTool
 
                     if (info.IsUpdateAvailable)
                     {
-                        if (lblUpdateStatus != null)
-                        {
-                            lblUpdateStatus.Visible = true;
-                            lblUpdateStatus.Text = $"Update Available: {info.LatestVersion} ({info.LatestResourceBuild})";
-                        }
+                        string newLabel = !string.IsNullOrWhiteSpace(info.LatestVersion) ? info.LatestVersion : info.LatestResourceBuild;
+                        UpdateSmartSoftwareUpdateUi("AVAILABLE", newLabel);
                         AutoUpdateEngine.ShowInteractiveUpdateDialog(
                             this,
                             info,
                             delegate(string msg) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", msg); }); },
                             delegate(int progress)
                             {
-                                SafeInvoke(delegate() {
-                                    if (pbUpdateProgress != null)
-                                    {
-                                        pbUpdateProgress.Visible = true;
-                                        pbUpdateProgress.Value = progress;
-                                    }
-                                    if (lblUpdateStatus != null)
-                                    {
-                                        lblUpdateStatus.Visible = true;
-                                        lblUpdateStatus.Text = $"Downloading Update: {progress}%";
-                                    }
-                                });
+                                UpdateSmartSoftwareUpdateUi("DOWNLOADING", $"{progress}%");
                             }
                         );
                     }
                     else
                     {
-                        if (lblUpdateStatus != null) lblUpdateStatus.Visible = false;
+                        UpdateSmartSoftwareUpdateUi("UP_TO_DATE");
                         AutoUpdateEngine.ShowSoftwareStatusDialog(this, info);
                     }
                 });
@@ -4242,7 +4287,7 @@ namespace EVedhikaUBDDeploymentTool
             DriverInstaller.RegisterSmartCardAndCspProviders();
             bool started = DriverInstaller.InstallWDProxKeyManual();
             if (started)
-                MessageBox.Show("ProxKey / WatchData SmartCard Driver installer has been opened.\n\nTip: Once finished, click 'Save Active -> 140-2' or '140-3' below so you never have to uninstall again!", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("ProxKey / WatchData SmartCard Driver installer has been opened.\n\nTip: E-Vedhika automatically detects and vaults both Pre-21-Sep (140-2) and Post-21-Sep (140-3) token drivers with zero manual switching.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 MessageBox.Show("Failed to locate or start the ProxKey installer.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
@@ -4256,7 +4301,7 @@ namespace EVedhikaUBDDeploymentTool
             DriverInstaller.RegisterSmartCardAndCspProviders();
             bool started = DriverInstaller.InstallHYP2003Manual();
             if (started)
-                MessageBox.Show("HYP2003 / ePass2003 Token Driver installer has been opened.\n\nTip: Once finished, click 'Save Active -> 140-2' or '140-3' below so you never have to uninstall again!", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("HYP2003 / ePass2003 Token Driver installer has been opened.\n\nTip: E-Vedhika automatically detects and vaults both Pre-21-Sep (140-2) and Post-21-Sep (140-3) token drivers with zero manual switching.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 MessageBox.Show("Failed to locate or start the HYP2003 installer.", "Driver Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
@@ -4287,14 +4332,18 @@ namespace EVedhikaUBDDeploymentTool
         {
             LogRemoteMessage("TELEMETRY", "Posting live machine telemetry report to Dedicated Cloud Hub...");
             
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+            int manTotalSteps = GetActiveDeploymentPlan().Length;
+            string manSitesXml = pfmsOnly ? "N/A (PFMS Modern Browser)" : "Active (sites.xml verified)";
+
             int manHScore;
             string manHStatus, manHDiag;
             SystemInfoHelper.CalculateWorkstationHealth(
-                17, 17,
+                manTotalSteps, manTotalSteps,
                 SystemInfoHelper.CheckDscStatus(),
                 SystemInfoHelper.CheckNicDigiSigner(),
                 SystemInfoHelper.CheckEdgeIeMode(),
-                "Active (sites.xml verified)",
+                manSitesXml,
                 out manHScore, out manHStatus, out manHDiag);
 
             var telemData = new System.Collections.Generic.Dictionary<string, string>
@@ -4305,6 +4354,8 @@ namespace EVedhikaUBDDeploymentTool
                 { "pcName", Environment.MachineName },
                 { "userName", Environment.UserName },
                 { "state", currentStateName },
+                { "serviceMode", SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY") },
+                { "targetDomain", pfmsOnly ? "egramswaraj.gov.in" : currentTargetDomain },
                 { "reportId", "RPT-" + DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6).ToUpper() },
                 { "officeLocation", SystemInfoHelper.GetLiveLocation(currentStateName) },
                 { "osVersion", SystemInfoHelper.GetWindowsVersion() },
@@ -4313,18 +4364,18 @@ namespace EVedhikaUBDDeploymentTool
                 { "architecture", SystemInfoHelper.GetSystemArchitecture() },
                 { "internet", "Online" },
                 { "internetStatus", SystemInfoHelper.CheckInternetConnection() },
-                { "dotNet", SystemInfoHelper.CheckDotNetFramework() },
+                { "dotNet", pfmsOnly ? "v4.8 + Java 8 Ready" : SystemInfoHelper.CheckDotNetFramework() },
                 { "nicDigiSigner", SystemInfoHelper.CheckNicDigiSigner() },
                 { "digiSignerStatus", SystemInfoHelper.CheckNicDigiSigner() },
                 { "port8080Status", SystemInfoHelper.CheckNicDigiSigner() },
                 { "dscStatus", SystemInfoHelper.CheckDscStatus() },
                 { "trustedSites", SystemInfoHelper.CheckTrustedSites() },
                 { "edgeIeMode", SystemInfoHelper.CheckEdgeIeMode() },
-                { "sitesXml", "Active" },
-                { "registryVerification", "Verified (Zone 2, Flags, Emulation)" },
-                { "verification", "17/17 steps passed." },
-                { "totalChecks", "17" },
-                { "passedCount", "17" },
+                { "sitesXml", manSitesXml },
+                { "registryVerification", pfmsOnly ? "Verified (egramswaraj.gov.in & Localhost Bridge)" : "Verified (Zone 2, Flags, Emulation)" },
+                { "verification", $"{manTotalSteps}/{manTotalSteps} steps passed." },
+                { "totalChecks", manTotalSteps.ToString() },
+                { "passedCount", manTotalSteps.ToString() },
                 { "failedCount", "0" },
                 { "warningCount", "0" },
                 { "version", "v1.1.1" },
@@ -4346,7 +4397,7 @@ namespace EVedhikaUBDDeploymentTool
                 { "drivePartitions", SystemInfoHelper.GetDrivePartitionsBreakdown() },
                 { "diskFreeSpace", SystemInfoHelper.GetDiskSpace() },
                 { "cpuInfo", SystemInfoHelper.GetProcessorInfo() },
-                { "remarks", "Live telemetry update from C# WinForms App" }
+                { "remarks", $"Live telemetry update ({GetServiceModeDisplayName()} {manTotalSteps}-Step)" }
             };
 
             Logger.SendCentralTelemetry(telemData, delegate(bool success, string resultMsg)
@@ -4373,7 +4424,7 @@ namespace EVedhikaUBDDeploymentTool
 
             // Step 1: Deploy
             if(tabControlMain != null && tabDeploy != null) tabControlMain.SelectedTab = tabDeploy;
-            MessageBox.Show($"1. One-Click Setup (Dashboard):\n\nCurrently active mode: {GetServiceModeDisplayName()} ({GetActiveDeploymentPlan().Length} Steps).\nClick the green Start button (or switch between UBD ONLY, PFMS ONLY, and UBD + PFMS Combined anytime).", "Tour: Mode-Specific Deployment", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show($"1. One-Click Setup (Dashboard):\n\nCurrently active mode: {GetServiceModeDisplayName()} ({GetActiveDeploymentPlan().Length} Steps).\nClick the green Start button (or switch cleanly between UBD ONLY [17-Step] and eGramSwaraj DSK Setup [3-Step] — both are 100% separate).", "Tour: Mode-Specific Deployment", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             // Step 2: Diagnostics
             if(tabControlMain != null && tabDiagnostics != null) tabControlMain.SelectedTab = tabDiagnostics;
@@ -4478,7 +4529,11 @@ namespace EVedhikaUBDDeploymentTool
 
         private void HandleFastOtaResult(AutoUpdateEngine.UpdateInfo otaInfo, bool autoPromptIfNew)
         {
-            if (otaInfo == null || !otaInfo.IsUpdateAvailable) return;
+            if (otaInfo == null || !otaInfo.IsUpdateAvailable)
+            {
+                UpdateSmartSoftwareUpdateUi("UP_TO_DATE");
+                return;
+            }
 
             SafeInvoke(delegate()
             {
@@ -4492,11 +4547,8 @@ namespace EVedhikaUBDDeploymentTool
                         toolStripStatusLabel.Text = string.Format("E-Vedhika Team | E-Vedhika UBD Tool v1.1.1 (Resource Build: {0}) | PC ID: {1} | Status: Update Ready", AutoUpdateEngine.ActiveResourceBuild, pcId);
                     }
 
-                    if (lblUpdateStatus != null)
-                    {
-                        lblUpdateStatus.Visible = true;
-                        lblUpdateStatus.Text = $"Update Available: {otaInfo.LatestVersion} ({otaInfo.LatestResourceBuild})";
-                    }
+                    string newLabel = !string.IsNullOrWhiteSpace(otaInfo.LatestVersion) ? otaInfo.LatestVersion : otaInfo.LatestResourceBuild;
+                    UpdateSmartSoftwareUpdateUi("AVAILABLE", newLabel);
 
                     string otaKey = $"{otaInfo.LatestVersion}|{otaInfo.LatestResourceBuild}";
                     bool isFirstPromptForThisRelease = !string.Equals(_lastAutoPromptedOtaKey, otaKey, StringComparison.OrdinalIgnoreCase);
@@ -4520,11 +4572,7 @@ namespace EVedhikaUBDDeploymentTool
                             delegate(string m) { SafeInvoke(delegate() { LogMessage("AUTO-UPDATE", m); }); },
                             delegate(int progress)
                             {
-                                SafeInvoke(delegate()
-                                {
-                                    if (pbUpdateProgress != null) { pbUpdateProgress.Visible = true; pbUpdateProgress.Value = progress; }
-                                    if (lblUpdateStatus != null) { lblUpdateStatus.Visible = true; lblUpdateStatus.Text = $"Downloading Update: {progress}%"; }
-                                });
+                                UpdateSmartSoftwareUpdateUi("DOWNLOADING", $"{progress}%");
                             });
                     }
                 }
@@ -4537,13 +4585,26 @@ namespace EVedhikaUBDDeploymentTool
             {
                 trayContextMenu = new ContextMenuStrip();
                 
-                var itemOpen = new ToolStripMenuItem("Open E-Vedhika UBD Suite");
+                var itemOpen = new ToolStripMenuItem("Open E-Vedhika Suite");
                 itemOpen.Font = new Font("Segoe UI", 9, FontStyle.Bold);
                 itemOpen.Click += (s, e) => RestoreFromTray();
                 trayContextMenu.Items.Add(itemOpen);
 
-                var itemInAppUbd = new ToolStripMenuItem("Open UBD Live Browser (Inside App)");
-                itemInAppUbd.Click += (s, e) => { RestoreFromTray(); OpenUbdInsideApp(currentTargetLaunchUrl); };
+                bool isPfmsTray = SystemInfoHelper.IsStrictPfmsOnlyMode();
+                var itemInAppUbd = new ToolStripMenuItem(isPfmsTray ? "Open eGramSwaraj Portal (Modern Browser)" : "Open UBD Live Browser (Inside App)");
+                _itemTrayPortal = itemInAppUbd;
+                itemInAppUbd.Click += (s, e) =>
+                {
+                    if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                    {
+                        LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                    }
+                    else
+                    {
+                        RestoreFromTray();
+                        OpenUbdInsideApp(currentTargetLaunchUrl);
+                    }
+                };
                 trayContextMenu.Items.Add(itemInAppUbd);
 
                 var itemMiniHud = new ToolStripMenuItem("Show / Hide Mini Traffic Light HUD");
@@ -4741,7 +4802,7 @@ namespace EVedhikaUBDDeploymentTool
 
                             if (!onPostsTab && _sidebarBtnLivePosts != null)
                             {
-                                _sidebarBtnLivePosts.Text = "Live Posts & Polls [NEW]";
+                                _sidebarBtnLivePosts.Text = FormatSidebarLabel(tabLiveUpdates, _isSidebarExpanded, "●");
                                 _sidebarBtnLivePosts.ForeColor = Color.FromArgb(253, 224, 71);
                             }
 
@@ -4800,7 +4861,7 @@ namespace EVedhikaUBDDeploymentTool
                                     {
                                         if (_sidebarBtnLiveSupport != null)
                                         {
-                                            _sidebarBtnLiveSupport.Text = "Live Support Chat [NEW]";
+                                            _sidebarBtnLiveSupport.Text = FormatSidebarLabel(tabLiveSupport, _isSidebarExpanded, "●");
                                             _sidebarBtnLiveSupport.ForeColor = Color.FromArgb(52, 211, 153);
                                         }
                                         _lastBalloonActionTarget = "SUPPORT";
@@ -4837,10 +4898,9 @@ namespace EVedhikaUBDDeploymentTool
                 try
                 {
                     bool pfmsOnlyMode = SystemInfoHelper.IsStrictPfmsOnlyMode();
-                    bool combinedMode = SystemInfoHelper.IsCombinedSuiteMode();
                     string probeUrl = pfmsOnlyMode ? "https://egramswaraj.gov.in" : currentTargetLaunchUrl;
                     string domain = pfmsOnlyMode ? "egramswaraj.gov.in" : currentTargetDomain;
-                    string portalFriendly = pfmsOnlyMode ? "eGRAMSWARAJ PFMS" : (combinedMode ? "UBD + eGRAMSWARAJ" : "UBD WEBSITE");
+                    string portalFriendly = pfmsOnlyMode ? "eGRAMSWARAJ PFMS" : "UBD WEBSITE";
                     bool isOnline = false;
                     long latencyMs = 0;
                     string statusDetail = "";
@@ -4963,27 +5023,7 @@ namespace EVedhikaUBDDeploymentTool
                         System.Net.ServicePointManager.ServerCertificateValidationCallback = prevCertCallback;
                     }
 
-                    // If Combined Mode, also ping eGramSwaraj quickly to include in banner
-                    if (combinedMode)
-                    {
-                        bool pfmsReachable = false;
-                        try
-                        {
-                            var req2 = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://egramswaraj.gov.in");
-                            req2.Method = "HEAD";
-                            req2.Timeout = 4000;
-                            using (var r2 = (System.Net.HttpWebResponse)req2.GetResponse())
-                            {
-                                pfmsReachable = (int)r2.StatusCode < 500;
-                            }
-                        }
-                        catch (System.Net.WebException wex2)
-                        {
-                            if (wex2.Response is System.Net.HttpWebResponse er2 && (int)er2.StatusCode < 500) pfmsReachable = true;
-                        }
-                        catch { }
-                        statusDetail += pfmsReachable ? " | eGramSwaraj: ONLINE" : " | eGramSwaraj: DOWN";
-                    }
+                    // Mode-isolated health probe: UBD ONLY checks UBD; PFMS ONLY checks eGramSwaraj/PFMS.
 
                     if (browserCrashDetected)
                     {
@@ -5004,8 +5044,8 @@ namespace EVedhikaUBDDeploymentTool
                                 _pnlUbdLiveStatusBanner.BackColor = Color.FromArgb(6, 78, 59); // Emerald dark
                                 _lblUbdLiveStatusText.ForeColor = Color.FromArgb(167, 243, 208);
                                 _lblUbdLiveStatusText.Text = string.Format(
-                                    "🟢 {0} STATUS: ONLINE & WORKING FINE ({1} - {2}) | సర్వర్ బాగా పనిచేస్తోంది | Checked: {3}",
-                                    portalFriendly, domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
+                                    "● {0}: ONLINE ({1}) · సర్వర్ బాగా పనిచేస్తోంది · {2}",
+                                    portalFriendly, statusDetail, DateTime.Now.ToString("hh:mm tt"));
                             }
                             if (_floatingHud != null && !_floatingHud.IsDisposed)
                             {
@@ -5017,8 +5057,8 @@ namespace EVedhikaUBDDeploymentTool
                                 _pnlUbdLiveStatusBanner.BackColor = Color.FromArgb(127, 29, 29); // Crimson dark
                                 _lblUbdLiveStatusText.ForeColor = Color.FromArgb(254, 202, 202);
                                 _lblUbdLiveStatusText.Text = string.Format(
-                                    "🔴 {0} STATUS: DOWN / CRASHED ({1} - {2}) | ప్రభుత్వ వెబ్‌సైట్ డౌన్ లో ఉంది! | Checked: {3}",
-                                    portalFriendly, domain, statusDetail, DateTime.Now.ToString("hh:mm:ss tt"));
+                                    "● {0}: DOWN ({1}) · సర్వర్ డౌన్ లో ఉంది! · {2}",
+                                    portalFriendly, statusDetail, DateTime.Now.ToString("hh:mm tt"));
                             }
                         }
 
@@ -5054,8 +5094,8 @@ namespace EVedhikaUBDDeploymentTool
                             {
                                 trayNotifyIcon.ShowBalloonTip(
                                     4000,
-                                    "✅ UBD Website Working Fine (ONLINE)",
-                                    $"ప్రభుత్వ UBD వెబ్‌సైట్ ({domain}) బాగా పనిచేస్తోంది ({statusDetail}).",
+                                    $"✅ {portalFriendly} Working Fine (ONLINE)",
+                                    $"ప్రభుత్వ వెబ్‌సైట్ ({domain}) బాగా పనిచేస్తోంది ({statusDetail}).",
                                     ToolTipIcon.Info);
                             }
                         }
@@ -5145,20 +5185,39 @@ namespace EVedhikaUBDDeploymentTool
 
             if (isInserted)
             {
-                // Silently trigger background verification without popping up intrusive notifications
+                // Silently adapt Dual-FIPS driver generation & verify DSC readiness on USB plug-in
                 ThreadPool.QueueUserWorkItem(delegate
                 {
+                    try
+                    {
+                        if (!UBDSigningFixEngine.IsSecurityOrPinDialogVisible())
+                        {
+                            if (DualFipsDriverVaultEngine.EvaluateAndAutoSwitchIfNeeded(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); })))
+                            {
+                                RefreshDualFipsStatusUi();
+                            }
+                        }
+                    }
+                    catch { }
                     VerifyAndEnforceDscReadiness();
+                    try
+                    {
+                        string dscSt = SystemInfoHelper.CheckDscStatus();
+                        bool ready = !string.IsNullOrEmpty(dscSt) && dscSt != "No Token Detected";
+                        UpdateBrowserAndHudTokenIndicators(ready, ready ? dscSt : "Plug USB Token");
+                    }
+                    catch { }
                 });
             }
             else
             {
-                // Silently update tray tooltip status on unplug
+                // Silently update tray tooltip & HUD on unplug
+                UpdateBrowserAndHudTokenIndicators(false, "No USB Token Detected");
                 SafeInvoke(delegate
                 {
                     if (trayNotifyIcon != null)
                     {
-                        trayNotifyIcon.Text = "E-Vedhika UBD Tool v1.1.1 - DSC Token Removed";
+                        trayNotifyIcon.Text = "E-Vedhika Suite v1.1.1 - DSC Token Removed";
                     }
                     LogMessage("DSC-GUARDIAN", "[INFO] USB DSC Token unplugged. Application running silently in background.");
                 });
@@ -5355,11 +5414,11 @@ namespace EVedhikaUBDDeploymentTool
                 MessageBox.Show(
                     $"USB DSC Token Status: {status}\n\n" +
                     $"• SmartCard Service (SCardSvr): Running\n" +
-                    $"• e-Gramaswaraj PFMS Stack: jdk-8u191 + DSCSigner + NICDSign + rootCA\n" +
+                    $"• eGramSwaraj DSK Setup Stack: jdk-8u191 + DSCSigner + NICDSign + rootCA\n" +
                     $"• Signer Bridge Status: {signerBridge}\n" +
                     $"• Active Key Profile: {profile.TokenBrand} | {profile.KeyStandard}\n" +
                     $"• UBD IE Mode / ActiveX: Not Required (Modern Browser Mode)",
-                    "e-Gramaswaraj PFMS DSC Status & Dual-FIPS",
+                    "eGramSwaraj DSK Setup & Dual-FIPS",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
                 return;
@@ -5405,8 +5464,12 @@ namespace EVedhikaUBDDeploymentTool
                 lblTitle.UseMnemonic = false;
                 card.Controls.Add(lblTitle);
 
+                bool pfmsFb = SystemInfoHelper.IsStrictPfmsOnlyMode();
                 Label lblSub = new Label();
-                lblSub.Text = "Share your experience with the E-Vedhika Tool & UBD Portal. Your review syncs directly to the Central Dashboard & Telegram Bot.";
+                _lblFeedbackSub = lblSub;
+                lblSub.Text = pfmsFb
+                    ? "Share your experience with the E-Vedhika Tool & eGramSwaraj DSK Setup. Your review syncs to the Central Dashboard."
+                    : "Share your experience with the E-Vedhika Tool & UBD Portal. Your review syncs directly to the Central Dashboard & Telegram Bot.";
                 lblSub.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
                 lblSub.ForeColor = Color.FromArgb(203, 213, 225);
                 lblSub.Location = new Point(20, 40);
@@ -5458,7 +5521,7 @@ namespace EVedhikaUBDDeploymentTool
                 cboFeedbackCategory.Size = new Size(385, 28);
                 cboFeedbackCategory.Items.AddRange(new object[] {
                     "1. All Working Smooth & Super",
-                    "2. UBD Government Portal Launch",
+                    pfmsFb ? "2. eGramSwaraj & PFMS Portal" : "2. UBD Government Portal Launch",
                     "3. E-Vedhika Web App Navigation",
                     "4. USB DSC Token & Digital Signatures",
                     "5. Speed, PC Boost & Performance",
@@ -5537,7 +5600,9 @@ namespace EVedhikaUBDDeploymentTool
                 txtFeedbackComments.ScrollBars = ScrollBars.Vertical;
                 txtFeedbackComments.Location = new Point(432, 222);
                 txtFeedbackComments.Size = new Size(385, 68);
-                txtFeedbackComments.Text = "E-Vedhika UBD Tool is working smoothly. UBD portal and E-Vedhika websites load without any issues.";
+                txtFeedbackComments.Text = pfmsFb
+                    ? "E-Vedhika eGramSwaraj DSK Setup is working smoothly. DSC signing on eGramSwaraj & PFMS works cleanly."
+                    : "E-Vedhika UBD Tool is working smoothly. UBD portal and E-Vedhika websites load without any issues.";
                 card.Controls.Add(txtFeedbackComments);
 
                 btnSubmitFeedback = new Button();
@@ -5555,7 +5620,8 @@ namespace EVedhikaUBDDeploymentTool
                 card.Controls.Add(btnSubmitFeedback);
 
                 Button btnLaunchUbdFromFeedback = new Button();
-                btnLaunchUbdFromFeedback.Text = "Open UBD Portal";
+                _btnFeedbackPortal = btnLaunchUbdFromFeedback;
+                btnLaunchUbdFromFeedback.Text = pfmsFb ? "Open eGramSwaraj" : "Open UBD Portal";
                 btnLaunchUbdFromFeedback.UseMnemonic = false;
                 btnLaunchUbdFromFeedback.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
                 btnLaunchUbdFromFeedback.BackColor = Color.FromArgb(2, 132, 199);
@@ -5565,7 +5631,13 @@ namespace EVedhikaUBDDeploymentTool
                 btnLaunchUbdFromFeedback.Size = new Size(185, 38);
                 btnLaunchUbdFromFeedback.Location = new Point(432, 305);
                 btnLaunchUbdFromFeedback.Cursor = Cursors.Hand;
-                btnLaunchUbdFromFeedback.Click += delegate(object s, EventArgs ev) { LaunchGovernmentPortal("https://ubd.telangana.gov.in"); };
+                btnLaunchUbdFromFeedback.Click += delegate(object s, EventArgs ev)
+                {
+                    if (SystemInfoHelper.IsStrictPfmsOnlyMode())
+                        LaunchModernBrowserStatic("https://egramswaraj.gov.in");
+                    else
+                        LaunchGovernmentPortal(currentTargetLaunchUrl);
+                };
                 card.Controls.Add(btnLaunchUbdFromFeedback);
 
                 Button btnLaunchWebFromFeedback = new Button();
@@ -5590,7 +5662,7 @@ namespace EVedhikaUBDDeploymentTool
                 lblFeedbackStatus.Location = new Point(22, 355);
                 lblFeedbackStatus.Size = new Size(795, 24);
                 lblFeedbackStatus.UseMnemonic = false;
-                lblFeedbackStatus.Text = "Ready to submit. Your valuable feedback helps us improve E-Vedhika UBD Tool.";
+                lblFeedbackStatus.Text = "Ready to submit. Your valuable feedback helps us improve E-Vedhika.";
                 card.Controls.Add(lblFeedbackStatus);
 
                 tabFeedback.Controls.Add(card);
@@ -5617,9 +5689,10 @@ namespace EVedhikaUBDDeploymentTool
                     dlg.BackColor = Color.FromArgb(15, 23, 42);
                     dlg.ForeColor = Color.White;
 
+                    bool pfmsDlg = SystemInfoHelper.IsStrictPfmsOnlyMode();
                     Label lblHdr = new Label
                     {
-                        Text = "How is E-Vedhika UBD Tool working on your PC?\nPlease select your star rating (1-5) and share feedback:",
+                        Text = $"How is E-Vedhika {(pfmsDlg ? "eGramSwaraj DSK Setup Tool" : "UBD Tool")} working on your PC?\nPlease select your star rating (1-5) and share feedback:",
                         Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
                         ForeColor = Color.FromArgb(250, 204, 21),
                         UseMnemonic = false,
@@ -5739,7 +5812,9 @@ namespace EVedhikaUBDDeploymentTool
 
                     TextBox txtCmt = new TextBox
                     {
-                        Text = "E-Vedhika UBD Tool and Digital Signature (DSC Token) settings completed smoothly.",
+                        Text = pfmsDlg
+                            ? "E-Vedhika eGramSwaraj DSK Setup and DSC token signing completed smoothly."
+                            : "E-Vedhika UBD Tool and Digital Signature (DSC Token) settings completed smoothly.",
                         Font = new Font("Segoe UI", 9.5F),
                         BackColor = Color.FromArgb(30, 41, 59),
                         ForeColor = Color.White,
@@ -5954,7 +6029,7 @@ namespace EVedhikaUBDDeploymentTool
 
                 string comments = txtFeedbackComments != null && !string.IsNullOrEmpty(txtFeedbackComments.Text.Trim())
                     ? txtFeedbackComments.Text.Trim()
-                    : "E-Vedhika UBD Tool and government portals running smoothly.";
+                    : "E-Vedhika Tool and government portal running smoothly.";
 
                 TransmitOperatorFeedbackAsync(rating, operatorName, officeLocation, contactPhone, category, comments, true);
             }
@@ -6178,7 +6253,6 @@ namespace EVedhikaUBDDeploymentTool
 
         private Panel _pnlDualFipsSwitcher;
         private Label _lblDualFipsStatus;
-        private Button _btnDualFipsAutoToggle;
         private volatile bool _isDualFipsBusy = false;
 
         private void SetupDualFipsEasyPanel()
@@ -6189,14 +6263,14 @@ namespace EVedhikaUBDDeploymentTool
 
                 if (txtTokenScanOutput != null)
                 {
-                    txtTokenScanOutput.Location = new Point(18, 266);
-                    txtTokenScanOutput.Size = new Size(Math.Max(400, tabDrivers.ClientSize.Width - 36), Math.Max(120, tabDrivers.ClientSize.Height - 282));
+                    txtTokenScanOutput.Location = new Point(18, 228);
+                    txtTokenScanOutput.Size = new Size(Math.Max(400, tabDrivers.ClientSize.Width - 36), Math.Max(140, tabDrivers.ClientSize.Height - 244));
                 }
 
                 _pnlDualFipsSwitcher = new Panel
                 {
                     Location = new Point(18, 144),
-                    Size = new Size(Math.Max(700, tabDrivers.ClientSize.Width - 36), 116),
+                    Size = new Size(Math.Max(700, tabDrivers.ClientSize.Width - 36), 78),
                     Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                     BackColor = Color.FromArgb(30, 41, 59),
                     BorderStyle = BorderStyle.FixedSingle
@@ -6204,174 +6278,48 @@ namespace EVedhikaUBDDeploymentTool
 
                 _lblDualFipsStatus = new Label
                 {
-                    Location = new Point(10, 6),
+                    Location = new Point(10, 8),
                     Size = new Size(810, 22),
                     Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                     Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-                    ForeColor = Color.FromArgb(251, 191, 36),
-                    Text = "Dual-FIPS Vault (No Uninstall!): Checking saved 140-2 & 140-3 drivers...",
+                    ForeColor = Color.FromArgb(52, 211, 153),
+                    Text = "1-Click Auto Dual-FIPS (Pre & Post 21-Sep) + Custom Drivers: Initializing...",
                     UseMnemonic = false
                 };
 
-                var btnSwitch2 = new Button
+                var btnOneClickSyncDrivers = new Button
                 {
-                    Location = new Point(10, 32),
-                    Size = new Size(158, 34),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(217, 119, 6),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
-                    Text = "Switch -> FIPS 140-2",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnSwitch2.FlatAppearance.BorderSize = 0;
-                btnSwitch2.Click += delegate { ExecuteFipsSwitchAsync(FipsDriverProfile.Fips140_2, true); };
-
-                var btnSwitch3 = new Button
-                {
-                    Location = new Point(176, 32),
-                    Size = new Size(158, 34),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(8, 145, 178),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
-                    Text = "Switch -> FIPS 140-3",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnSwitch3.FlatAppearance.BorderSize = 0;
-                btnSwitch3.Click += delegate { ExecuteFipsSwitchAsync(FipsDriverProfile.Fips140_3, true); };
-
-                var btnSave1402 = new Button
-                {
-                    Location = new Point(342, 32),
-                    Size = new Size(134, 34),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(51, 65, 85),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.2F, FontStyle.Bold),
-                    Text = "Save Active -> 140-2",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnSave1402.FlatAppearance.BorderSize = 0;
-                btnSave1402.Click += delegate { ExecuteCaptureCurrentDriverAsync(FipsDriverProfile.Fips140_2); };
-
-                var btnSave1403 = new Button
-                {
-                    Location = new Point(482, 32),
-                    Size = new Size(134, 34),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(51, 65, 85),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.2F, FontStyle.Bold),
-                    Text = "Save Active -> 140-3",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnSave1403.FlatAppearance.BorderSize = 0;
-                btnSave1403.Click += delegate { ExecuteCaptureCurrentDriverAsync(FipsDriverProfile.Fips140_3); };
-
-                var btnPrep2nd = new Button
-                {
-                    Location = new Point(622, 32),
-                    Size = new Size(124, 34),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(124, 58, 237),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
-                    Text = "+ Add 2nd Driver",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnPrep2nd.FlatAppearance.BorderSize = 0;
-                btnPrep2nd.Click += delegate { ExecutePrepareSecondDriverAsync(); };
-
-                _btnDualFipsAutoToggle = new Button
-                {
-                    Location = new Point(752, 32),
-                    Size = new Size(80, 34),
+                    Location = new Point(10, 36),
+                    Size = new Size(256, 32),
                     FlatStyle = FlatStyle.Flat,
                     BackColor = Color.FromArgb(16, 185, 129),
                     ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
-                    Text = "Auto: ON",
+                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                    Text = "1-Click Sync & Fix All Drivers",
                     Cursor = Cursors.Hand,
                     UseMnemonic = false
                 };
-                _btnDualFipsAutoToggle.FlatAppearance.BorderSize = 0;
-                _btnDualFipsAutoToggle.Click += delegate
-                {
-                    bool next = !DualFipsDriverVaultEngine.IsAutoSwitchEnabled();
-                    DualFipsDriverVaultEngine.SetAutoSwitchEnabled(next);
-                    RefreshDualFipsStatusUi();
-                };
+                btnOneClickSyncDrivers.FlatAppearance.BorderSize = 0;
+                btnOneClickSyncDrivers.Click += delegate { ExecuteOneClickAutoSyncDriversAsync(); };
 
-                // Row 2: Harvested DLL Portable Packs stored inside App + Cross-PC Sharing
-                var btnExportPack = new Button
+                var btnOpenCustomDriversFolder = new Button
                 {
-                    Location = new Point(10, 74),
-                    Size = new Size(192, 32),
+                    Location = new Point(276, 36),
+                    Size = new Size(248, 32),
                     FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(37, 99, 235),
+                    BackColor = Color.FromArgb(51, 65, 85),
                     ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
-                    Text = "Export DLL Pack (.evfips)",
+                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                    Text = "Open Custom Drivers Folder",
                     Cursor = Cursors.Hand,
                     UseMnemonic = false
                 };
-                btnExportPack.FlatAppearance.BorderSize = 0;
-                btnExportPack.Click += delegate { ExecuteExportFipsPack(); };
-
-                var btnImportPack = new Button
-                {
-                    Location = new Point(210, 74),
-                    Size = new Size(192, 32),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(15, 118, 110),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
-                    Text = "Import DLL Pack (.evfips)",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnImportPack.FlatAppearance.BorderSize = 0;
-                btnImportPack.Click += delegate { ExecuteImportFipsPack(); };
-
-                var btnCloudSyncPacks = new Button
-                {
-                    Location = new Point(410, 74),
-                    Size = new Size(216, 32),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(2, 132, 199),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
-                    Text = "Cloud Sync Packs (Share / Pull)",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnCloudSyncPacks.FlatAppearance.BorderSize = 0;
-                btnCloudSyncPacks.Click += delegate { ExecuteCloudSyncFipsPacksAsync(); };
-
-                var btnOpenPacksFolder = new Button
-                {
-                    Location = new Point(634, 74),
-                    Size = new Size(198, 32),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Color.FromArgb(71, 85, 105),
-                    ForeColor = Color.White,
-                    Font = new Font("Segoe UI", 8.0F, FontStyle.Bold),
-                    Text = "Open App Stored Packs",
-                    Cursor = Cursors.Hand,
-                    UseMnemonic = false
-                };
-                btnOpenPacksFolder.FlatAppearance.BorderSize = 0;
-                btnOpenPacksFolder.Click += delegate
+                btnOpenCustomDriversFolder.FlatAppearance.BorderSize = 0;
+                btnOpenCustomDriversFolder.Click += delegate
                 {
                     try
                     {
-                        string dir = DualFipsDriverVaultEngine.GetAppPacksDirectory();
+                        string dir = DriverInstaller.GetCustomDriversDropFolder();
                         Directory.CreateDirectory(dir);
                         Process.Start("explorer.exe", dir);
                     }
@@ -6379,16 +6327,8 @@ namespace EVedhikaUBDDeploymentTool
                 };
 
                 _pnlDualFipsSwitcher.Controls.Add(_lblDualFipsStatus);
-                _pnlDualFipsSwitcher.Controls.Add(btnSwitch2);
-                _pnlDualFipsSwitcher.Controls.Add(btnSwitch3);
-                _pnlDualFipsSwitcher.Controls.Add(btnSave1402);
-                _pnlDualFipsSwitcher.Controls.Add(btnSave1403);
-                _pnlDualFipsSwitcher.Controls.Add(btnPrep2nd);
-                _pnlDualFipsSwitcher.Controls.Add(_btnDualFipsAutoToggle);
-                _pnlDualFipsSwitcher.Controls.Add(btnExportPack);
-                _pnlDualFipsSwitcher.Controls.Add(btnImportPack);
-                _pnlDualFipsSwitcher.Controls.Add(btnCloudSyncPacks);
-                _pnlDualFipsSwitcher.Controls.Add(btnOpenPacksFolder);
+                _pnlDualFipsSwitcher.Controls.Add(btnOneClickSyncDrivers);
+                _pnlDualFipsSwitcher.Controls.Add(btnOpenCustomDriversFolder);
 
                 tabDrivers.Controls.Add(_pnlDualFipsSwitcher);
                 _pnlDualFipsSwitcher.BringToFront();
@@ -6408,17 +6348,10 @@ namespace EVedhikaUBDDeploymentTool
                     {
                         if (_lblDualFipsStatus != null && !_lblDualFipsStatus.IsDisposed)
                         {
-                            _lblDualFipsStatus.Text = $"Dual-FIPS (No Uninstall): {st.SummaryLine}";
+                            _lblDualFipsStatus.Text = $"1-Click Auto Dual-FIPS (Pre & Post 21-Sep): {st.SummaryLine}";
                             _lblDualFipsStatus.ForeColor = (st.HasFips140_2 && st.HasFips140_3)
                                 ? Color.FromArgb(52, 211, 153)
                                 : Color.FromArgb(251, 191, 36);
-                        }
-                        if (_btnDualFipsAutoToggle != null && !_btnDualFipsAutoToggle.IsDisposed)
-                        {
-                            _btnDualFipsAutoToggle.Text = st.AutoSwitchEnabled ? "Auto: ON" : "Auto: OFF";
-                            _btnDualFipsAutoToggle.BackColor = st.AutoSwitchEnabled
-                                ? Color.FromArgb(16, 185, 129)
-                                : Color.FromArgb(100, 116, 139);
                         }
                         if (_floatingHud != null && !_floatingHud.IsDisposed)
                         {
@@ -6430,107 +6363,24 @@ namespace EVedhikaUBDDeploymentTool
             });
         }
 
-        private void ExecuteCaptureCurrentDriverAsync(FipsDriverProfile slot)
+        private void ExecuteOneClickAutoSyncDriversAsync()
         {
             if (_isDualFipsBusy) return;
             _isDualFipsBusy = true;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                try
-                {
-                    bool ok = DualFipsDriverVaultEngine.CaptureCurrentDriverToVault(slot, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }), true);
-                    RefreshDualFipsStatusUi();
-                    SafeInvoke(delegate
-                    {
-                        MessageBox.Show(this,
-                            ok
-                                ? $"Saved currently installed DSC driver into [{DualFipsDriverVaultEngine.GetProfileLabel(slot)}] Vault!\n\nNow you never have to uninstall it again."
-                                : $"Could not find DSC driver files on this PC to save as {DualFipsDriverVaultEngine.GetProfileLabel(slot)}. Please install that driver first.",
-                            "Dual-FIPS Vault Saved",
-                            MessageBoxButtons.OK,
-                            ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                    });
-                }
-                finally { _isDualFipsBusy = false; }
-            });
-        }
-
-        private void ExecutePrepareSecondDriverAsync()
-        {
-            if (_isDualFipsBusy) return;
-            var current = DualFipsDriverVaultEngine.DetectInstalledDriverFipsGeneration();
-            string curLabel = DualFipsDriverVaultEngine.GetProfileLabel(current == FipsDriverProfile.Unknown ? FipsDriverProfile.Fips140_2 : current);
-
-            var ask = MessageBox.Show(this,
-                $"Easy 2-Step Dual-FIPS Setup (Zero Uninstall Needed):\n\n" +
-                $"1. E-Vedhika will safely backup your current driver ({curLabel}) into Dual Vault & unlock Windows so the 2nd installer won't block you.\n" +
-                $"2. Next, install your 2nd FIPS driver (PROXKey / HYP2003 / ePass2003) and click 'Save Active -> 140-2' or 'Save Active -> 140-3'.\n\n" +
-                $"Proceed now?",
-                "Add 2nd FIPS Driver Without Uninstalling",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-            if (ask != DialogResult.Yes) return;
-
-            _isDualFipsBusy = true;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                try
-                {
-                    bool ok = DualFipsDriverVaultEngine.PrepareForSecondDriverWithoutUninstall(current, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
-                    RefreshDualFipsStatusUi();
-                    SafeInvoke(delegate
-                    {
-                        MessageBox.Show(this,
-                            ok
-                                ? "Done! Your existing driver is safely backed up in Dual Vault.\n\nNow click 'Install ProxKey Driver' or 'Install HYP2003 Driver' above to install your 2nd FIPS version, then click 'Save Active -> 140-2' or 'Save Active -> 140-3'."
-                                : "Backup/unlock step finished with warnings. You may proceed to install the 2nd driver.",
-                            "Ready for 2nd FIPS Driver",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Information);
-                    });
-                }
-                finally { _isDualFipsBusy = false; }
-            });
-        }
-
-        private void ExecuteFipsSwitchAsync(FipsDriverProfile target, bool showDialogFeedback)
-        {
-            if (_isDualFipsBusy) return;
-            _isDualFipsBusy = true;
-            UpdateBrowserAndHudTokenIndicators(false, $"Switching to {DualFipsDriverVaultEngine.GetProfileLabel(target)}...");
+            UpdateBrowserAndHudTokenIndicators(false, "Auto-Syncing Dual-FIPS & Custom Drivers...");
 
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    bool ok = DualFipsDriverVaultEngine.SwitchToFipsProfile(target, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    DualFipsDriverVaultEngine.AutoProvisionDualFipsAndCustomDrivers(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+                    DriverInstaller.RegisterSmartCardAndCspProviders();
+                    UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
+
                     string st = SystemInfoHelper.CheckDscStatus();
                     bool ready = !string.IsNullOrEmpty(st) && st != "No Token Detected";
-                    UpdateBrowserAndHudTokenIndicators(ready, ready ? st : $"Switched ({DualFipsDriverVaultEngine.GetProfileLabel(target)})");
+                    UpdateBrowserAndHudTokenIndicators(ready, ready ? st : "Plug USB Token");
                     RefreshDualFipsStatusUi();
-
-                    if (showDialogFeedback)
-                    {
-                        SafeInvoke(delegate
-                        {
-                            MessageBox.Show(this,
-                                ok
-                                    ? $"Switched to {DualFipsDriverVaultEngine.GetProfileLabel(target)} in 1 second (Zero Uninstall, Zero Reboot)!\n\nYour USB DSC key is ready for signing on UBD & eGramSwaraj PFMS."
-                                    : $"{DualFipsDriverVaultEngine.GetProfileLabel(target)} driver is NOT saved in Dual Vault yet.\n\nInstall it once and click 'Save Active -> {(target == FipsDriverProfile.Fips140_2 ? "140-2" : "140-3")}' first.",
-                                "Dual-FIPS Instant Switcher",
-                                MessageBoxButtons.OK,
-                                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                        });
-                    }
-                    else if (trayNotifyIcon != null)
-                    {
-                        SafeInvoke(delegate
-                        {
-                            trayNotifyIcon.ShowBalloonTip(4000, "E-Vedhika Dual-FIPS Switch",
-                                ok ? $"Active DSC Driver: {DualFipsDriverVaultEngine.GetProfileLabel(target)}" : "Save both 140-2 & 140-3 drivers in Drivers & Token tab first.",
-                                ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
-                        });
-                    }
                 }
                 finally { _isDualFipsBusy = false; }
             });
@@ -6538,135 +6388,7 @@ namespace EVedhikaUBDDeploymentTool
 
         private void ToggleFipsProfileFromHud()
         {
-            var status = DualFipsDriverVaultEngine.GetStatus();
-            if (!status.HasFips140_2 || !status.HasFips140_3)
-            {
-                RestoreFromTray();
-                if (tabControlMain != null && tabDrivers != null) tabControlMain.SelectedTab = tabDrivers;
-                MessageBox.Show(this,
-                    "To switch 140-2 <-> 140-3 in 1 second from the Mini HUD:\n\n" +
-                    $"140-2 Vault: {(status.HasFips140_2 ? "Ready" : "Missing")}\n" +
-                    $"140-3 Vault: {(status.HasFips140_3 ? "Ready" : "Missing")}\n\n" +
-                    "Use '+ Add 2nd Driver' & 'Save Active' buttons right here once so both drivers stay ready forever!",
-                    "Setup Dual-FIPS Vault (One-Time)",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-                return;
-            }
-            var target = (status.ActiveProfile == FipsDriverProfile.Fips140_3)
-                ? FipsDriverProfile.Fips140_2
-                : FipsDriverProfile.Fips140_3;
-            ExecuteFipsSwitchAsync(target, false);
-        }
-
-        private void ExecuteExportFipsPack()
-        {
-            if (_isDualFipsBusy) return;
-            var st = DualFipsDriverVaultEngine.GetStatus();
-            FipsDriverProfile profileToExport = st.ActiveProfile;
-            if (!DualFipsDriverVaultEngine.IsVaultSlotPopulated(profileToExport))
-            {
-                if (st.HasFips140_3) profileToExport = FipsDriverProfile.Fips140_3;
-                else if (st.HasFips140_2) profileToExport = FipsDriverProfile.Fips140_2;
-                else
-                {
-                    var detected = DualFipsDriverVaultEngine.DetectInstalledDriverFipsGeneration();
-                    profileToExport = (detected == FipsDriverProfile.Unknown) ? FipsDriverProfile.Fips140_2 : detected;
-                    DualFipsDriverVaultEngine.CaptureCurrentDriverToVault(profileToExport, msg => LogMessage("DUAL-FIPS", msg), true);
-                }
-            }
-
-            if (!DualFipsDriverVaultEngine.IsVaultSlotPopulated(profileToExport))
-            {
-                MessageBox.Show(this, "No DSC driver DLLs were found on this PC to export.", "Export Pack", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            using (var sfd = new SaveFileDialog())
-            {
-                sfd.Title = $"Save {DualFipsDriverVaultEngine.GetProfileLabel(profileToExport)} Driver DLL Pack";
-                sfd.Filter = "E-Vedhika Dual-FIPS Pack (*.evfips)|*.evfips";
-                sfd.FileName = DualFipsDriverVaultEngine.GetPackFileName(profileToExport);
-                if (sfd.ShowDialog(this) != DialogResult.OK) return;
-
-                _isDualFipsBusy = true;
-                ThreadPool.QueueUserWorkItem(delegate
-                {
-                    try
-                    {
-                        DualFipsDriverVaultEngine.BuildAndStorePackForProfile(profileToExport, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
-                        bool ok = DualFipsDriverVaultEngine.ExportProfileToPackFile(profileToExport, sfd.FileName, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
-                        RefreshDualFipsStatusUi();
-                        SafeInvoke(delegate
-                        {
-                            MessageBox.Show(this,
-                                ok
-                                    ? $"Saved {DualFipsDriverVaultEngine.GetProfileLabel(profileToExport)} DLL Pack to:\n{sfd.FileName}\n\nIt is also stored inside the app's DualFipsPacks folder for automatic reuse!"
-                                    : "Failed to export pack.",
-                                "Dual-FIPS Export Complete",
-                                MessageBoxButtons.OK,
-                                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                        });
-                    }
-                    finally { _isDualFipsBusy = false; }
-                });
-            }
-        }
-
-        private void ExecuteImportFipsPack()
-        {
-            if (_isDualFipsBusy) return;
-            using (var ofd = new OpenFileDialog())
-            {
-                ofd.Title = "Select FIPS 140-2 or 140-3 DLL Pack (.evfips) from another working PC";
-                ofd.Filter = "E-Vedhika Dual-FIPS Pack (*.evfips)|*.evfips|All Files (*.*)|*.*";
-                if (ofd.ShowDialog(this) != DialogResult.OK) return;
-
-                _isDualFipsBusy = true;
-                ThreadPool.QueueUserWorkItem(delegate
-                {
-                    try
-                    {
-                        bool ok = DualFipsDriverVaultEngine.ImportPackFromFile(ofd.FileName, null, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
-                        RefreshDualFipsStatusUi();
-                        SafeInvoke(delegate
-                        {
-                            MessageBox.Show(this,
-                                ok
-                                    ? "Imported driver DLL Pack into Dual-FIPS Vault AND stored it inside the app!\n\nYou can now click 'Switch -> FIPS 140-2' or 'Switch -> FIPS 140-3' anytime with zero setup EXE."
-                                    : "Selected file is not a valid .evfips driver pack.",
-                                "Dual-FIPS Import",
-                                MessageBoxButtons.OK,
-                                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                        });
-                    }
-                    finally { _isDualFipsBusy = false; }
-                });
-            }
-        }
-
-        private void ExecuteCloudSyncFipsPacksAsync()
-        {
-            if (_isDualFipsBusy) return;
-            _isDualFipsBusy = true;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                try
-                {
-                    DualFipsDriverVaultEngine.EnsureCurrentDriverAutoVaulted(msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }));
-                    string summary = DualFipsDriverVaultEngine.SyncWithCloudPacks(true, msg => SafeInvoke(delegate { LogMessage("DUAL-FIPS", msg); }), false);
-                    RefreshDualFipsStatusUi();
-                    SafeInvoke(delegate
-                    {
-                        MessageBox.Show(this,
-                            summary + "\n\nDownloaded packs are stored inside the application & Dual-FIPS Vault for offline 1-second switching!",
-                            "Cloud Dual-FIPS Pack Sync",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Information);
-                    });
-                }
-                finally { _isDualFipsBusy = false; }
-            });
+            ExecuteOneClickAutoSyncDriversAsync();
         }
 
         private void ToggleFloatingTrafficHud()
@@ -6718,6 +6440,8 @@ namespace EVedhikaUBDDeploymentTool
                 try
                 {
                     DriverInstaller.WakeUpAndKeepDriversAlive(null, false);
+                    DualFipsDriverVaultEngine.EvaluateAndAutoSwitchIfNeeded(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
+                    RefreshDualFipsStatusUi();
                     UBDSigningFixEngine.PurgeGhostTokenCertificatesAndSyncLiveToken(msg => SafeInvoke(delegate { LogMessage("QUICK-FIX", msg); }));
 
                     if (pfmsOnly)

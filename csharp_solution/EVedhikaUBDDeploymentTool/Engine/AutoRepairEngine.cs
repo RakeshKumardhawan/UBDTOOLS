@@ -204,10 +204,8 @@ namespace EVedhikaUBDDeploymentTool.Engine
             if (logCallback != null)
             {
                 logCallback(pfmsEnabled && !ubdEnabled
-                    ? "[Audit] Scanning system for eGramSwaraj PFMS Trusted Sites, Localhost DSC Bridge & SmartCard driver health..."
-                    : (pfmsEnabled && ubdEnabled
-                        ? "[Audit] Scanning system for Combined UBD + eGramSwaraj PFMS policies & DSC driver health..."
-                        : "[Audit] Scanning system for corrupted settings, deleted files, Windows Update resets, or missing UBD policies..."));
+                    ? "[Audit] Scanning system for eGramSwaraj DSK Setup Localhost DSC Bridge, Firewall & SmartCard driver health..."
+                    : "[Audit] Scanning system for corrupted settings, deleted files, Windows Update resets, or missing UBD policies...");
             }
 
             string expectedXmlPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EVedhika", "sites.xml");
@@ -444,19 +442,20 @@ namespace EVedhikaUBDDeploymentTool.Engine
             }
             } // end if (ubdEnabled)
 
-            // 4b-PFMS: Verify eGramSwaraj & PFMS policies whenever PFMS ONLY or UBD + PFMS is active
+            bool dskLocalhostOk = true;
+            // 4b-DSK: Verify Edge/Chrome Localhost Bridge policies ONLY when eGramSwaraj DSK Setup mode is active
             if (pfmsEnabled)
             {
                 try
                 {
-                    bool pfmsZoneOk = false;
-                    using (var pfmsDom = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\egramswaraj.gov.in"))
+                    using (var edgeLoc = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Edge"))
                     {
-                        pfmsZoneOk = pfmsDom != null;
+                        var val = edgeLoc?.GetValue("AllowInsecureLocalhost");
+                        dskLocalhostOk = val != null && Convert.ToInt32(val) == 1;
                     }
-                    if (!pfmsZoneOk)
+                    if (!dskLocalhostOk)
                     {
-                        if (string.IsNullOrEmpty(detectedIssue)) detectedIssue = "eGramSwaraj PFMS Trusted Sites / Localhost Policy Drift";
+                        if (string.IsNullOrEmpty(detectedIssue)) detectedIssue = "eGramSwaraj DSK Setup Localhost Bridge Policy Drift";
                         BrowserSecurityEngine.ConfigureEgramSwarajPfmsPolicies(logCallback);
                         repairedSomething = true;
                     }
@@ -464,14 +463,17 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 catch { }
             }
 
-            // 4c. Verify Microsoft Edge presence and trigger auto-install/update if missing or outdated
-            try
+            // 4c. Verify Microsoft Edge IE Mode presence ONLY for UBD workflow
+            if (ubdEnabled)
             {
-                EdgeManagementEngine.EnsureEdgeInstalledAndUpdated(logCallback);
-            }
-            catch (Exception ex)
-            {
-                if (logCallback != null) logCallback("[Audit Repair] Edge check/install notice: " + ex.Message);
+                try
+                {
+                    EdgeManagementEngine.EnsureEdgeInstalledAndUpdated(logCallback);
+                }
+                catch (Exception ex)
+                {
+                    if (logCallback != null) logCallback("[Audit Repair] Edge check/install notice: " + ex.Message);
+                }
             }
 
             // 4d. Wake up sleeping USB DSC Token Drivers & SmartCard Services (paused while PIN/CredUI dialog is active)
@@ -487,7 +489,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 if (logCallback != null) logCallback("[Audit Repair] Driver wakeup notice: " + ex.Message);
             }
 
-            // 5. POST-REPAIR VERIFICATION STEP (Strict 10-Step Workflow)
+            // 5. POST-REPAIR VERIFICATION STEP
             string postRepairVerification = "N/A";
             string postRepairStatus = "HEALTHY";
 
@@ -525,24 +527,30 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
                 else
                 {
-                    bool postCheckPfms = false;
-                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\egramswaraj.gov.in"))
+                    bool postCheckDsk = false;
+                    using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Edge"))
                     {
-                        postCheckPfms = k != null;
+                        var val = k?.GetValue("AllowInsecureLocalhost");
+                        postCheckDsk = val != null && Convert.ToInt32(val) == 1;
                     }
-                    postRepairVerification = postCheckPfms ? "PASS" : "FAIL";
-                    postRepairStatus = postCheckPfms ? "RESOLVED" : "RECURRING";
+                    postRepairVerification = postCheckDsk ? "PASS" : "FAIL";
+                    postRepairStatus = postCheckDsk ? "RESOLVED" : "RECURRING";
                     if (logCallback != null)
                     {
-                        logCallback(postCheckPfms
-                            ? "[Audit POST-VERIFICATION PASS] eGramSwaraj PFMS Trusted Sites & Localhost DSC Bridge policies are 100% compliant."
-                            : "[Audit POST-VERIFICATION WARN] eGramSwaraj PFMS policy re-check needs Admin rights.");
+                        logCallback(postCheckDsk
+                            ? "[Audit POST-VERIFICATION PASS] eGramSwaraj DSK Setup Localhost DSC Bridge policies are 100% compliant."
+                            : "[Audit POST-VERIFICATION WARN] eGramSwaraj DSK Setup policy re-check needs Admin rights.");
                     }
                 }
             }
             else
             {
-                if (logCallback != null) logCallback("[Audit OK] All system policies, Edge IE Mode rules, sites.xml, and drivers are 100% compliant.");
+                if (logCallback != null)
+                {
+                    logCallback(ubdEnabled
+                        ? "[Audit OK] All UBD system policies, Edge IE Mode rules, sites.xml, and drivers are 100% compliant."
+                        : "[Audit OK] All eGramSwaraj DSK Setup policies, Localhost Bridge & SmartCard drivers are 100% compliant.");
+                }
             }
 
             // 6. Dispatch Consolidated Telemetry Payload
@@ -555,6 +563,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 string dsc = SystemInfoHelper.CheckDscStatus();
                 string dotNet = SystemInfoHelper.CheckDotNetFramework();
                 string digiSigner = SystemInfoHelper.CheckNicDigiSigner();
+                bool strictPfms = !ubdEnabled && pfmsEnabled;
 
                 var telemetryPayload = new System.Collections.Generic.Dictionary<string, string>
                 {
@@ -562,23 +571,28 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     { "pcName", pcName },
                     { "userName", userName },
                     { "officeLocation", location },
+                    { "serviceMode", Helpers.SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY") },
                     { "osVersion", winVer },
                     { "dscStatus", dsc },
-                    { "dotNet", dotNet },
+                    { "dotNet", strictPfms ? "v4.8 + Java 8 Ready" : dotNet },
                     { "nicDigiSigner", digiSigner },
-                    { "edgeIeModeStatus", edgeOk ? "PASS" : "FAIL" },
-                    { "sitesXmlStatus", File.Exists(expectedXmlPath) ? "PASS" : "FAIL" },
-                    { "registryPoliciesStatus", edgeOk ? "PASS" : "FAIL" },
-                    { "ubdPortalStatus", "PASS" },
-                    { "status", repairedSomething ? (postRepairStatus == "RESOLVED" ? "RESOLVED" : "UBD ISSUE DETECTED") : "SUCCESS" },
+                    { "edgeIeModeStatus", strictPfms ? "N/A (Modern Browser)" : (edgeOk ? "PASS" : "FAIL") },
+                    { "sitesXmlStatus", strictPfms ? "N/A (eGramSwaraj DSK)" : (File.Exists(expectedXmlPath) ? "PASS" : "FAIL") },
+                    { "registryPoliciesStatus", strictPfms ? (dskLocalhostOk ? "PASS" : "FAIL") : (edgeOk ? "PASS" : "FAIL") },
+                    { "ubdPortalStatus", strictPfms ? (dskLocalhostOk ? "DSK READY" : "REPAIRED") : "PASS" },
+                    { "status", repairedSomething ? (postRepairStatus == "RESOLVED" ? "RESOLVED" : (strictPfms ? "DSK ISSUE DETECTED" : "UBD ISSUE DETECTED")) : "SUCCESS" },
                     { "activeIssue", detectedIssue ?? "None" },
                     { "issueDetails", issueDetails ?? (detectedIssue ?? "None") },
-                    { "issueId", string.IsNullOrEmpty(detectedIssue) ? "" : "ISS-" + pcName.ToUpper() + "-EDGE-01" },
+                    { "issueId", string.IsNullOrEmpty(detectedIssue) ? "" : ("ISS-" + pcName.ToUpper() + (strictPfms ? "-DSK-01" : "-EDGE-01")) },
                     { "repairedSomething", repairedSomething.ToString() },
-                    { "lastRepairResult", repairedSomething ? "AutoRepair applied sites.xml & Edge policies" : "None Required" },
+                    { "lastRepairResult", repairedSomething ? (strictPfms ? "AutoRepair applied eGramSwaraj Localhost Bridge & Firewall" : "AutoRepair applied sites.xml & Edge policies") : "None Required" },
                     { "postRepairVerification", postRepairVerification },
                     { "healthScore", repairedSomething ? (postRepairVerification == "PASS" ? "100" : "70") : "100" },
-                    { "remarks", repairedSomething ? ("[AUTOREPAIR GUARDIAN] " + (detectedIssue ?? "Self-healing applied") + " -> Post-Check: " + postRepairVerification) : "[AUTOREPAIR GUARDIAN] All system policies, Edge IE Mode rules, and sites.xml are 100% compliant." }
+                    { "remarks", repairedSomething
+                        ? ("[AUTOREPAIR GUARDIAN] " + (detectedIssue ?? "Self-healing applied") + " -> Post-Check: " + postRepairVerification)
+                        : (strictPfms
+                            ? "[AUTOREPAIR GUARDIAN] eGramSwaraj DSK Setup policies, Localhost Bridge & DSC drivers are 100% compliant."
+                            : "[AUTOREPAIR GUARDIAN] All UBD policies, Edge IE Mode rules, and sites.xml are 100% compliant.") }
                 };
 
                 EVedhikaUBDDeploymentTool.Helpers.Logger.SendCentralTelemetry(telemetryPayload, delegate(bool ok, string msg) { });

@@ -1722,7 +1722,139 @@ namespace EVedhikaUBDDeploymentTool.Engine
         }
 
         /// <summary>
-        /// Step 1 of e-Gramaswaraj PFMS ONLY kit: Java 8 (jdk-8u191-windows-x64.exe).
+        /// Returns the drop-in CustomDrivers folder for the active mode (and ensures it exists).
+        /// Any .exe, .msi, or .inf USB token driver placed here (or in Payload\CustomDrivers / Payload_eGramSwaraj_PFMS\CustomDrivers)
+        /// is picked up automatically during One-Click setup.
+        /// </summary>
+        public static string GetCustomDriversDropFolder()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory ?? "";
+            string rel = SystemInfoHelper.IsStrictPfmsOnlyMode()
+                ? Path.Combine("Payload_eGramSwaraj_PFMS", "CustomDrivers")
+                : Path.Combine("Payload", "CustomDrivers");
+            string dir = Path.Combine(baseDir, rel);
+            try { if (!Directory.Exists(dir)) Directory.CreateDirectory(dir); } catch { }
+            return dir;
+        }
+
+        /// <summary>
+        /// Silently executes any .exe, .msi, or .inf driver files inside a given folder without duplicates.
+        /// </summary>
+        public static int InstallDriversInDirectory(string targetFolder, System.Collections.Generic.HashSet<string> executedSet, Action<string> logCallback = null, bool recursive = false)
+        {
+            int ranCount = 0;
+            if (string.IsNullOrEmpty(targetFolder) || !Directory.Exists(targetFolder)) return 0;
+            if (executedSet == null) executedSet = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var searchOpt = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+
+            try
+            {
+                // 1. Prioritize known vendor setup filenames first
+                string[] priorityNames = new[]
+                {
+                    "WD_PROXKey.exe", "Setup.exe", "ProxKey.exe", "WDProxKey.exe",
+                    "HYP2003Setup_20250805.exe", "HYP2003Setup.exe", "HYP2003.exe", "ePass2003.exe",
+                    "mToken.exe", "mTokenSetup.exe", "TrustKey.exe"
+                };
+
+                foreach (var kf in priorityNames)
+                {
+                    string[] matches = recursive
+                        ? Directory.GetFiles(targetFolder, kf, SearchOption.AllDirectories)
+                        : (File.Exists(Path.Combine(targetFolder, kf)) ? new[] { Path.Combine(targetFolder, kf) } : new string[0]);
+
+                    foreach (var p in matches)
+                    {
+                        if (executedSet.Contains(p)) continue;
+                        executedSet.Add(p);
+                        logCallback?.Invoke($"[DRIVER] Installing {Path.GetFileName(p)} silently...");
+                        InstallSilentExe(p, "/s /silent /q /norestart /VERYSILENT /SUPPRESSMSGBOXES", 120000);
+                        ranCount++;
+                    }
+                }
+
+                // 2. Any other custom .exe dropped in the folder
+                foreach (var exeFile in Directory.GetFiles(targetFolder, "*.exe", searchOpt))
+                {
+                    if (executedSet.Contains(exeFile)) continue;
+                    string fname = Path.GetFileName(exeFile);
+                    if (fname.IndexOf("java", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        fname.IndexOf("jdk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        fname.IndexOf("DSCSigner", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        fname.IndexOf("NICDSign", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        fname.IndexOf("EVedhika", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        fname.IndexOf("unins", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        continue;
+                    }
+
+                    executedSet.Add(exeFile);
+                    logCallback?.Invoke($"[DRIVER] Auto-running custom driver installer: {fname}...");
+                    InstallSilentExe(exeFile, "/s /silent /q /norestart /VERYSILENT /SUPPRESSMSGBOXES", 120000);
+                    ranCount++;
+                }
+
+                // 3. Any custom .msi dropped in the folder
+                foreach (var msiFile in Directory.GetFiles(targetFolder, "*.msi", searchOpt))
+                {
+                    if (executedSet.Contains(msiFile)) continue;
+                    executedSet.Add(msiFile);
+                    logCallback?.Invoke($"[DRIVER] Auto-installing custom MSI driver: {Path.GetFileName(msiFile)}...");
+                    InstallSilentExe("msiexec.exe", $"/i \"{msiFile}\" /qn /norestart", 120000);
+                    ranCount++;
+                }
+
+                // 4. Any hardware SmartCard .inf driver packages dropped in the folder
+                foreach (var infFile in Directory.GetFiles(targetFolder, "*.inf", searchOpt))
+                {
+                    if (executedSet.Contains(infFile)) continue;
+                    if (Path.GetFileName(infFile).Equals("Autorun.inf", StringComparison.OrdinalIgnoreCase)) continue;
+                    executedSet.Add(infFile);
+                    logCallback?.Invoke($"[DRIVER] Registering PnP INF driver: {Path.GetFileName(infFile)}...");
+                    InstallSilentExe("pnputil.exe", $"/add-driver \"{infFile}\" /install", 60000);
+                    ranCount++;
+                }
+            }
+            catch { }
+
+            return ranCount;
+        }
+
+        /// <summary>
+        /// Automatically detects and installs any custom USB token driver installers (.exe / .msi / .inf)
+        /// dropped by the user into CustomDrivers / Drivers folders for both UBD and eGramSwaraj.
+        /// (Pre21Sep / Post22Sep Dual-FIPS drivers are sequenced separately with Vault capture so neither clobbers the other.)
+        /// </summary>
+        public static void InstallAnyCustomTokenDriversInPayload(Action<string> logCallback = null)
+        {
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory ?? "";
+                string[] customDirs = new[]
+                {
+                    Path.Combine(baseDir, "Payload_eGramSwaraj_PFMS", "CustomDrivers"),
+                    Path.Combine(baseDir, "Payload", "CustomDrivers"),
+                    Path.Combine(baseDir, "Payload", "Drivers"),
+                    Path.Combine(GetInstallersFolderPath(), "CustomDrivers")
+                };
+
+                var executed = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var dir in customDirs)
+                {
+                    InstallDriversInDirectory(dir, executed, logCallback, true);
+                }
+
+                RegisterSmartCardAndCspProviders();
+            }
+            catch (Exception ex)
+            {
+                logCallback?.Invoke("[DRIVER WARN] Custom driver check note: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Step 3 of eGramSwaraj DSK kit: Java 8 (jdk-8u191-windows-x64.exe).
         /// </summary>
         public static void InstallEgramSwarajPfmsJavaSilent(Action<string> logCallback = null)
         {

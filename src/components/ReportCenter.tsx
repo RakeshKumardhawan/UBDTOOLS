@@ -40,6 +40,7 @@ import {
 const BAD_LOCATIONS = ['SURAT', 'MUMBAI', 'BOMBAY', 'AHMEDABAD', 'PUNE', 'DELHI', 'CHENNAI', 'BENGALURU', 'BANGALORE', 'KOLKATA', 'NOIDA', 'GURGAON'];
 
 interface ReportEvent {
+  _docId?: string;
   eventId: string;
   reportId: string;
   reportType: string;
@@ -120,6 +121,8 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
   const [confirmDeleteReport, setConfirmDeleteReport] = useState<ReportEvent | null>(null);
   const [confirmDeduplicateReports, setConfirmDeduplicateReports] = useState<boolean>(false);
   const [deletingReports, setDeletingReports] = useState<boolean>(false);
+  const [confirmDeleteUninstallPc, setConfirmDeleteUninstallPc] = useState<any | null>(null);
+  const [deletingUninstallPc, setDeletingUninstallPc] = useState<boolean>(false);
 
   // Duplicate Feedback Cleanup State
   const [confirmDeleteFeedback, setConfirmDeleteFeedback] = useState<any | null>(null);
@@ -212,6 +215,25 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     } catch {}
   };
 
+  const syncAdminFsCache = (updates: {
+    installedPcs?: any[];
+    reports?: ReportEvent[];
+    feedbacks?: any[];
+  }) => {
+    try {
+      const existing = readAdminFsCache();
+      localStorage.setItem(
+        ADMIN_FS_CACHE_KEY,
+        JSON.stringify({
+          savedAt: Date.now(),
+          installedPcs: updates.installedPcs ?? existing?.installedPcs ?? fsInstalledPcs,
+          reports: updates.reports ?? existing?.reports ?? fsReports,
+          feedbacks: updates.feedbacks ?? existing?.feedbacks ?? fsFeedbacks
+        })
+      );
+    } catch {}
+  };
+
   const loadFirestoreAdminData = async (forceRefresh = false) => {
     if (!isVerifiedAdmin || isLocalDev) {
       if (!isLocalDev) {
@@ -266,6 +288,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           : data.officeLocation;
 
         return {
+          _docId: d.id,
           pcId: data.pcId || d.id,
           pcName: data.pcName || 'GP-OFFICE-PC',
           userName: data.userName || 'Operator',
@@ -310,6 +333,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
           const data: any = d.data();
           const createdMs = data.createdAt?.toMillis ? data.createdAt.toMillis() : Date.now();
           return {
+            _docId: d.id,
             eventId: data.reportId || d.id,
             reportId: data.reportId || d.id,
             reportType: data.reportType || 'DEPLOYMENT_AUDIT',
@@ -580,12 +604,26 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     'ఇతర కారణం (Other Reason — దయచేసి క్రింద వివరంగా రాయండి)'
   ];
 
+  const isPlaceholderUninstallReason = (val: string): boolean => {
+    const lower = String(val || '').trim().toLowerCase();
+    if (!lower || lower.length < 4) return true;
+    return (
+      lower === 'not specified' ||
+      lower === 'none' ||
+      lower === 'n/a' ||
+      lower === 'na' ||
+      lower === 'legacy uninstall (pre-reason gate)' ||
+      lower === 'application uninstalled and system settings reverted.' ||
+      lower === 'user initiated complete uninstallation and system reversion.'
+    );
+  };
+
   const extractUninstallReasonFromText = (rawText: string): string => {
     const text = String(rawText || '').trim();
-    const matchPipe = text.match(/REASON:\s*([\s\S]+?)\s*\|\|/i);
-    if (matchPipe && matchPipe[1]) return matchPipe[1].trim();
-    const matchPlain = text.match(/REASON:\s*([^\n]+)/i);
-    if (matchPlain && matchPlain[1]) return matchPlain[1].trim();
+    const matchPipe = text.match(/(?:UNINSTALL\s+REASON|REASON|కారణం)\s*:\s*([\s\S]+?)\s*\|\|/i);
+    if (matchPipe && matchPipe[1] && !isPlaceholderUninstallReason(matchPipe[1])) return matchPipe[1].trim();
+    const matchPlain = text.match(/(?:UNINSTALL\s+REASON|REASON|కారణం)\s*:\s*([^\n]+)/i);
+    if (matchPlain && matchPlain[1] && !isPlaceholderUninstallReason(matchPlain[1])) return matchPlain[1].trim();
     return '';
   };
 
@@ -691,6 +729,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const existing = map.get(key);
         if (!existing || uninstallEpoch >= (existing.uninstallEpoch || 0)) {
           map.set(key, {
+            _docId: (r as any)._docId || r.reportId || r.eventId || '',
             reportId: r.reportId || r.eventId || `UNINST-${key}`,
             pcId: r.pcId || r.pcName || key,
             pcName: r.pcName || 'GP-OFFICE-PC',
@@ -725,6 +764,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
       const split = splitUninstallReason(chosenReason);
       const itemEpoch = Math.max(toEpochMs(item.timestamp), existing?.uninstallEpoch || 0);
       map.set(key, {
+        _docId: existing?._docId || item._docId || item.id || '',
         reportId: existing?.reportId || item.id || `UNINST-${key}`,
         pcId: item.pcId || existing?.pcId || key,
         pcName: item.pcName || existing?.pcName || 'GP-OFFICE-PC',
@@ -759,6 +799,7 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
         const split = splitUninstallReason(chosenReason);
         const pcEpoch = Math.max(toEpochMs(pc.lastSeenEpoch), existing?.uninstallEpoch || 0);
         map.set(key, {
+          _docId: existing?._docId || '',
           reportId: existing?.reportId || `UNINST-${key}`,
           pcId: pc.pcId || pc.pcName,
           pcName: pc.pcName || existing?.pcName || 'GP-OFFICE-PC',
@@ -1104,37 +1145,85 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     const cleanIds = Array.from(new Set(pcIdsToDelete.map((id) => String(id || '').trim()).filter(Boolean)));
     if (cleanIds.length === 0) return;
 
+    const hasFirebaseAdminAuth = Boolean(
+      auth.currentUser &&
+      auth.currentUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+    );
+    if (!hasFirebaseAdminAuth && !isLocalDev) {
+      showError('Cloud Firestore నుండి డిలీట్ చేయడానికి ముందు Google Admin సైన్-ఇన్ (Rakeshkumardhawan123@gmail.com) చేయండి.', 'Admin Sign-In Required');
+      return;
+    }
+
     const targetUpperSet = new Set(cleanIds.map((id) => id.toUpperCase()));
     setDeletingPcs(true);
     try {
-      // 1. Delete from Google Cloud Firestore when verified Admin
-      if (isVerifiedAdmin) {
-        const pcDeletes = cleanIds.map((id) =>
-          deleteDoc(doc(db, 'installed_pcs', id)).catch(() => {})
-        );
-        const matchingReportIds = fsReports
+      // 1. Delete from Google Cloud Firestore when authenticated Admin
+      if (hasFirebaseAdminAuth) {
+        const pcDocIds = new Set<string>(cleanIds);
+        fsInstalledPcs
+          .filter((p) => targetUpperSet.has(String(p.pcId || '').trim().toUpperCase()) || targetUpperSet.has(String(p._docId || '').trim().toUpperCase()))
+          .forEach((p) => { if (p._docId) pcDocIds.add(String(p._docId)); });
+
+        const reportDocIds = new Set<string>();
+        fsReports
           .filter((r) => targetUpperSet.has(String(r.pcId || '').trim().toUpperCase()))
-          .map((r) => String(r.reportId || r.eventId || '').trim())
-          .filter(Boolean);
-        const reportDeletes = matchingReportIds.map((rid) =>
-          deleteDoc(doc(db, 'pc_reports', rid)).catch(() => {})
+          .forEach((r) => {
+            if ((r as any)._docId) reportDocIds.add(String((r as any)._docId));
+            if (r.reportId) reportDocIds.add(String(r.reportId));
+            if (r.eventId) reportDocIds.add(String(r.eventId));
+          });
+
+        // Also query Firestore directly for all matching pc_reports docs (handles >200 limit & UNINST-* docs)
+        const extraSnapshots = await Promise.allSettled(
+          cleanIds.flatMap((id) => [
+            getDocs(query(collection(db, 'pc_reports'), where('pcId', '==', id))),
+            getDocs(query(collection(db, 'installed_pcs'), where('pcId', '==', id)))
+          ])
         );
-        await Promise.all([...pcDeletes, ...reportDeletes]);
+        extraSnapshots.forEach((res, idx) => {
+          if (res.status === 'fulfilled') {
+            const isPcReportQuery = idx % 2 === 0;
+            res.value.docs.forEach((d) => {
+              if (isPcReportQuery) reportDocIds.add(d.id);
+              else pcDocIds.add(d.id);
+            });
+          }
+        });
+
+        await Promise.all([
+          ...Array.from(pcDocIds).map((id) => deleteDoc(doc(db, 'installed_pcs', id))),
+          ...Array.from(reportDocIds).map((rid) => deleteDoc(doc(db, 'pc_reports', rid)))
+        ]);
       }
 
-      // 2. Delete from local Express gateway if running locally
-      await fetchWithLiveGateway('/api/reports/delete-pc', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pcIds: cleanIds, deleteReports: true })
-      });
+      // 2. Delete from Express gateway (installed PCs + uninstall logs)
+      await Promise.all([
+        fetchWithLiveGateway('/api/reports/delete-pc', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pcIds: cleanIds, deleteReports: true })
+        }).catch(() => null),
+        ...cleanIds.map((pcId) =>
+          fetchWithLiveGateway('/api/uninstall-report/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pcId })
+          }).catch(() => null)
+        )
+      ]);
 
-      // 3. Immediately update UI stores
-      setFsInstalledPcs((prev) => prev.filter((p) => !targetUpperSet.has(String(p.pcId || '').trim().toUpperCase())));
+      // 3. Immediately update UI stores & localStorage cache so deleted records never return on reload
+      const nextFsPcs = fsInstalledPcs.filter((p) => !targetUpperSet.has(String(p.pcId || '').trim().toUpperCase()) && !targetUpperSet.has(String(p._docId || '').trim().toUpperCase()));
+      const nextFsReports = fsReports.filter((r) => !targetUpperSet.has(String(r.pcId || '').trim().toUpperCase()));
+
+      setFsInstalledPcs(nextFsPcs);
       setApiInstalledPcs((prev) => prev.filter((p) => !targetUpperSet.has(String(p.pcId || '').trim().toUpperCase())));
       setApiLiveOnlinePcs((prev) => prev.filter((p) => !targetUpperSet.has(String(p.pcId || '').trim().toUpperCase())));
-      setFsReports((prev) => prev.filter((r) => !targetUpperSet.has(String(r.pcId || '').trim().toUpperCase())));
+      setFsReports(nextFsReports);
       setApiReports((prev) => prev.filter((r) => !targetUpperSet.has(String(r.pcId || '').trim().toUpperCase())));
+      setApiUninstalledLogs((prev) => prev.filter((item) => !targetUpperSet.has(String(item.pcId || '').trim().toUpperCase())));
+      syncAdminFsCache({ installedPcs: nextFsPcs, reports: nextFsReports });
+
       setSelectedPcIds((prev) => {
         const next = new Set(prev);
         cleanIds.forEach((id) => next.delete(id));
@@ -1159,20 +1248,43 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
     const cleanIds = Array.from(new Set(reportIdsToDelete.map((id) => String(id || '').trim()).filter(Boolean)));
     if (cleanIds.length === 0) return;
 
+    const hasFirebaseAdminAuth = Boolean(
+      auth.currentUser &&
+      auth.currentUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+    );
+    if (!hasFirebaseAdminAuth && !isLocalDev) {
+      showError('Cloud Firestore నుండి డిలీట్ చేయడానికి ముందు Google Admin సైన్-ఇన్ చేయండి.', 'Admin Sign-In Required');
+      return;
+    }
+
     const targetSet = new Set(cleanIds);
+    const firestoreDocIds = new Set(cleanIds);
+    fsReports.forEach((r) => {
+      if (targetSet.has(String(r.reportId || '')) || targetSet.has(String(r.eventId || '')) || targetSet.has(String((r as any)._docId || ''))) {
+        if ((r as any)._docId) firestoreDocIds.add(String((r as any)._docId));
+        if (r.reportId) firestoreDocIds.add(String(r.reportId));
+      }
+    });
+
     setDeletingReports(true);
     try {
-      if (isVerifiedAdmin) {
-        await Promise.all(cleanIds.map((rid) => deleteDoc(doc(db, 'pc_reports', rid)).catch(() => {})));
+      if (hasFirebaseAdminAuth) {
+        await Promise.all(Array.from(firestoreDocIds).map((rid) => deleteDoc(doc(db, 'pc_reports', rid))));
       }
       await fetchWithLiveGateway('/api/reports/delete-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reportIds: cleanIds })
-      });
+        body: JSON.stringify({ reportIds: Array.from(firestoreDocIds) })
+      }).catch(() => null);
 
-      setFsReports((prev) => prev.filter((r) => !targetSet.has(String(r.reportId || r.eventId || ''))));
+      const nextFsReports = fsReports.filter(
+        (r) => !targetSet.has(String(r.reportId || r.eventId || '')) && !firestoreDocIds.has(String((r as any)._docId || ''))
+      );
+      setFsReports(nextFsReports);
       setApiReports((prev) => prev.filter((r) => !targetSet.has(String(r.reportId || r.eventId || ''))));
+      setApiUninstalledLogs((prev) => prev.filter((item) => !targetSet.has(String(item.id || '')) && !firestoreDocIds.has(String(item.id || ''))));
+      syncAdminFsCache({ reports: nextFsReports });
+
       setConfirmDeleteReport(null);
       setConfirmDeduplicateReports(false);
       showSuccess(`🗑️ ${cleanIds.length} రిపోర్ట్ ఈవెంట్(లు) డిలీట్ చేయబడ్డాయి (${reasonLabel})!`, 'Report Logs Deleted');
@@ -1184,56 +1296,180 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
   };
 
   const deleteUninstallReportRecord = async (u: any) => {
-    if (!confirm(`Are you sure you want to delete the uninstall log for PC: ${u.pcName || u.pcId}?`)) return;
+    const reportId = String(u?.reportId || '').trim();
+    const docId = String(u?._docId || '').trim();
+    const pcId = String(u?.pcId || '').trim();
+    const pcName = String(u?.pcName || '').trim();
+    const pcIdUp = pcId.toUpperCase();
+    const pcNameUp = pcName.toUpperCase();
+
+    const hasFirebaseAdminAuth = Boolean(
+      auth.currentUser &&
+      auth.currentUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+    );
+    if (!hasFirebaseAdminAuth && !isLocalDev) {
+      showError('Cloud నుండి రికార్డును పూర్తిగా డిలీట్ చేయడానికి ముందు Google Admin సైన్-ఇన్ (Rakeshkumardhawan123@gmail.com) చేయండి.', 'Admin Sign-In Required');
+      return;
+    }
+
+    setDeletingUninstallPc(true);
     try {
-      const reportId = String(u.reportId || '').trim();
-      const pcId = String(u.pcId || '').trim();
+      const reportDocIdsToDelete = new Set<string>();
+      const pcDocIdsToDelete = new Set<string>();
 
-      if (reportId && !reportId.startsWith('UNINST-')) {
-        await deleteDoc(doc(db, 'pc_reports', reportId)).catch(() => {});
+      if (docId) reportDocIdsToDelete.add(docId);
+      if (reportId) reportDocIdsToDelete.add(reportId);
+      if (pcId) pcDocIdsToDelete.add(pcId);
+
+      // Collect all local Firestore-loaded report & PC doc IDs matching this PC (any prefix including UNINST-*)
+      fsReports.forEach((r) => {
+        const rPcIdUp = String(r.pcId || '').trim().toUpperCase();
+        const rPcNameUp = String(r.pcName || '').trim().toUpperCase();
+        const rId = String(r.reportId || r.eventId || '').trim();
+        const rDoc = String((r as any)._docId || '').trim();
+        if ((pcIdUp && rPcIdUp === pcIdUp) || (pcNameUp && pcNameUp !== 'GP-OFFICE-PC' && rPcNameUp === pcNameUp) || (reportId && rId === reportId)) {
+          if (rDoc) reportDocIdsToDelete.add(rDoc);
+          if (rId) reportDocIdsToDelete.add(rId);
+        }
+      });
+
+      fsInstalledPcs.forEach((pc) => {
+        const pIdUp = String(pc.pcId || '').trim().toUpperCase();
+        const pNameUp = String(pc.pcName || '').trim().toUpperCase();
+        const pDoc = String(pc._docId || '').trim();
+        if ((pcIdUp && pIdUp === pcIdUp) || (pcNameUp && pcNameUp !== 'GP-OFFICE-PC' && pNameUp === pcNameUp)) {
+          if (pDoc) pcDocIdsToDelete.add(pDoc);
+          if (pc.pcId) pcDocIdsToDelete.add(String(pc.pcId).trim());
+        }
+      });
+
+      if (hasFirebaseAdminAuth) {
+        // Also query Firestore directly so older UNINST-* or duplicate docs outside the 200-doc UI window are deleted permanently
+        const lookupQueries: Promise<any>[] = [];
+        if (pcId) {
+          lookupQueries.push(getDocs(query(collection(db, 'pc_reports'), where('pcId', '==', pcId))));
+          lookupQueries.push(getDocs(query(collection(db, 'installed_pcs'), where('pcId', '==', pcId))));
+        }
+        if (pcName && pcNameUp !== 'GP-OFFICE-PC') {
+          lookupQueries.push(getDocs(query(collection(db, 'pc_reports'), where('pcName', '==', pcName))));
+          lookupQueries.push(getDocs(query(collection(db, 'installed_pcs'), where('pcName', '==', pcName))));
+        }
+        if (reportId) {
+          lookupQueries.push(getDocs(query(collection(db, 'pc_reports'), where('reportId', '==', reportId))));
+        }
+
+        const queryResults = await Promise.allSettled(lookupQueries);
+        queryResults.forEach((res) => {
+          if (res.status === 'fulfilled') {
+            res.value.docs.forEach((d: any) => {
+              const path = String(d.ref?.path || '');
+              if (path.includes('installed_pcs/')) {
+                pcDocIdsToDelete.add(d.id);
+              } else {
+                reportDocIdsToDelete.add(d.id);
+              }
+            });
+          }
+        });
+
+        await Promise.all([
+          ...Array.from(reportDocIdsToDelete).map((id) => deleteDoc(doc(db, 'pc_reports', id))),
+          ...Array.from(pcDocIdsToDelete).map((id) => deleteDoc(doc(db, 'installed_pcs', id)))
+        ]);
       }
-      if (pcId) {
-        await deleteDoc(doc(db, 'installed_pcs', pcId)).catch(() => {});
-      }
 
-      await fetchWithLiveGateway('/api/uninstall-report/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reportId, id: reportId, pcId })
-      }).catch(() => {});
+      // Delete from all local/live Express API stores too
+      await Promise.all([
+        fetchWithLiveGateway('/api/uninstall-report/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reportId, id: docId || reportId, pcId, pcName })
+        }).catch(() => null),
+        pcId
+          ? fetchWithLiveGateway('/api/reports/delete-pc', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ pcIds: [pcId], pcName, deleteReports: true })
+            }).catch(() => null)
+          : Promise.resolve(null)
+      ]);
 
-      setFsReports((prev) => prev.filter((r) => String(r.reportId || r.eventId || '') !== reportId && String(r.pcId || r.pcName || '') !== pcId));
-      setApiReports((prev) => prev.filter((r) => String(r.reportId || r.eventId || '') !== reportId && String(r.pcId || r.pcName || '') !== pcId));
-      setApiUninstalledLogs((prev) => prev.filter((item) => String(item.id || '') !== reportId && String(item.pcId || item.pcName || '') !== pcId));
-      setFsInstalledPcs((prev) => prev.filter((pc) => String(pc.pcId || pc.pcName || '') !== pcId));
-      setApiInstalledPcs((prev) => prev.filter((pc) => String(pc.pcId || pc.pcName || '') !== pcId));
+      const matchesDeletedRecord = (item: any) => {
+        const iDoc = String(item._docId || '').trim();
+        const iRepId = String(item.reportId || item.eventId || item.id || '').trim();
+        const iPcIdUp = String(item.pcId || '').trim().toUpperCase();
+        const iPcNameUp = String(item.pcName || '').trim().toUpperCase();
+        if (iDoc && reportDocIdsToDelete.has(iDoc)) return true;
+        if (iRepId && (reportDocIdsToDelete.has(iRepId) || (reportId && iRepId === reportId))) return true;
+        if (pcIdUp && iPcIdUp === pcIdUp) return true;
+        if (pcNameUp && pcNameUp !== 'GP-OFFICE-PC' && iPcNameUp === pcNameUp) return true;
+        return false;
+      };
 
-      showSuccess(`Uninstall report for ${u.pcName || pcId} deleted successfully.`);
+      const matchesDeletedPc = (pc: any) => {
+        const pDoc = String(pc._docId || '').trim();
+        const pIdUp = String(pc.pcId || '').trim().toUpperCase();
+        const pNameUp = String(pc.pcName || '').trim().toUpperCase();
+        if (pDoc && pcDocIdsToDelete.has(pDoc)) return true;
+        if (pcIdUp && pIdUp === pcIdUp) return true;
+        if (pcNameUp && pcNameUp !== 'GP-OFFICE-PC' && pNameUp === pcNameUp) return true;
+        return false;
+      };
+
+      const nextFsReports = fsReports.filter((r) => !matchesDeletedRecord(r));
+      const nextFsPcs = fsInstalledPcs.filter((pc) => !matchesDeletedPc(pc));
+
+      setFsReports(nextFsReports);
+      setApiReports((prev) => prev.filter((r) => !matchesDeletedRecord(r)));
+      setApiUninstalledLogs((prev) => prev.filter((item) => !matchesDeletedRecord(item)));
+      setFsInstalledPcs(nextFsPcs);
+      setApiInstalledPcs((prev) => prev.filter((pc) => !matchesDeletedPc(pc)));
+      setApiLiveOnlinePcs((prev) => prev.filter((pc) => !matchesDeletedPc(pc)));
+
+      // Update localStorage cache immediately so 5-min quota cache never brings the deleted PC back
+      syncAdminFsCache({ installedPcs: nextFsPcs, reports: nextFsReports });
+
+      setConfirmDeleteUninstallPc(null);
+      showSuccess(`🗑️ ${pcName || pcId} అన్‌ఇన్‌స్టాల్ రికార్డు Cloud & Local నుండి శాశ్వతంగా డిలీట్ చేయబడింది!`, 'Deleted Permanently');
     } catch (e: any) {
-      showError(e?.message || 'Failed to delete uninstall report', 'Delete Failed');
+      showError(e?.message || 'Failed to delete uninstall report from cloud', 'Delete Failed');
+    } finally {
+      setDeletingUninstallPc(false);
     }
   };
 
   const executeDeleteFeedbacks = async (feedbackIds: string[], reasonLabel: string) => {
     const cleanIds = Array.from(new Set(feedbackIds.map((id) => String(id || '').trim()))).filter(Boolean);
     if (cleanIds.length === 0) return;
+
+    const hasFirebaseAdminAuth = Boolean(
+      auth.currentUser &&
+      auth.currentUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+    );
+    if (!hasFirebaseAdminAuth && !isLocalDev) {
+      showError('Cloud Firestore నుండి డిలీట్ చేయడానికి ముందు Google Admin సైన్-ఇన్ చేయండి.', 'Admin Sign-In Required');
+      return;
+    }
+
     setDeletingFeedbacks(true);
 
     try {
-      if (isVerifiedAdmin) {
+      if (hasFirebaseAdminAuth) {
         await Promise.all(
-          cleanIds.map((fid) => deleteDoc(doc(db, 'user_feedbacks', fid)).catch(() => {}))
+          cleanIds.map((fid) => deleteDoc(doc(db, 'user_feedbacks', fid)))
         );
       }
       await fetchWithLiveGateway('/api/reports/delete-feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ feedbackIds: cleanIds })
-      });
+      }).catch(() => null);
 
       const targetSet = new Set(cleanIds);
-      setFsFeedbacks((prev) => prev.filter((f) => !targetSet.has(String(f.id))));
+      const nextFsFeedbacks = fsFeedbacks.filter((f) => !targetSet.has(String(f.id)));
+      setFsFeedbacks(nextFsFeedbacks);
       setApiFeedbacks((prev) => prev.filter((f) => !targetSet.has(String(f.id))));
+      syncAdminFsCache({ feedbacks: nextFsFeedbacks });
       setConfirmDeleteFeedback(null);
       setConfirmDeduplicateFeedbacks(false);
       showSuccess(`🗑️ ${cleanIds.length} ఫీడ్‌బ్యాక్ రివ్యూ(లు) డిలీట్ చేయబడ్డాయి (${reasonLabel})!`, 'Feedback Reviews Deleted');
@@ -1939,6 +2175,34 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
             </div>
           </div>
 
+          {confirmDeleteUninstallPc && (
+            <div className="px-4 py-3 bg-rose-950/90 border-b border-rose-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans">
+              <div className="text-xs text-rose-100">
+                <strong className="text-white">⚠️ Delete Uninstalled PC Record:</strong>{' '}
+                <span>{confirmDeleteUninstallPc.pcName || confirmDeleteUninstallPc.pcId}</span>{' '}
+                (<code className="text-cyan-300">{confirmDeleteUninstallPc.pcId}</code>) రికార్డును Cloud Firestore &amp; Local Logs నుండి శాశ్వతంగా డిలీట్ చేయాలా?
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={deletingUninstallPc}
+                  onClick={() => setConfirmDeleteUninstallPc(null)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingUninstallPc}
+                  onClick={() => deleteUninstallReportRecord(confirmDeleteUninstallPc)}
+                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                >
+                  {deletingUninstallPc ? 'Deleting...' : 'Confirm Delete Permanently'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Uninstall Reasons Analytics Summary & Click-to-Filter Bar */}
           {uninstalledPcs.length > 0 && (
             <div className="px-4 py-3 bg-slate-950/90 border-b border-slate-800 space-y-2">
@@ -2080,8 +2344,8 @@ export const ReportCenter: React.FC<ReportCenterProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => deleteUninstallReportRecord(u)}
-                            title="Delete this uninstall log"
+                            onClick={() => setConfirmDeleteUninstallPc(u)}
+                            title="Delete this uninstall log permanently"
                             className="p-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white cursor-pointer transition"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

@@ -269,15 +269,33 @@ namespace EVedhikaUBDDeploymentTool.Engine
         /// Performs a complete clean uninstall, removing all registry keys, Control Panel entries,
         /// shortcuts, Edge IE Mode policies, and ProgramData files.
         /// </summary>
+        public static bool IsValidMandatoryReason(string reason)
+        {
+            string clean = (reason ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(clean) || clean.Length < 5) return false;
+            string lower = clean.ToLowerInvariant();
+            if (lower == "not specified" ||
+                lower == "none" ||
+                lower == "n/a" ||
+                lower == "na" ||
+                lower == "null" ||
+                lower == "-" ||
+                lower == ".")
+            {
+                return false;
+            }
+            return true;
+        }
+
         public static bool PerformFullUninstall(
             Action<string> logCallback = null,
             string uninstallReason = null,
             string triggerSource = "Application Uninstaller / Control Panel")
         {
             string cleanReason = (uninstallReason ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(cleanReason) || cleanReason.Length < 5)
+            if (!IsValidMandatoryReason(cleanReason))
             {
-                if (logCallback != null) logCallback("[UNINSTALL BLOCKED] Mandatory uninstall reason was not provided. Uninstall aborted.");
+                if (logCallback != null) logCallback("[UNINSTALL BLOCKED] Valid mandatory uninstall reason was not provided. Uninstall aborted.");
                 return false;
             }
 

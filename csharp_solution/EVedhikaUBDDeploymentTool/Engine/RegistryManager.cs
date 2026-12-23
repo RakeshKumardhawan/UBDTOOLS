@@ -127,6 +127,52 @@ namespace EVedhikaUBDDeploymentTool.Engine
         {
             try
             {
+                string trimmedTarget = (targetDomain ?? "").Trim();
+                bool isPfmsDomain = trimmedTarget.IndexOf("egramswaraj", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                    trimmedTarget.IndexOf("pfms", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                    (string.IsNullOrWhiteSpace(trimmedTarget) && Helpers.SystemInfoHelper.IsStrictPfmsOnlyMode());
+
+                if (isPfmsDomain)
+                {
+                    List<string> pfmsPaths = new List<string>
+                    {
+                        @"egramswaraj.gov.in",
+                        @"www.egramswaraj.gov.in",
+                        @"pfms.nic.in",
+                        @"www.pfms.nic.in",
+                        @"127.0.0.1",
+                        @"localhost"
+                    };
+
+                    Logger.LogInfo("Registry", "[PFMS] Configuring Zone 2 Trusted Sites strictly for egramswaraj.gov.in & pfms.nic.in (no UBD domains added)...");
+
+                    RegistryKey[] pfmsRoots = new RegistryKey[] { Registry.CurrentUser, Registry.LocalMachine };
+                    foreach (var root in pfmsRoots)
+                    {
+                        foreach (var dom in pfmsPaths)
+                        {
+                            try
+                            {
+                                string regPath = $@"{Zone2KeyPath}\{dom}";
+                                using (RegistryKey baseKey = root.CreateSubKey(regPath))
+                                {
+                                    if (baseKey != null)
+                                    {
+                                        baseKey.SetValue("https", 2, RegistryValueKind.DWord);
+                                        baseKey.SetValue("http", 2, RegistryValueKind.DWord);
+                                        baseKey.SetValue("*", 2, RegistryValueKind.DWord);
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+
+                    ProtectGovernmentDomainACL(@"egramswaraj.gov.in");
+                    ProtectGovernmentDomainACL(@"pfms.nic.in");
+                    return true;
+                }
+
                 string activeState = Helpers.SystemInfoHelper.GetConfiguredState("Telangana");
                 bool isAp = EdgePolicyEngine.IsAndhraPradeshState(targetDomain) ||
                             (string.IsNullOrWhiteSpace(targetDomain) && EdgePolicyEngine.IsAndhraPradeshState(activeState));
@@ -552,15 +598,22 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 }
                 catch { }
 
-                // Check Trusted Site domain and HTTPS Server Verification
+                // Check Trusted Site domain strictly for active mode/state
                 try
                 {
-                    bool ubdExists = false;
-                    using (var k = Registry.CurrentUser.OpenSubKey($@"{Zone2KeyPath}\ubd.telangana.gov.in"))
+                    bool pfmsOnly = Helpers.SystemInfoHelper.IsStrictPfmsOnlyMode();
+                    bool isAp = !pfmsOnly && EdgePolicyEngine.IsAndhraPradeshState(Helpers.SystemInfoHelper.GetConfiguredState("Telangana"));
+                    string checkDomain = pfmsOnly ? "egramswaraj.gov.in" : (isAp ? "ubd.ap.gov.in" : "ubd.telangana.gov.in");
+                    bool domainExists = false;
+                    using (var k = Registry.CurrentUser.OpenSubKey($@"{Zone2KeyPath}\{checkDomain}"))
                     {
-                        if (k != null && k.GetValue("https") != null && Convert.ToInt32(k.GetValue("https")) == 2) ubdExists = true;
+                        if (k != null && ((k.GetValue("https") != null && Convert.ToInt32(k.GetValue("https")) == 2) ||
+                                          (k.GetValue("http") != null && Convert.ToInt32(k.GetValue("http")) == 2)))
+                        {
+                            domainExists = true;
+                        }
                     }
-                    dict["TrustedSite_UBD"] = ubdExists ? "Configured (ubd.telangana.gov.in)" : "Not Set";
+                    dict["TrustedSite_UBD"] = domainExists ? $"Configured ({checkDomain})" : "Not Set";
 
                     using (var z2Key = Registry.CurrentUser.OpenSubKey(SecurityZonesKeyPath))
                     {
@@ -2055,9 +2108,15 @@ namespace EVedhikaUBDDeploymentTool.Engine
             var sb = new System.Text.StringBuilder();
             string timestamp = DateTime.Now.ToString("dd-MMM-yyyy HH:mm:ss");
 
+            bool pfmsOnly = Helpers.SystemInfoHelper.IsStrictPfmsOnlyMode();
+            bool isAp = !pfmsOnly && EdgePolicyEngine.IsAndhraPradeshState(Helpers.SystemInfoHelper.GetConfiguredState("Telangana"));
+            string portalHeader = pfmsOnly
+                ? "https://egramswaraj.gov.in/ & https://pfms.nic.in/ (eGramSwaraj DSK Setup)"
+                : (isAp ? "http://www.ubd.ap.gov.in:8080/UBDNEW/ (Andhra Pradesh UBD Portal)" : "https://ubd.telangana.gov.in/ (Telangana UBD Portal)");
+
             sb.AppendLine("========================================================================================================");
             sb.AppendLine("                 E-VEDHIKA AUTOMATED REGISTRY AUDIT & SECURITY ZONES VERIFICATION REPORT");
-            sb.AppendLine(" Target Government Portal : https://ubd.telangana.gov.in/ (Telangana UBD Portal)");
+            sb.AppendLine($" Target Government Portal : {portalHeader}");
             sb.AppendLine($" Generated On             : {timestamp}");
             sb.AppendLine($" Computer / User          : {Environment.MachineName} ({Environment.UserName})");
             sb.AppendLine($" Operating System         : {Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit")})");
@@ -2065,7 +2124,9 @@ namespace EVedhikaUBDDeploymentTool.Engine
             sb.AppendLine();
 
             sb.AppendLine("[A] TRUSTED SITES (ZONE 2) DOMAIN MAPPING STATUS:");
-            string[] domains = new string[] { @"ubd.telangana.gov.in", @"telangana.gov.in\ubd" };
+            string[] domains = pfmsOnly
+                ? new string[] { @"egramswaraj.gov.in", @"pfms.nic.in" }
+                : (isAp ? new string[] { @"ubd.ap.gov.in", @"www.ubd.ap.gov.in", @"ap.gov.in\ubd" } : new string[] { @"ubd.telangana.gov.in", @"telangana.gov.in\ubd" });
             foreach (var d in domains)
             {
                 object val = null;
@@ -2073,13 +2134,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 {
                     using (var k = Registry.CurrentUser.OpenSubKey($@"{Zone2KeyPath}\{d}"))
                     {
-                        if (k != null) val = k.GetValue("https");
+                        if (k != null) val = k.GetValue("https") ?? k.GetValue("http");
                     }
                 }
                 catch { }
 
                 string status = (val != null && Convert.ToInt32(val) == 2) ? "[VERIFIED / PASS]" : "[MISSING / FAILED]";
-                sb.AppendLine($"  {status} Domain: {d} -> Zone ID 2 (https = {(val != null ? val.ToString() : "Not Set")})");
+                sb.AppendLine($"  {status} Domain: {d} -> Zone ID 2 (val = {(val != null ? val.ToString() : "Not Set")})");
             }
             sb.AppendLine();
 

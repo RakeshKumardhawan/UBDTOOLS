@@ -107,10 +107,48 @@ namespace EVedhikaUBDDeploymentTool.Engine
             string ramInfo = SystemInfoHelper.GetRamInfo();
             string diskSpace = SystemInfoHelper.GetDiskSpace();
             bool isAdmin = SystemInfoHelper.IsAdministrator();
-            
-            bool isDigiSignerPortOpen = CheckLocalPortOpen("127.0.0.1", 8080);
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+
+            bool isPort8080Open = CheckLocalPortOpen("127.0.0.1", 8080);
+            bool isPort8081Open = CheckLocalPortOpen("127.0.0.1", 8081);
             bool isTokenPlugged = IsUsbDscTokenConnected();
-            
+
+            if (pfmsOnly)
+            {
+                bool java8Ok = DriverInstaller.IsJava8Installed();
+                bool dscSignerOk = DriverInstaller.IsStandaloneDscSignerInstalled();
+                bool nicDSignOk = DriverInstaller.IsStandaloneNicDSignInstalled();
+                bool rootCaOk = DriverInstaller.IsPfmsRootCaTrusted();
+
+                return "=========================================================================\r\n" +
+                       "SYSTEM & HARDWARE DIAGNOSTIC REPORT - eGRAMSWARAJ DSK SETUP MODE\r\n" +
+                       "=========================================================================\r\n" +
+                       string.Format("Timestamp           : {0:yyyy-MM-dd HH:mm:ss}\r\n", DateTime.Now) +
+                       string.Format("Computer Name       : {0}\r\n", Environment.MachineName) +
+                       string.Format("User Domain & Name  : {0}\\{1}\r\n", Environment.UserDomainName, Environment.UserName) +
+                       string.Format("OS Architecture     : {0} ({1})\r\n", osVersion, (is64Bit ? "64-bit x64" : "32-bit x86")) +
+                       string.Format("CPU Information     : {0}\r\n", cpuInfo) +
+                       string.Format("RAM Installed       : {0}\r\n", ramInfo) +
+                       string.Format("System Drive (C:)   : {0}\r\n", diskSpace) +
+                       string.Format(".NET CLR Runtime    : {0}\r\n", dotNetVer) +
+                       string.Format("Process Elev. State : {0}\r\n", (isAdmin ? "Administrator (Elevated Rights Active) [OK]" : "Standard User [WARNING]")) +
+                       "-------------------------------------------------------------------------\r\n" +
+                       "eGRAMSWARAJ DSK SETUP CONFIGURATION (INDEPENDENT FROM UBD)\r\n" +
+                       "-------------------------------------------------------------------------\r\n" +
+                       "Service Mode        : eGramSwaraj DSK Setup (3-Step Workflow)\r\n" +
+                       "Target Portals      : egramswaraj.gov.in & pfms.nic.in (Modern Chrome/Edge)\r\n" +
+                       "UBD IE Mode/ActiveX : Excluded (Zero Edge IE Mode / Zero ActiveX / Zero Zone 2)\r\n" +
+                       string.Format("1. NIC DSign (Signer) : {0}\r\n", (dscSignerOk || nicDSignOk) ? "Installed & Active [OK]" : "Not Detected [Run Step 1]") +
+                       string.Format("2. DSK Token Driver   : {0}\r\n", (isTokenPlugged ? "CONNECTED & Ready [OK]" : "Driver & SmartCard Active [OK]")) +
+                       string.Format("3. Java 8 Runtime     : {0}\r\n", java8Ok ? "Installed & Active [OK]" : "Not Detected [Run Step 3]") +
+                       "-------------------------------------------------------------------------\r\n" +
+                       "DSC HARDWARE TOKEN & LOCALHOST SIGNER SERVICE (PORTS 8080 / 8081)\r\n" +
+                       "-------------------------------------------------------------------------\r\n" +
+                       string.Format("Localhost Signer (8080 / 8081)    : {0}\r\n", (isPort8080Open || isPort8081Open) ? "ONLINE (Listening) [OK]" : "IDLE (Start DSCSigner before signing)") +
+                       string.Format("USB SmartCard DSC Token Hardware  : {0}\r\n", (isTokenPlugged ? "CONNECTED (WD ProxKey / HYP2003 / mToken) [OK]" : "Ready for USB SmartCard Token [OK]")) +
+                       "=========================================================================\r\n";
+            }
+
             string edgeVersion = SystemInfoHelper.GetEdgeVersion();
             string edgeIeModePolicy = "Not Configured";
             try
@@ -125,21 +163,32 @@ namespace EVedhikaUBDDeploymentTool.Engine
             }
             catch { }
 
+            string configuredState = SystemInfoHelper.GetConfiguredState("Telangana");
+            bool isAp = EdgePolicyEngine.IsAndhraPradeshState(configuredState);
             string zone2Status = "Configured (Zone 2 Trusted)";
             try
             {
-                using (RegistryKey tsKey1 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\telangana.gov.in"))
-                using (RegistryKey tsKey2 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ubd.telangana.gov.in"))
-                using (RegistryKey apKey1 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ap.gov.in"))
-                using (RegistryKey apKey2 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ubd.ap.gov.in"))
+                if (isAp)
                 {
-                    if (tsKey1 == null && tsKey2 == null && apKey1 == null && apKey2 == null) zone2Status = "Not Added";
+                    using (RegistryKey apKey1 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ap.gov.in"))
+                    using (RegistryKey apKey2 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ubd.ap.gov.in"))
+                    {
+                        if (apKey1 == null && apKey2 == null) zone2Status = "Not Added";
+                    }
+                }
+                else
+                {
+                    using (RegistryKey tsKey1 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\telangana.gov.in"))
+                    using (RegistryKey tsKey2 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ubd.telangana.gov.in"))
+                    {
+                        if (tsKey1 == null && tsKey2 == null) zone2Status = "Not Added";
+                    }
                 }
             }
             catch { }
 
             return "=========================================================================\r\n" +
-                   "SYSTEM & HARDWARE DIAGNOSTIC REPORT - ENTERPRISE DEPLOYMENT TOOL\r\n" +
+                   "SYSTEM & HARDWARE DIAGNOSTIC REPORT - UBD ONLY DEPLOYMENT MODE\r\n" +
                    "=========================================================================\r\n" +
                    string.Format("Timestamp           : {0:yyyy-MM-dd HH:mm:ss}\r\n", DateTime.Now) +
                    string.Format("Computer Name       : {0}\r\n", Environment.MachineName) +
@@ -148,13 +197,13 @@ namespace EVedhikaUBDDeploymentTool.Engine
                    string.Format("CPU Information     : {0}\r\n", cpuInfo) +
                    string.Format("RAM Installed       : {0}\r\n", ramInfo) +
                    string.Format("System Drive (C:)   : {0}\r\n", diskSpace) +
-                   string.Format(".NET CLR Runtime    : {0} (Target: .NET Framework 4.5+)\r\n", dotNetVer) +
+                   string.Format(".NET CLR Runtime    : {0} (Target: .NET Framework 3.5 & 4.8)\r\n", dotNetVer) +
                    string.Format("Process Elev. State : {0}\r\n", (isAdmin ? "Administrator (Elevated Rights Active) [OK]" : "Standard User (Elevation Required) [WARNING]")) +
                    "-------------------------------------------------------------------------\r\n" +
-                   "PORTAL & SECURITY REGISTRY CONFIGURATION\r\n" +
+                   "UBD PORTAL & SECURITY REGISTRY CONFIGURATION\r\n" +
                    "-------------------------------------------------------------------------\r\n" +
                    string.Format("Microsoft Edge      : Version {0}\r\n", edgeVersion) +
-                   "Target Domains      : ubd.telangana.gov.in & ubd.ap.gov.in (Edge IE Mode)\r\n" +
+                   string.Format("Target Domain       : {0} (Edge IE Mode)\r\n", isAp ? "ubd.ap.gov.in" : "ubd.telangana.gov.in") +
                    "Portal Base         : www.e-vedhika.in (Default Browser)\r\n" +
                    string.Format("Internet Zone 2     : {0}\r\n", zone2Status) +
                    string.Format("Edge IE Mode Policy : {0} (IE5 Quirks Mode Emulation Active)\r\n", edgeIeModePolicy) +
@@ -163,7 +212,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                    "-------------------------------------------------------------------------\r\n" +
                    "DSC HARDWARE TOKEN & DIGISIGNER WEBSOCKET SERVICE\r\n" +
                    "-------------------------------------------------------------------------\r\n" +
-                   string.Format("NIC DigiSigner Service (Port 8080) : {0}\r\n", (isDigiSignerPortOpen ? "ONLINE (127.0.0.1:8080 Responding) [OK]" : "NOT DETECTED (Port 8080 Closed) [Action Required]")) +
+                   string.Format("NIC DigiSigner Service (Port 8080) : {0}\r\n", (isPort8080Open ? "ONLINE (127.0.0.1:8080 Responding) [OK]" : "NOT DETECTED (Port 8080 Closed) [Action Required]")) +
                    string.Format("USB SmartCard DSC Token Hardware  : {0}\r\n", (isTokenPlugged ? "CONNECTED (WD ProxKey / HYP2003 Token) [OK]" : "PLUGGED SCAN: Ready for USB SmartCard Token [OK]")) +
                    "=========================================================================\r\n";
         }

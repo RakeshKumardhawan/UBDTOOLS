@@ -24,10 +24,8 @@ namespace EVedhikaUBDDeploymentTool
         // Step 1 Controls
         private RadioButton rbUbdOnly;
         private RadioButton rbPfmsOnly;
-        private RadioButton rbCombo;
         private Panel cardUbdOnly;
         private Panel cardPfms;
-        private Panel cardCombo;
         private Button btnNextToStep2;
 
         // Step 2 Controls
@@ -125,114 +123,88 @@ namespace EVedhikaUBDDeploymentTool
             lblSub.Bounds = new Rectangle(16, 68, 508, 22);
             pnlStep1.Controls.Add(lblSub);
 
-            int cardY = 100;
+            int cardY = 104;
             int cardW = 492;
 
-            // Card 1: UBD ONLY (Active & Ready)
+            // Card 1: UBD ONLY (Strict Birth & Death / Edge IE Mode Workflow)
             cardUbdOnly = new Panel();
-            cardUbdOnly.Bounds = new Rectangle(24, cardY, cardW, 115);
-            cardUbdOnly.BackColor = Color.FromArgb(30, 41, 59); // Slate 800
+            cardUbdOnly.Bounds = new Rectangle(24, cardY, cardW, 152);
+            cardUbdOnly.BackColor = Color.FromArgb(30, 58, 88); // Slate/Sky Active
             cardUbdOnly.Cursor = Cursors.Hand;
             cardUbdOnly.Click += (s, e) => SelectService("UBD ONLY");
 
             rbUbdOnly = new RadioButton();
-            rbUbdOnly.Text = "  UBD ONLY (Telangana / Andhra Pradesh UBD Portal)";
+            rbUbdOnly.Text = "  1. UBD ONLY (Birth & Death - Telangana / AP Portal)";
             rbUbdOnly.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
             rbUbdOnly.ForeColor = Color.FromArgb(56, 189, 248);
-            rbUbdOnly.Bounds = new Rectangle(14, 12, 460, 26);
+            rbUbdOnly.Bounds = new Rectangle(14, 14, 464, 28);
             rbUbdOnly.Checked = true;
             rbUbdOnly.CheckedChanged += (s, e) => { if (rbUbdOnly.Checked) SelectService("UBD ONLY"); };
             cardUbdOnly.Controls.Add(rbUbdOnly);
 
             Label lblUbdBadge = new Label();
-            lblUbdBadge.Text = "[ 🟢 ACTIVE & READY — 17-STEP UBD SETUP ]";
-            lblUbdBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            lblUbdBadge.Text = "[ 17-STEP DEDICATED UBD WORKFLOW — EDGE IE MODE + ACTIVEX ]";
+            lblUbdBadge.Font = new Font("Segoe UI", 7.8F, FontStyle.Bold);
             lblUbdBadge.ForeColor = Color.FromArgb(52, 211, 153); // Emerald
-            lblUbdBadge.Bounds = new Rectangle(36, 42, 320, 18);
+            lblUbdBadge.Bounds = new Rectangle(36, 46, 440, 20);
+            lblUbdBadge.Click += (s, e) => SelectService("UBD ONLY");
             cardUbdOnly.Controls.Add(lblUbdBadge);
 
             Label lblUbdDesc = new Label();
-            lblUbdDesc.Text = "17-Step UBD Only: Edge IE Mode (sites.xml), 16 ActiveX Controls, DigiSignHelper,\nDual-FIPS (140-2 <-> 140-3) Vault & Birth/Death Digital Signing.";
-            lblUbdDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            lblUbdDesc.Text = "Strictly for UBD (ubd.telangana.gov.in / ubd.ap.gov.in) Only:\nEdge IE Mode (sites.xml), ActiveX / DigiSignHelper, .NET 3.5 & Dual-FIPS.\n(Completely separate from eGramSwaraj DSK Setup — zero cross-changes.)";
+            lblUbdDesc.Font = new Font("Segoe UI", 8.6F, FontStyle.Regular);
             lblUbdDesc.ForeColor = Color.FromArgb(203, 213, 225);
-            lblUbdDesc.Bounds = new Rectangle(36, 62, 440, 42);
+            lblUbdDesc.Bounds = new Rectangle(36, 70, 444, 68);
             lblUbdDesc.Click += (s, e) => SelectService("UBD ONLY");
             cardUbdOnly.Controls.Add(lblUbdDesc);
 
             pnlStep1.Controls.Add(cardUbdOnly);
-            cardY += 125;
+            cardY += 168;
 
-            // Card 2: e-Gramaswaraj PFMS (Active)
+            // Card 2: eGramSwaraj DSK Setup (Strict Modern Browser + Java 8 + DSCSigner Workflow)
             cardPfms = new Panel();
-            cardPfms.Bounds = new Rectangle(24, cardY, cardW, 115);
+            cardPfms.Bounds = new Rectangle(24, cardY, cardW, 152);
             cardPfms.BackColor = Color.FromArgb(30, 41, 59);
             cardPfms.Cursor = Cursors.Hand;
             cardPfms.Click += (s, e) => SelectService("PFMS ONLY");
 
             rbPfmsOnly = new RadioButton();
-            rbPfmsOnly.Text = "  e-Gramaswaraj PFMS ONLY (Lightweight 9-Step Setup)";
+            rbPfmsOnly.Text = "  2. eGramSwaraj DSK Setup (GP / Mandal Portal)";
             rbPfmsOnly.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
             rbPfmsOnly.ForeColor = Color.White;
             rbPfmsOnly.Checked = false;
-            rbPfmsOnly.Bounds = new Rectangle(14, 12, 460, 26);
+            rbPfmsOnly.Bounds = new Rectangle(14, 14, 464, 28);
             rbPfmsOnly.Cursor = Cursors.Hand;
             rbPfmsOnly.Click += (s, e) => SelectService("PFMS ONLY");
             cardPfms.Controls.Add(rbPfmsOnly);
 
             Label lblPfmsBadge = new Label();
-            lblPfmsBadge.Text = "[ ✅ ACTIVE & READY — 9-STEP PFMS ONLY (NO IE MODE) ]";
-            lblPfmsBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            lblPfmsBadge.Text = "[ 3-STEP eGramSwaraj DSK WORKFLOW — PURE ESSENTIALS ONLY ]";
+            lblPfmsBadge.Font = new Font("Segoe UI", 7.8F, FontStyle.Bold);
             lblPfmsBadge.ForeColor = Color.FromArgb(56, 189, 248);
-            lblPfmsBadge.Bounds = new Rectangle(34, 42, 390, 18);
+            lblPfmsBadge.Bounds = new Rectangle(36, 46, 440, 20);
             lblPfmsBadge.Click += (s, e) => SelectService("PFMS ONLY");
             cardPfms.Controls.Add(lblPfmsBadge);
 
             Label lblPfmsDesc = new Label();
-            lblPfmsDesc.Text = "9-Step PFMS Only: jdk-8u191-windows-x64, DSCSigner, NICDSign & rootCA + Chrome/Edge\nPorts 8080/8081 & Dual-FIPS (140-2 <-> 140-3) — Zero UBD IE Mode / ActiveX.";
-            lblPfmsDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            lblPfmsDesc.Text = "Strictly 3 Components for eGramSwaraj DSK:\n1. NIC DSign (DSCSigner / NICDSign Localhost Service)\n2. DSK Driver (Token Drivers & SmartCard Service)\n3. Java (jdk-8u191 / JRE 8 Runtime)";
+            lblPfmsDesc.Font = new Font("Segoe UI", 8.6F, FontStyle.Regular);
             lblPfmsDesc.ForeColor = Color.FromArgb(148, 163, 184);
-            lblPfmsDesc.Bounds = new Rectangle(34, 62, 460, 42);
+            lblPfmsDesc.Bounds = new Rectangle(36, 70, 444, 68);
             lblPfmsDesc.Click += (s, e) => SelectService("PFMS ONLY");
             cardPfms.Controls.Add(lblPfmsDesc);
 
             pnlStep1.Controls.Add(cardPfms);
-            cardY += 125;
+            cardY += 168;
 
-            // Card 3: UBD & PFMS Combined (Active)
-            cardCombo = new Panel();
-            cardCombo.Bounds = new Rectangle(24, cardY, cardW, 115);
-            cardCombo.BackColor = Color.FromArgb(30, 41, 59);
-            cardCombo.Cursor = Cursors.Hand;
-            cardCombo.Click += (s, e) => SelectService("UBD + PFMS");
-
-            rbCombo = new RadioButton();
-            rbCombo.Text = "  UBD & PFMS Combined Suite (All-In-One 22-Step)";
-            rbCombo.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-            rbCombo.ForeColor = Color.White;
-            rbCombo.Checked = false;
-            rbCombo.Bounds = new Rectangle(14, 12, 460, 26);
-            rbCombo.Cursor = Cursors.Hand;
-            rbCombo.Click += (s, e) => SelectService("UBD + PFMS");
-            cardCombo.Controls.Add(rbCombo);
-
-            Label lblComboBadge = new Label();
-            lblComboBadge.Text = "[ ⭐ ALL-IN-ONE RECOMMENDED — 22-STEP DUAL SUITE ]";
-            lblComboBadge.Font = new Font("Segoe UI", 7.5F, FontStyle.Bold);
-            lblComboBadge.ForeColor = Color.FromArgb(52, 211, 153);
-            lblComboBadge.Bounds = new Rectangle(34, 42, 390, 18);
-            lblComboBadge.Click += (s, e) => SelectService("UBD + PFMS");
-            cardCombo.Controls.Add(lblComboBadge);
-
-            Label lblComboDesc = new Label();
-            lblComboDesc.Text = "Unified 22-Step Suite: Full 17-Step UBD (Edge IE Mode) + 5-Step eGramSwaraj\nPFMS Bridge + Dual-FIPS (140-2 <-> 140-3) configured together.";
-            lblComboDesc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblComboDesc.ForeColor = Color.FromArgb(148, 163, 184);
-            lblComboDesc.Bounds = new Rectangle(34, 62, 460, 42);
-            lblComboDesc.Click += (s, e) => SelectService("UBD + PFMS");
-            cardCombo.Controls.Add(lblComboDesc);
-
-            pnlStep1.Controls.Add(cardCombo);
-            cardY += 135;
+            Label lblSeparationNote = new Label();
+            lblSeparationNote.Text = "Note: UBD and eGramSwaraj DSK Setup are completely separate workflows. Choosing one\nnever mixes or modifies settings required for the other (you can switch anytime inside).";
+            lblSeparationNote.Font = new Font("Segoe UI", 8.2F, FontStyle.Italic);
+            lblSeparationNote.ForeColor = Color.FromArgb(251, 191, 36);
+            lblSeparationNote.TextAlign = ContentAlignment.MiddleCenter;
+            lblSeparationNote.Bounds = new Rectangle(24, cardY, cardW, 38);
+            pnlStep1.Controls.Add(lblSeparationNote);
+            cardY += 50;
 
             // Next Button
             btnNextToStep2 = new Button();
@@ -255,30 +227,16 @@ namespace EVedhikaUBDDeploymentTool
                 SelectedService = "PFMS ONLY";
                 rbUbdOnly.Checked = false;
                 if (rbPfmsOnly != null) rbPfmsOnly.Checked = true;
-                if (rbCombo != null) rbCombo.Checked = false;
                 cardUbdOnly.BackColor = Color.FromArgb(30, 41, 59);
                 cardPfms.BackColor = Color.FromArgb(30, 58, 88);
-                cardCombo.BackColor = Color.FromArgb(30, 41, 59);
-            }
-            else if (serviceName == "UBD + PFMS")
-            {
-                SelectedService = "UBD + PFMS";
-                rbUbdOnly.Checked = false;
-                if (rbPfmsOnly != null) rbPfmsOnly.Checked = false;
-                if (rbCombo != null) rbCombo.Checked = true;
-                cardUbdOnly.BackColor = Color.FromArgb(30, 41, 59);
-                cardPfms.BackColor = Color.FromArgb(30, 41, 59);
-                cardCombo.BackColor = Color.FromArgb(30, 58, 88);
             }
             else
             {
                 SelectedService = "UBD ONLY";
                 rbUbdOnly.Checked = true;
                 if (rbPfmsOnly != null) rbPfmsOnly.Checked = false;
-                if (rbCombo != null) rbCombo.Checked = false;
                 cardUbdOnly.BackColor = Color.FromArgb(30, 58, 88);
                 cardPfms.BackColor = Color.FromArgb(30, 41, 59);
-                cardCombo.BackColor = Color.FromArgb(30, 41, 59);
             }
         }
 

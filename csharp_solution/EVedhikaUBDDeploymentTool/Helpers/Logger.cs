@@ -453,7 +453,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             return string.Equals(Environment.GetEnvironmentVariable("EVEDHIKA_CI_TEST"), "1", StringComparison.Ordinal);
         }
 
-        public static bool DeliverToWebsiteGuaranteed(string jsonPayload, out string lastError)
+        public static bool DeliverToWebsiteGuaranteed(string jsonPayload, out string lastError, bool bypassBackoff = false)
         {
             lastError = "";
             if (IsCiTestSandbox()) return true;
@@ -470,7 +470,7 @@ namespace EVedhikaUBDDeploymentTool.Helpers
             bool deliveredToCloud = false;
 
             // PRIMARY: Live 24/7 Google Cloud Firestore Ingestion Endpoint (Zero Login Wall, Persistent Cloud DB)
-            if (DateTime.UtcNow >= _firestoreCommitBackoffUntilUtc)
+            if (bypassBackoff || DateTime.UtcNow >= _firestoreCommitBackoffUntilUtc)
             {
                 try
                 {
@@ -725,6 +725,24 @@ namespace EVedhikaUBDDeploymentTool.Helpers
 
             lock (_offlineQueueLock)
             {
+                // First flush any pending uninstall report saved in HKCU (survives ProgramData cleanup if PC was offline during uninstall)
+                try
+                {
+                    using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\EVedhika", true))
+                    {
+                        string pendingUninstall = key?.GetValue("PendingUninstallReport") as string;
+                        if (!string.IsNullOrWhiteSpace(pendingUninstall))
+                        {
+                            string uErr;
+                            if (DeliverToWebsiteGuaranteed(pendingUninstall, out uErr, true))
+                            {
+                                try { key.DeleteValue("PendingUninstallReport", false); } catch { }
+                            }
+                        }
+                    }
+                }
+                catch { }
+
                 try
                 {
                     string queueFile = GetOfflineQueueFilePath();
@@ -1776,14 +1794,64 @@ namespace EVedhikaUBDDeploymentTool.Helpers
                 foreach (var kvp in payload)
                 {
                     if (!first) sb.Append(",");
-                    string val = (kvp.Value ?? "").Replace("\\", "\\\\").Replace("\"", "'");
-                    sb.Append($"\"{kvp.Key}\":\"{val}\"");
+                    sb.Append($"\"{kvp.Key}\":\"{EscapeJson(kvp.Value ?? "")}\"");
                     first = false;
                 }
                 sb.Append("}");
 
+                string jsonBody = sb.ToString();
                 string syncErr;
-                DeliverToWebsiteGuaranteed(sb.ToString(), out syncErr);
+                // Critical uninstall telemetry bypasses any backoff timer and retries Firestore immediately
+                bool delivered = DeliverToWebsiteGuaranteed(jsonBody, out syncErr, true);
+                if (!delivered)
+                {
+                    System.Threading.Thread.Sleep(1200);
+                    delivered = DeliverToWebsiteGuaranteed(jsonBody, out syncErr, true);
+                }
+
+                // Also post directly to Central Express uninstall-report endpoints so Express stores always record it too
+                string[] uninstallEndpoints = new string[]
+                {
+                    "https://ais-dev-a4f3swnj3idossrn6dk4cm-585783354343.asia-southeast1.run.app/api/uninstall-report",
+                    "https://www.e-vedhika.in/api/uninstall-report"
+                };
+                foreach (var ep in uninstallEndpoints)
+                {
+                    try
+                    {
+                        using (var wc = new TimeoutWebClient(5000))
+                        {
+                            wc.Headers[System.Net.HttpRequestHeader.ContentType] = "application/json";
+                            wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "EVedhika-Telemetry-Agent/1.1.1";
+                            wc.Encoding = Encoding.UTF8;
+                            wc.Proxy = System.Net.WebRequest.GetSystemWebProxy();
+                            if (wc.Proxy != null) wc.Proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
+                            wc.UploadString(ep, "POST", jsonBody);
+                        }
+                    }
+                    catch { }
+                }
+
+                // If offline during uninstall, store in HKCU registry (survives ProgramData deletion) so next launch/reinstall flushes it 100%
+                try
+                {
+                    if (!delivered)
+                    {
+                        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\EVedhika"))
+                        {
+                            key?.SetValue("PendingUninstallReport", jsonBody, Microsoft.Win32.RegistryValueKind.String);
+                        }
+                    }
+                    else
+                    {
+                        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\EVedhika", true))
+                        {
+                            key?.DeleteValue("PendingUninstallReport", false);
+                            key?.DeleteValue("PendingUninstallReason", false);
+                        }
+                    }
+                }
+                catch { }
             }
             catch { }
         }

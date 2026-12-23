@@ -50,6 +50,7 @@ namespace EVedhikaUBDDeploymentTool
                 // Attempt optional Administrator elevation once if not elevated (unless already attempted or running silently)
                 bool elevationAlreadyTried = false;
                 bool startSilent = false;
+                bool isUninstallCmd = false;
                 if (args != null)
                 {
                     foreach (string a in args)
@@ -60,6 +61,10 @@ namespace EVedhikaUBDDeploymentTool
                         {
                             elevationAlreadyTried = true;
                         }
+                        else if (lower == "--uninstall" || lower == "/uninstall" || lower == "-uninstall")
+                        {
+                            isUninstallCmd = true;
+                        }
                         else if (lower == "-silent" || lower == "--silent" || lower == "/silent" || lower == "-autostart" || lower == "/autostart" || lower == "-background" || lower == "/background")
                         {
                             startSilent = true;
@@ -67,7 +72,8 @@ namespace EVedhikaUBDDeploymentTool
                     }
                 }
 
-                if (!IsAdministrator() && !elevationAlreadyTried && !startSilent)
+                // Uninstall commands MUST elevate even if --silent was passed so HKLM & ProgramData cleanup + reason gate work reliably
+                if (!IsAdministrator() && !elevationAlreadyTried && (!startSilent || isUninstallCmd))
                 {
                     try
                     {
@@ -75,8 +81,17 @@ namespace EVedhikaUBDDeploymentTool
                         proc.UseShellExecute = true;
                         proc.WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory;
                         proc.FileName = Application.ExecutablePath;
-                        string joinedArgs = (args != null && args.Length > 0) ? string.Join(" ", args) + " --elevated-tried" : "--elevated-tried";
-                        proc.Arguments = joinedArgs;
+                        var quotedArgs = new System.Collections.Generic.List<string>();
+                        if (args != null)
+                        {
+                            foreach (string rawArg in args)
+                            {
+                                if (string.IsNullOrEmpty(rawArg)) continue;
+                                quotedArgs.Add("\"" + rawArg.Replace("\"", "\\\"") + "\"");
+                            }
+                        }
+                        quotedArgs.Add("--elevated-tried");
+                        proc.Arguments = string.Join(" ", quotedArgs.ToArray());
                         proc.Verb = "runas";
                         Process.Start(proc);
                         return; // Exit non-admin process instance cleanly
@@ -224,8 +239,8 @@ namespace EVedhikaUBDDeploymentTool
                             }
                         }
 
-                        // Fallback check for Inno Setup saved mandatory reason file
-                        if (string.IsNullOrWhiteSpace(uninstallReason))
+                        // Fallback check for Inno Setup saved mandatory reason file or HKCU registry backup
+                        if (!UninstallEngine.IsValidMandatoryReason(uninstallReason))
                         {
                             try
                             {
@@ -242,10 +257,28 @@ namespace EVedhikaUBDDeploymentTool
                             catch { }
                         }
 
-                        // STRICT MANDATORY GATE: Never uninstall without a valid reason!
-                        if (string.IsNullOrWhiteSpace(uninstallReason) || uninstallReason.Length < 5)
+                        if (!UninstallEngine.IsValidMandatoryReason(uninstallReason))
                         {
-                            if (!UninstallReasonDialog.PromptForMandatoryReason(out uninstallReason))
+                            try
+                            {
+                                using (var rk = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\EVedhika", false))
+                                {
+                                    string regReason = rk?.GetValue("PendingUninstallReason") as string;
+                                    if (UninstallEngine.IsValidMandatoryReason(regReason))
+                                    {
+                                        uninstallReason = regReason.Trim();
+                                        triggerSource = "Windows Control Panel (Registry Backup)";
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+
+                        // STRICT MANDATORY GATE: Never uninstall without a valid non-placeholder reason!
+                        if (!UninstallEngine.IsValidMandatoryReason(uninstallReason))
+                        {
+                            if (!UninstallReasonDialog.PromptForMandatoryReason(out uninstallReason) ||
+                                !UninstallEngine.IsValidMandatoryReason(uninstallReason))
                             {
                                 Environment.ExitCode = 1602; // ERROR_INSTALL_USEREXIT
                                 return;
@@ -532,22 +565,28 @@ namespace EVedhikaUBDDeploymentTool
                     ? $"{district} - GP/Mandal Office ({state})"
                     : (loc.IndexOf(state, StringComparison.OrdinalIgnoreCase) >= 0 ? loc : $"{loc} ({state})");
 
+                bool isPfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
+                int stepTotal = isPfmsOnly ? 3 : 17;
+                string modeTag = isPfmsOnly ? "eGramSwaraj DSK Setup" : "UBD ONLY";
+                string sitesXmlState = isPfmsOnly ? "N/A (Modern Browser)" : "Active (sites.xml verified)";
+                string regVerifState = isPfmsOnly ? "Verified (Localhost Bridge 8080/8081)" : "Verified (Zone 2, Flags, Emulation)";
+
                 int postHScore;
                 string postHStatus, postHDiag;
                 SystemInfoHelper.CalculateWorkstationHealth(
-                    17, 17,
+                    stepTotal, stepTotal,
                     SystemInfoHelper.CheckDscStatus(),
                     SystemInfoHelper.CheckNicDigiSigner(),
                     SystemInfoHelper.CheckEdgeIeMode(),
-                    "Active (sites.xml verified)",
+                    sitesXmlState,
                     out postHScore, out postHStatus, out postHDiag);
 
                 string verifSummary = isUpgrade
-                    ? $"Upgraded {prevVer} -> v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild})"
-                    : "v1.1.1 Setup Completed (17/17 Pre-configured)";
+                    ? $"Upgraded {prevVer} -> v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild}) [{modeTag}]"
+                    : $"v1.1.1 {modeTag} Completed ({stepTotal}/{stepTotal} Pre-configured)";
                 string remarksSummary = isUpgrade
-                    ? $"EVedhika_Setup_v1.1.1.exe upgraded PC from {prevVer} ({prevBuild}) -> v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild})."
-                    : $"EVedhika_Setup_v1.1.1.exe (Build {AutoUpdateEngine.CurrentResourceBuild}) installed and registered successfully.";
+                    ? $"EVedhika_Setup_v1.1.1.exe upgraded PC from {prevVer} ({prevBuild}) -> v1.1.1 ({AutoUpdateEngine.CurrentResourceBuild}) [{modeTag}]."
+                    : $"EVedhika_Setup_v1.1.1.exe (Build {AutoUpdateEngine.CurrentResourceBuild}, {modeTag}) installed and registered successfully.";
 
                 var data = new System.Collections.Generic.Dictionary<string, string>
                 {
@@ -555,6 +594,7 @@ namespace EVedhikaUBDDeploymentTool
                     { "eventType", isUpgrade ? "VERSION_UPGRADE" : "INSTALLATION" },
                     { "oldVersion", isUpgrade ? prevVer : "" },
                     { "newVersion", "v1.1.1" },
+                    { "serviceMode", SystemInfoHelper.GetConfiguredServiceMode("UBD ONLY") },
                     { "pcId", Logger.GetUniqueMachineId() },
                     { "pcName", Environment.MachineName ?? "GP-OFFICE-PC" },
                     { "userName", SystemInfoHelper.GetConfiguredOperatorName() },
@@ -581,8 +621,8 @@ namespace EVedhikaUBDDeploymentTool
                     { "diskFreeSpace", SystemInfoHelper.GetDiskSpace() },
                     { "cpuInfo", SystemInfoHelper.GetProcessorInfo() },
                     { "verification", verifSummary },
-                    { "totalChecks", "17" },
-                    { "passedCount", "17" },
+                    { "totalChecks", stepTotal.ToString() },
+                    { "passedCount", stepTotal.ToString() },
                     { "failedCount", "0" },
                     { "warningCount", "0" },
                     { "internetStatus", SystemInfoHelper.CheckInternetConnection() },
@@ -591,8 +631,8 @@ namespace EVedhikaUBDDeploymentTool
                     { "dscStatus", SystemInfoHelper.CheckDscStatus() },
                     { "trustedSites", SystemInfoHelper.CheckTrustedSites() },
                     { "edgeIeMode", SystemInfoHelper.CheckEdgeIeMode() },
-                    { "sitesXml", "Active (sites.xml verified)" },
-                    { "registryVerification", "Verified (Zone 2, Flags, Emulation)" },
+                    { "sitesXml", sitesXmlState },
+                    { "registryVerification", regVerifState },
                     { "errorDetails", "None" },
                     { "lastReportUploadTime", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") },
                     { "remarks", remarksSummary },

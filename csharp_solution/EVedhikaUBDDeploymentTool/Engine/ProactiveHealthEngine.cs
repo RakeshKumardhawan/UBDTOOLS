@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Microsoft.Win32;
+using EVedhikaUBDDeploymentTool.Helpers;
 
 namespace EVedhikaUBDDeploymentTool.Engine
 {
@@ -15,13 +16,79 @@ namespace EVedhikaUBDDeploymentTool.Engine
     public static class ProactiveHealthEngine
     {
         /// <summary>
-        /// Scans the system proactively for registry corruptions, missing DigiSigner COM objects,
-        /// or outdated TLS / IE Mode policies before deployment is triggered.
+        /// Scans the system proactively strictly according to the selected service mode
+        /// (UBD ONLY vs eGramSwaraj DSK Setup) with zero cross-workflow false alarms.
         /// </summary>
         public static HealthAlert[] RunProactiveScan()
         {
             var alerts = new System.Collections.Generic.List<HealthAlert>();
+            bool pfmsOnly = SystemInfoHelper.IsStrictPfmsOnlyMode();
 
+            if (pfmsOnly)
+            {
+                // 1. Check NIC DSign (DSCSigner / NICDSign)
+                try
+                {
+                    if (!DriverInstaller.IsStandaloneDscSignerInstalled() && !DriverInstaller.IsStandaloneNicDSignInstalled())
+                    {
+                        alerts.Add(new HealthAlert
+                        {
+                            Title = "1. NIC DSign Bridge Missing",
+                            Description = "Local eGramSwaraj signing bridge (DSCSigner / NICDSign) was not found.",
+                            Severity = "Critical",
+                            SuggestedFix = "Run 3-Step eGramSwaraj DSK Setup (Step 1) to install NIC DSign."
+                        });
+                    }
+                }
+                catch { }
+
+                // 2. Check DSK Driver & SmartCard Service
+                try
+                {
+                    if (!DscVerificationHelper.CheckSmartCardActivity())
+                    {
+                        alerts.Add(new HealthAlert
+                        {
+                            Title = "2. SmartCard Service Idle",
+                            Description = "Windows SmartCard (SCardSvr) service is not active for USB token detection.",
+                            Severity = "Warning",
+                            SuggestedFix = "Run 3-Step eGramSwaraj DSK Setup (Step 2) to activate DSK Driver & SmartCard."
+                        });
+                    }
+                }
+                catch { }
+
+                // 3. Check Java 8 (jdk-8u191)
+                try
+                {
+                    if (!DriverInstaller.IsJava8Installed())
+                    {
+                        alerts.Add(new HealthAlert
+                        {
+                            Title = "3. Java 8 Runtime Missing",
+                            Description = "eGramSwaraj DSK requires Java 8 Runtime (jdk-8u191).",
+                            Severity = "Warning",
+                            SuggestedFix = "Run 3-Step eGramSwaraj DSK Setup (Step 3) to install Java 8."
+                        });
+                    }
+                }
+                catch { }
+
+                if (alerts.Count == 0)
+                {
+                    alerts.Add(new HealthAlert
+                    {
+                        Title = "eGramSwaraj DSK Environment Pristine",
+                        Description = "All 3 components ready: 1. NIC DSign  |  2. DSK Driver  |  3. Java 8.",
+                        Severity = "Info",
+                        SuggestedFix = "None required."
+                    });
+                }
+
+                return alerts.ToArray();
+            }
+
+            // === UBD ONLY WORKFLOW SCAN (Completely separate from eGramSwaraj DSK Setup) ===
             // 1. Check DigiSigner Registry COM Object
             try
             {
@@ -44,7 +111,7 @@ namespace EVedhikaUBDDeploymentTool.Engine
                         Title = "DigiSignHelper COM Missing",
                         Description = "NIC DigiSigner automation object not found in Registry. UBD portal signing will fail.",
                         Severity = "Critical",
-                        SuggestedFix = "Run One-Click Deploy or Step 8 to auto-heal registry."
+                        SuggestedFix = "Run One-Click Deploy or Step 9 to auto-heal registry."
                     });
                 }
             }
@@ -59,29 +126,40 @@ namespace EVedhikaUBDDeploymentTool.Engine
                 });
             }
 
-            // 2. Check Trusted Sites Zone 2 for ubd.telangana.gov.in / ubd.ap.gov.in
+            // 2. Check Trusted Sites Zone 2 for configured state's UBD domain
             try
             {
-                bool tsOk = false;
-                bool apOk = false;
-                using (RegistryKey tsKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\telangana.gov.in\ubd")) { if (tsKey != null) tsOk = true; }
-                using (RegistryKey apKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ap.gov.in\ubd")) { if (apKey != null) apOk = true; }
+                bool isAp = EdgePolicyEngine.IsAndhraPradeshState(SystemInfoHelper.GetConfiguredState("Telangana"));
+                bool domainOk = false;
+                if (isAp)
+                {
+                    using (RegistryKey apKey1 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ap.gov.in\ubd"))
+                    using (RegistryKey apKey2 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ubd.ap.gov.in"))
+                    {
+                        domainOk = (apKey1 != null || apKey2 != null);
+                    }
+                }
+                else
+                {
+                    using (RegistryKey tsKey1 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\telangana.gov.in\ubd"))
+                    using (RegistryKey tsKey2 = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\Domains\ubd.telangana.gov.in"))
+                    {
+                        domainOk = (tsKey1 != null || tsKey2 != null);
+                    }
+                }
 
-                if (!tsOk && !apOk)
+                if (!domainOk)
                 {
                     alerts.Add(new HealthAlert
                     {
                         Title = "UBD Domain Not in Trusted Sites",
-                        Description = "Neither ubd.telangana.gov.in nor ubd.ap.gov.in is registered under Internet Explorer Trusted Sites.",
+                        Description = (isAp ? "ubd.ap.gov.in" : "ubd.telangana.gov.in") + " is not registered under Internet Explorer Trusted Sites.",
                         Severity = "Warning",
-                        SuggestedFix = "Run Step 2 of deployment to register state domains securely."
+                        SuggestedFix = "Run Step 2 of deployment to register UBD state domain securely."
                     });
                 }
             }
-            catch
-            {
-                // Ignored
-            }
+            catch { }
 
             // 3. Check .NET Framework 3.5 status
             try
@@ -100,17 +178,14 @@ namespace EVedhikaUBDDeploymentTool.Engine
                     }
                 }
             }
-            catch
-            {
-                // Ignored
-            }
+            catch { }
 
             // If all checks pass
             if (alerts.Count == 0)
             {
                 alerts.Add(new HealthAlert
                 {
-                    Title = "System Environment Pristine",
+                    Title = "UBD System Environment Pristine",
                     Description = "No registry corruptions or driver conflicts detected. Ready for UBD Portal operations.",
                     Severity = "Info",
                     SuggestedFix = "None required."
